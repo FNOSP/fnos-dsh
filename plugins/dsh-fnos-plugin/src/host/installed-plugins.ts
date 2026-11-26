@@ -20,6 +20,7 @@ import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type { InstalledPlugin, InstalledPluginsSnapshot } from '../contracts/gateway-proxy-contract.ts'
 import { checkAllPluginUpdates } from './plugin-updates.ts'
+import { pluginManagerOf, type BundleInfoLike } from './plugin-manager.ts'
 import { readPackageEntries } from './plugin-toggle.ts'
 
 /**
@@ -51,35 +52,6 @@ const RECOMMENDED_PLUGINS: readonly string[] = ['dshmarket', '@fnnas-labs/fnos-c
  * 常驻 = 卡片不随卸载消失、并排在最前。其余插件保持原规则：卸了就从列表里消失。
  */
 const PINNED_PLUGIN_NAMES: readonly string[] = [...BUILTIN_UNINSTALLABLE, ...RECOMMENDED_PLUGINS]
-
-/**
- * 官方 `pluginManager.listBundles` 的最小形状。
- *
- * 只取用到的字段：`installed` / `enabled` / `version` / `official` 用于判定
- * 「这个常驻插件现在装没装、开没开」。
- */
-interface BundleInfoLike {
-  readonly name: string
-  readonly installed: boolean
-  readonly enabled: boolean
-  readonly version?: string
-  readonly official: boolean
-}
-
-/** 官方插件管理服务的最小形状。 */
-interface PluginManagerLike {
-  readonly listBundles: () => Promise<BundleInfoLike[]>
-}
-
-/**
- * 从上下文取官方插件管理服务。
- * @param ctx - 插件上下文。
- * @returns 服务或 `undefined`。
- */
-function pluginManagerOf(ctx: Context | undefined): PluginManagerLike | undefined {
-  if (ctx === undefined) return undefined
-  return ctx.get('pluginManager') as PluginManagerLike | undefined
-}
 
 /** 常驻插件的兜底展示信息（未安装、读不到 manifest 时用） */
 const PINNED_PLUGIN_FALLBACK: Readonly<Record<string, { title: string, description: string }>> = {
@@ -361,7 +333,7 @@ export async function readInstalledPlugins(
   */
   const manager = pluginManagerOf(ctx)
   let official: readonly BundleInfoLike[] = []
-  if (manager !== undefined) {
+  if (typeof manager?.listBundles === 'function') {
     try {
       official = await manager.listBundles()
     } catch {
@@ -440,7 +412,7 @@ export async function readInstalledPlugins(
     更新检测放在这里统一做（而不是客户端逐包查）：兼容性判据要拿 DSH 运行时版本，
     那是宿主侧才知道的东西；放客户端就得把版本号传下来，规则会漂到两处。
   */
-  const updates = await checkAllPluginUpdates(profileDirectory, withEnabled)
+  const updates = await checkAllPluginUpdates(profileDirectory, withEnabled, manager)
   const byName = new Map(updates.map(update => [update.name, update]))
   const plugins = withEnabled.map(plugin => {
     const update = byName.get(plugin.name)

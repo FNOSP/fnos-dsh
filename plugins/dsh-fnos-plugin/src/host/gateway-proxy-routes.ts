@@ -11,6 +11,7 @@ import { resolveRepairEnvironment } from './dependency-repair.ts'
 import { installPlugin, readInstallLog, readInstallState, removePlugin } from './plugin-install.ts'
 import { setPackageEnabled } from './plugin-toggle.ts'
 import { readInstalledPlugins } from './installed-plugins.ts'
+import { pluginManagerOf } from './plugin-manager.ts'
 import { streamPluginUpdates } from './plugin-updates.ts'
 import { installNrm, readNpmMirrorStatus, switchNpmMirror, uninstallNrm } from './npm-mirror.ts'
 import type { FnosSettings } from '../contracts/theme-contract.ts'
@@ -269,7 +270,7 @@ export function registerGatewayProxyRoutes(ctx: Context, settingsNamespace: stri
         emit('snapshot', snapshot)
         await streamPluginUpdates(environment.profileDirectory, snapshot.plugins, batch => {
           emit('updates', batch)
-        })
+        }, 4, pluginManagerOf(ctx))
         emit('done', { total: snapshot.plugins.length })
       } catch (error) {
         emit('error', { message: error instanceof Error ? error.message : String(error) })

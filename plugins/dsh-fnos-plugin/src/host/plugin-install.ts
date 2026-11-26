@@ -34,6 +34,7 @@ import { dirname, join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { getDshRuntimeVersion, evaluatePluginCompatibility } from '@deepseek-ai/dsh-app-boot'
 import { resolveRepairEnvironment } from './dependency-repair.ts'
+import { pluginManagerOf } from './plugin-manager.ts'
 
 /** 单次安装的总超时（毫秒）。pnpm 在慢网下也可能超过这个数。 */
 const INSTALL_TIMEOUT_MS = 10 * 60 * 1000
@@ -364,47 +365,6 @@ async function restoreProfile(saved: Map<string, string>): Promise<void> {
 }
 
 /**
- * DSH 宿主 `pluginManager` 服务的最小形状。
- *
- * 官方把它注册在 Cordis 上下文里（`@deepseek-ai/dsh-plugin-manager` 的
- * `declare module` 段），`updateBundle` 负责全部我们曾经手写、且写不全的步骤：
- *
- * - 版本校验（必须严格大于已装版本）；
- * - `--save-exact`（写精确版本，不用 `^` 范围）；
- * - `expected: { name, version }` 校验（装出来的不是期望的包/版本即失败）；
- * - 失败时还原被移除的旧版本；
- * - 保留 `enabled` 状态、registry 回退链。
- *
- * 这里只声明用到的那一个方法，不引入宿主包的运行期依赖——服务从 `ctx.get`
- * 取，取不到就退回本模块自己拼命令的路径。
- */
-interface PluginManagerLike {
-  readonly removeBundle: (name: string) => Promise<{
-    readonly changed?: boolean
-    readonly application: string
-    readonly restartReason?: string
-    readonly error?: { readonly code: string, readonly diagnostic?: string }
-    /** 本次 pnpm 运行的输出；官方把它放在这里，是我们唯一的诊断来源。 */
-    readonly packageResult?: { readonly output?: string, readonly exitCode?: number }
-  }>
-  readonly updateBundle: (
-    name: string,
-    version: string,
-    options?: { readonly requestId?: string },
-  ) => Promise<{ readonly from: string, readonly to: string, readonly result: { readonly application: string, readonly error?: { readonly code: string, readonly diagnostic?: string } } }>
-}
-
-/**
- * 从上下文取官方的插件管理服务。
- * @param ctx - 插件上下文；缺省时返回 `undefined`。
- * @returns 服务实例或 `undefined`。
- */
-function pluginManagerOf(ctx: Context | undefined): PluginManagerLike | undefined {
-  if (ctx === undefined) return undefined
-  return ctx.get('pluginManager') as PluginManagerLike | undefined
-}
-
-/**
  * 用 pnpm 装一个插件（流式写日志）。
  * @param name - 包名。
  * @param ctx - 插件上下文；给出时优先走官方 `updateBundle`。
@@ -460,7 +420,7 @@ export async function installPlugin(name: string, ctx?: Context): Promise<Plugin
       未安装时继续走下面的 `dsh plugin add` 路径。
     */
     const manager = previouslyInstalled ? pluginManagerOf(ctx) : undefined
-    if (manager !== undefined) {
+    if (typeof manager?.updateBundle === 'function') {
       await appendLog(logPath, `更新：pluginManager.updateBundle("${name}", "${resolved.version}")`)
       try {
         const updated = await manager.updateBundle(name, resolved.version)
@@ -669,7 +629,7 @@ export async function removePlugin(name: string, ctx?: Context): Promise<{ ok: b
     服务取不到时退回自己拼 `pnpm remove` 的路径。
   */
   const manager = pluginManagerOf(ctx)
-  if (manager !== undefined) {
+  if (typeof manager?.removeBundle === 'function') {
     /*
       **卸载也写宿主日志文件。**
 

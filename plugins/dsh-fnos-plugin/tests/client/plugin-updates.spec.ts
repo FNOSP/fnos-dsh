@@ -544,3 +544,40 @@ describe('更新判据：取适配当前 DSH 的最高版本', () => {
     expect(HOST).toContain('gt(normalized, best)')
   })
 })
+
+describe('版本清单来自官方 listVersions', () => {
+  it('优先用官方，内置包不再白打 registry', () => {
+    /*
+      自建查询写死 `registry.npmjs.org`、自己再跑一遍兼容性判定；而内置插件是
+      `file:` 引用，照样会被打一次 registry，得到一个空结果后显示「已是最新」——
+      那个问题问就不该问。
+
+      官方 `listVersions` 自带 registry 回退链、已判好的 `incompatible`，并对内置包
+      返回 `refused: not-updatable`。
+    */
+    const UPDATES = readFileSync(new URL('../../src/host/plugin-updates.ts', import.meta.url), 'utf8')
+    expect(UPDATES).toContain('manager.listVersions(plugin.name)')
+    expect(UPDATES).toContain("list.status === 'refused'")
+    expect(UPDATES).toContain("list.problem === 'not-updatable'")
+    // 筛选：跳过预发布、弃用、不兼容、无 bundle 的版本。
+    expect(UPDATES).toContain('item.incompatible === undefined && !item.prerelease')
+    // 服务不可用时退回自建查询。
+    expect(UPDATES).toContain('fetchHighestCompatible(plugin.name, dshVersion)')
+    // 内置包给出明确原因，而不是含糊的 registry-unreachable。
+    expect(UPDATES).toContain("error: 'not-updatable'")
+  })
+
+  it('官方服务的类型只声明一处', () => {
+    /*
+      `PluginManagerLike` 原先在四个模块里各写一份最小形状，取服务的那句
+      `ctx.get('pluginManager')` 也抄了两遍。改一处就漂到另一处。
+    */
+    for (const file of ['installed-plugins.ts', 'plugin-install.ts', 'plugin-toggle.ts', 'plugin-updates.ts']) {
+      const src = readFileSync(new URL(`../../src/host/${file}`, import.meta.url), 'utf8')
+      expect(src).not.toContain('interface PluginManagerLike')
+    }
+    const SHARED = readFileSync(new URL('../../src/host/plugin-manager.ts', import.meta.url), 'utf8')
+    expect(SHARED).toContain('export interface PluginManagerLike')
+    expect(SHARED).toContain('export function pluginManagerOf')
+  })
+})

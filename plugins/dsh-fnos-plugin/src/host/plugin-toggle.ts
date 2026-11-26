@@ -25,6 +25,7 @@ import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { resolveRepairEnvironment } from './dependency-repair.ts'
 import { appendLog, beginLog, installLogPath } from './plugin-install.ts'
+import { pluginManagerOf } from './plugin-manager.ts'
 
 /**
  * 本插件自己的包名。
@@ -34,21 +35,6 @@ import { appendLog, beginLog, installLogPath } from './plugin-install.ts'
  * 可以救回来。因此禁止被禁用（见 `setPackageEnabled` 里的服务端兜底）。
  */
 const SELF_PACKAGE_NAME = '@tnnevol/dsh-fnos'
-
-/**
- * 官方 `pluginManager.setBundleEnabled` 的最小形状。
- *
- * 我们只借它的「取消选中 + reload」编排；**自保护仍在本模块**——见
- * `setPackageEnabled` 里对 `SELF_PACKAGE_NAME` 的拒绝。
- */
-interface PluginManagerLike {
-  readonly setBundleEnabled: (name: string, enabled: boolean) => Promise<{
-    readonly application: string
-    /** `restart-required` 时的原因，如 `no-hmr`。 */
-    readonly restartReason?: string
-    readonly error?: { readonly code: string, readonly diagnostic?: string }
-  }>
-}
 
 /** 一个组合条目的启用状态。 */
 export interface PluginEntryState {
@@ -317,8 +303,8 @@ export async function setPackageEnabled(name: string, enabled: boolean, ctx?: Co
       `PROTECTED_PLUGINS` 只覆盖它自己的插件，不含本插件，换掉会把「禁用 fnOS 桥接
       插件」这条路放出去。
     */
-    const manager = ctx?.get('pluginManager') as PluginManagerLike | undefined
-    if (manager !== undefined) {
+    const manager = pluginManagerOf(ctx)
+    if (typeof manager?.setBundleEnabled === 'function') {
       /*
         **启用/禁用同样落宿主日志。**
 

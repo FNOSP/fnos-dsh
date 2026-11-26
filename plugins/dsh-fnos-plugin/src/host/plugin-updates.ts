@@ -25,6 +25,7 @@
 
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { PluginManagerLike } from './plugin-manager.ts'
 import { evaluatePluginCompatibility, getDshRuntimeVersion } from '@deepseek-ai/dsh-app-boot'
 import { gt, valid } from 'semver'
 import type { InstalledPlugin } from '../contracts/gateway-proxy-contract.ts'
@@ -196,7 +197,11 @@ export function isNewerVersion(installed: string, latest: string): boolean {
  * @param plugin - 已安装插件条目。
  * @returns 检测结果。
  */
-export async function checkPluginUpdate(profile: string, plugin: InstalledPlugin): Promise<PluginUpdate> {
+export async function checkPluginUpdate(
+  profile: string,
+  plugin: InstalledPlugin,
+  manager?: PluginManagerLike,
+): Promise<PluginUpdate> {
   const manifest = await readManifest(profile, plugin.name)
   if (manifest === undefined) {
     return { name: plugin.name, installedVersion: plugin.version, updateAvailable: false, aheadOfRegistry: false, incompatible: false, error: 'manifest-unreadable' }
@@ -215,10 +220,44 @@ export async function checkPluginUpdate(profile: string, plugin: InstalledPlugin
     // 清单里的 engines/peer 格式异常：当成未知，不阻断更新检测。
   }
 
-  // 按「适配当前 DSH 的最高版本」判定，而不是看 dist-tag——本仓库只发 next，
-  // latest 长期滞后，会让装老版本的用户看不到真正能装的新版本。
-  const dshVersion = getDshRuntimeVersion()
-  const latestVersion = await fetchHighestCompatible(plugin.name, dshVersion)
+  /*
+    **版本清单优先用官方 `listVersions`。**
+
+    自建查询写死 `registry.npmjs.org`、自己再跑一遍兼容性判定，而内置插件（`file:`
+    引用）照样会被打一次 registry——得到一个空结果后显示「已是最新」，其实那个问题
+    问就不该问。
+
+    官方版本自带 registry 回退链、已判好的 `incompatible`、以及 `not-updatable`：
+    后者正是内置包的正确答案。
+  */
+  let latestVersion: string | undefined
+  let notUpdatable = false
+  if (typeof manager?.listVersions === 'function') {
+    try {
+      const list = await manager.listVersions(plugin.name)
+      if (list.status === 'refused') {
+        /* 不是 registry 依赖（内置包、本地链接）：没有「更新」这个概念。 */
+        notUpdatable = list.problem === 'not-updatable'
+      } else {
+        /*
+          取「最新的、兼容的、非预发布、未弃用」的那一个。
+
+          `versions` 已按新到旧排好且只含比已装更新的项；这里只做筛选，不再比较。
+          跳过预发布：本仓库只发 next，把 rc 当更新会让用户装到不该装的版本。
+          跳过 `bundle: false`：那种版本不带 `dsh.bundle`，装上去替换不了当前 bundle。
+        */
+        latestVersion = list.versions.find(item =>
+          item.incompatible === undefined && !item.prerelease && item.deprecated === undefined && item.bundle,
+        )?.version
+      }
+    } catch {
+      /* 服务异常时退回自建查询，功能不因此消失。 */
+    }
+  }
+  if (typeof manager?.listVersions !== 'function'|| (!notUpdatable && latestVersion === undefined)) {
+    const dshVersion = getDshRuntimeVersion()
+    latestVersion = await fetchHighestCompatible(plugin.name, dshVersion)
+  }
   return {
     name: plugin.name,
     installedVersion: plugin.version,
@@ -228,7 +267,9 @@ export async function checkPluginUpdate(profile: string, plugin: InstalledPlugin
     aheadOfRegistry: latestVersion !== undefined && isAheadOfRegistry(plugin.version, latestVersion),
     incompatible,
     ...(requirements === undefined ? {} : { requirements }),
-    ...(latestVersion === undefined ? { error: 'registry-unreachable' } : {}),
+    ...(notUpdatable
+      ? { error: 'not-updatable' }
+      : latestVersion === undefined ? { error: 'registry-unreachable' } : {}),
   }
 }
 
@@ -238,12 +279,16 @@ export async function checkPluginUpdate(profile: string, plugin: InstalledPlugin
  * @param plugins - 已安装插件。
  * @returns 检测结果，按包名排序。
  */
-export async function checkAllPluginUpdates(profile: string, plugins: readonly InstalledPlugin[]): Promise<PluginUpdate[]> {
+export async function checkAllPluginUpdates(
+  profile: string,
+  plugins: readonly InstalledPlugin[],
+  manager?: PluginManagerLike,
+): Promise<PluginUpdate[]> {
   const CONCURRENCY = 4
   const out: PluginUpdate[] = []
   for (let i = 0; i < plugins.length; i += CONCURRENCY) {
     const batch = plugins.slice(i, i + CONCURRENCY)
-    out.push(...await Promise.all(batch.map(plugin => checkPluginUpdate(profile, plugin))))
+    out.push(...await Promise.all(batch.map(plugin => checkPluginUpdate(profile, plugin, manager))))
   }
   return out.sort((a, b) => a.name.localeCompare(b.name))
 }
@@ -270,9 +315,10 @@ export async function streamPluginUpdates(
   plugins: readonly InstalledPlugin[],
   onBatch: (batch: PluginUpdate[]) => void,
   concurrency = 4,
+  manager?: PluginManagerLike,
 ): Promise<void> {
   for (let i = 0; i < plugins.length; i += concurrency) {
     const batch = plugins.slice(i, i + concurrency)
-    onBatch(await Promise.all(batch.map(plugin => checkPluginUpdate(profile, plugin))))
+    onBatch(await Promise.all(batch.map(plugin => checkPluginUpdate(profile, plugin, manager))))
   }
 }
