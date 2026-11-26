@@ -1,5 +1,5 @@
 /**
- * 用 DSH 官方的快捷键服务注册飞牛的两个全局命令。
+ * 用 DSH 官方的快捷键服务注册飞牛的全局命令。
  *
  * ## 为什么改用官方服务
  *
@@ -31,10 +31,9 @@
  */
 
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
-import type { ShortcutBinding, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
+import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { configDialogStore } from '../config-dialog-store.ts'
 import { isFnosHosted } from '../services/environment.ts'
-import { isEmbeddedFnosFrame } from '../services/sdk-carrier.ts'
 import type { FnosLocaleKey } from '../locales.ts'
 
 type Translate = (key: FnosLocaleKey) => string
@@ -43,7 +42,7 @@ type Translate = (key: FnosLocaleKey) => string
 const SETTINGS_MODAL = 'fnos-settings'
 
 /**
- * 注册「打开飞牛设置」与「刷新页面」两个命令。
+ * 注册「打开飞牛设置」。
  * @param ctx - 客户端上下文（需要 `shortcuts` 服务）。
  * @param t - 文案函数。
  * @returns 卸载函数。
@@ -65,10 +64,17 @@ export function registerOfficialShortcuts(ctx: ClientContext, t: Translate): () 
     id: 'fnos.settings.open' as ShortcutCommandId,
     label: () => t('shortcutOpenFnosSettings'),
     aliases: ['fnos', 'feiniu', '飞牛设置'],
+    /*
+      **不给 `web:linux`。** 官方的 Web 键位白名单（`binding.ts` 的
+      `isWebBindingAllowed`）只在 macos / windows 两支里允许「单修饰键 +
+      Comma / Backslash / Backquote」，linux 只能落进那三条通用组合
+      （`primary+Slash`、`primary+shift+Comma/Period`）——都不是 `Ctrl+,`。
+
+      省略而非硬塞别的键：面板里这条命令仍然在，Linux 用户可自行绑一个合法组合。
+    */
     defaults: {
       'web:macos': { code: 'Comma', modifiers: ['primary'] },
       'web:windows': { code: 'Comma', modifiers: ['primary'] },
-      'web:linux': { code: 'Comma', modifiers: ['primary'] },
     },
     /* 只在页面层生效：输入框内的 `Ctrl+,` 不该被打断。 */
     regions: ['page'],
@@ -81,33 +87,16 @@ export function registerOfficialShortcuts(ctx: ClientContext, t: Translate): () 
   }))
 
   /*
-    `Ctrl/Cmd + R` 刷新当前 DSH 页面。
+    **`Ctrl/Cmd + R` 不能走官方服务。**
 
-    与早先的 `browser-refresh-shortcut.ts` 同义：在 fnOS 的 iframe 里，浏览器
-    默认的刷新会重载**外层**（fnOS 桌面），而不是 DSH 自己；拦下它改成重载本页面。
+    官方 `isWebBindingAllowed` 只放行三类 Web 键位：macos/windows 的
+    「单修饰键 + Comma/Backslash/Backquote」「双修饰键含 primary 与 alt/shift」
+    「三个及以上修饰键」，以及 `primary+Slash`、`primary+shift+Comma/Period`。
+    `KeyR + control` 一个都不满足——**Web 上浏览器刷新键不允许应用占用**。
 
-    - 非 iframe（独立浏览器页面）：返回 `pass`，让浏览器自己刷新；
-    - 终端里：官方对 `KeyR` 有专门放行（反向搜索），不必我们再判。
-
-    返回 `handled` 时官方 `preventDefault`，浏览器不再刷外层。
+    所以刷新仍由 `browser-refresh-shortcut.ts` 自建拦截（F5 + Ctrl/Cmd + R）。
+    代价是它不出现在面板里；但「抢浏览器刷新键」本来就无法通过官方表达。
   */
-  const reloadBinding: Record<string, ShortcutBinding> = {
-    'web:macos': { code: 'KeyR', modifiers: ['meta'] },
-    'web:windows': { code: 'KeyR', modifiers: ['control'] },
-    'web:linux': { code: 'KeyR', modifiers: ['control'] },
-  }
-  disposers.push(ctx.shortcuts.register({
-    id: 'fnos.browser.reload' as ShortcutCommandId,
-    label: () => t('shortcutReloadPage'),
-    aliases: ['reload', 'refresh', '刷新'],
-    defaults: reloadBinding,
-    regions: ['page', 'editable'],
-    modals: [],
-    resolve: () => {
-      if (!isEmbeddedFnosFrame()) return { status: 'pass' }
-      return { status: 'handled', run: () => { window.location.reload() } }
-    },
-  }))
 
   return () => { for (const dispose of disposers) dispose() }
 }

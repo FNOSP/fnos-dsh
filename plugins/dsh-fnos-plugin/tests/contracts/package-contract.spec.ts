@@ -221,12 +221,13 @@ describe('dsh-fnos package contract', () => {
     expect(refreshShortcut).toContain('DshHotKeys')
     expect(refreshShortcut).toContain('DshHotKeys.Keys.F5')
     /*
-      `Ctrl/Cmd + R` 已交给官方 `ctx.shortcuts`（见 official-shortcuts.ts）：
-      一条可编辑命令在每个 profile 只能绑一个组合，F5 没有独立归属位，所以
-      F5 留在这条路径上。
+      `Ctrl/Cmd + R` **没法**走官方：`isWebBindingAllowed` 不允许 Web 占用浏览器
+      刷新键（`KeyR + control` 不在任何允许集合里），注册会抛
+      `Unsupported Web shortcut` 并让整个插件加载失败。
+      所以三个组合都留在这条自建路径上。
     */
-    expect(refreshShortcut).not.toContain('DshHotKeys.Keys.Control')
-    expect(refreshShortcut).not.toContain('DshHotKeys.Keys.Meta')
+    expect(refreshShortcut).toContain('DshHotKeys.Keys.Control')
+    expect(refreshShortcut).toContain('DshHotKeys.Keys.Meta')
     expect(refreshShortcut).toContain('getListenerTarget: () => window')
     expect(refreshShortcut).toContain('event.preventDefault()')
     expect(refreshShortcut).toContain('window.location.reload()')
@@ -246,15 +247,19 @@ describe('dsh-fnos package contract', () => {
     const officialShortcuts = await readFile(new URL('../../src/client/shortcuts/official-shortcuts.ts', import.meta.url), 'utf8')
     expect(officialShortcuts).toContain('ctx.shortcuts.register(')
     expect(officialShortcuts).toContain("id: 'fnos.settings.open'")
-    expect(officialShortcuts).toContain("id: 'fnos.browser.reload'")
+    /*
+      刷新**没有**走官方：`isWebBindingAllowed` 不允许 Web 占用浏览器刷新键，
+      注册会抛 `Unsupported Web shortcut` 并让整个插件加载失败。
+    */
+    expect(officialShortcuts).not.toContain("id: 'fnos.browser.reload'")
     // web 下占 primary+Comma：官方 settings.open 在 web 用的是 primary+alt+Comma。
     expect(officialShortcuts).toContain("'web:macos': { code: 'Comma', modifiers: ['primary'] }")
     // 返回 handled 才会被官方 preventDefault —— 阻拦浏览器默认行为的关键。
     expect(officialShortcuts).toContain("return { status: 'handled', run: () => { configDialogStore.set(true) } }")
-    expect(officialShortcuts).toContain("return { status: 'handled', run: () => { window.location.reload() } }")
+
     // 非 fnOS 环境放行，让浏览器恢复自己的行为。
     expect(officialShortcuts).toContain("if (!isFnosHosted()) return { status: 'pass' }")
-    expect(officialShortcuts).toContain("if (!isEmbeddedFnosFrame()) return { status: 'pass' }")
+
     // 自建的 window 捕获方案已删除。
     const removed = await readFile(new URL('../../src/client/shortcuts/settings-shortcut.ts', import.meta.url), 'utf8').catch(() => undefined)
     expect(removed).toBeUndefined()

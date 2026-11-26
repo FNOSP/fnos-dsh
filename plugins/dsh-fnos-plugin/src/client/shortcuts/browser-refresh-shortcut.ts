@@ -1,17 +1,17 @@
 /**
- * 保留 `F5` 在 fnOS iframe 内刷新**当前 DSH 页面**。
+ * 在 fnOS iframe 内把 `F5` / `Ctrl+R` / `Cmd+R` 拦成本页面刷新。
  *
- * ## 为什么只留 F5
+ * ## 为什么没走官方 `ctx.shortcuts`（2026-11-26 实测）
  *
- * `Ctrl/Cmd + R` 已交给官方 `ctx.shortcuts.register`（见 `official-shortcuts.ts`）：
- * 它出现在 DSH 的「快捷键」面板里、可自定义、且返回 `handled` 时官方会
- * `preventDefault`，浏览器不会去刷新外层。
+ * 官方的 Web 键位白名单 `isWebBindingAllowed` **不允许**应用占用浏览器刷新键：
+ * 只放行「单修饰键 + Comma/Backslash/Backquote」（仅 macos/windows）、
+ * 「双修饰键含 primary 与 alt/shift」、「三个及以上修饰键」，
+ * 以及 `primary+Slash`、`primary+shift+Comma/Period`。
+ * `KeyR + control` 一个都不满足，注册会直接抛
+ * `Unsupported Web shortcut`，整个插件因此加载失败。
  *
- * 但是**一个可编辑命令在每个 profile 只能绑一个组合**，而 `F5` 没有独立归属位
- * （web 的三个 profile 都被 `Ctrl/Cmd + R` 占了）。`registerFixed` 虽然支持多个
- * 组合，却要自己比对 gesture 并调 `consume`，与这里的实现等价。
- *
- * 所以 F5 留在这条路径上，其余两个组合走官方。
+ * 所以刷新只能自建。代价：它不出现在「快捷键」面板里——但「抢浏览器刷新键」
+ * 本来就无法通过官方表达。
  *
  * ## 只在 iframe 内注册
  *
@@ -36,11 +36,6 @@ export function installFnosBrowserRefreshShortcut(): () => void {
   if (!isEmbeddedFnosFrame() || typeof document === 'undefined' || document.body === null) return () => {}
 
   const handleHotKey = (event: KeyboardEvent): void => {
-    /*
-      这里只该收到 F5。`Ctrl/Cmd + R` 已由官方命令处理，若 matcher 仍认它，
-      走到这里说明官方那条 `pass` 了（例如非 iframe），此时也不该由我们代劳。
-    */
-    if (event.key !== 'F5' && event.code !== 'F5') return
     if (!isBrowserRefreshShortcut(event)) return
 
     event.preventDefault()
@@ -59,6 +54,20 @@ export function installFnosBrowserRefreshShortcut(): () => void {
     null,
     createElement(DshHotKeys, {
       hotKeys: [DshHotKeys.Keys.F5],
+      preventDefault: true,
+      onHotKey: handleHotKey,
+      getListenerTarget: () => window as unknown as HTMLElement,
+      render: null,
+    }),
+    createElement(DshHotKeys, {
+      hotKeys: [DshHotKeys.Keys.Control, DshHotKeys.Keys.R],
+      preventDefault: true,
+      onHotKey: handleHotKey,
+      getListenerTarget: () => window as unknown as HTMLElement,
+      render: null,
+    }),
+    createElement(DshHotKeys, {
+      hotKeys: [DshHotKeys.Keys.Meta, DshHotKeys.Keys.R],
       preventDefault: true,
       onHotKey: handleHotKey,
       getListenerTarget: () => window as unknown as HTMLElement,
