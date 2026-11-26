@@ -39,9 +39,9 @@ export const zh = {
   accountKey: 'API key',
   accountKeyPlaceholder: '粘贴平台 API key',
   accountLabel: '备注名',
-  accountLabelPlaceholderTinyfish: '例如 tinyfish-1',
-  accountLabelPlaceholderTavily: '例如 tavily-1',
-  accountLabelPlaceholder: '例如 platform-1',
+  accountLabelPlaceholderTinyfish: '例如 tinyfish-{index}',
+  accountLabelPlaceholderTavily: '例如 tavily-{index}',
+  accountLabelPlaceholder: '例如 platform-{index}',
   accountAdd: '添加账号',
   accountRemove: '删除',
   accountCancel: '取消',
@@ -112,9 +112,9 @@ export const en = {
   accountKey: 'API key',
   accountKeyPlaceholder: 'Paste the platform API key',
   accountLabel: 'Label',
-  accountLabelPlaceholderTinyfish: 'for example tinyfish-1',
-  accountLabelPlaceholderTavily: 'for example tavily-1',
-  accountLabelPlaceholder: 'for example platform-1',
+  accountLabelPlaceholderTinyfish: 'for example tinyfish-{index}',
+  accountLabelPlaceholderTavily: 'for example tavily-{index}',
+  accountLabelPlaceholder: 'for example platform-{index}',
   accountAdd: 'Add account',
   accountRemove: 'Remove',
   accountCancel: 'Cancel',
@@ -157,4 +157,22 @@ export function labelPlaceholderKey(platform: string): UsageLocaleKey {
   if (platform === 'tinyfish') return 'accountLabelPlaceholderTinyfish'
   if (platform === 'tavily') return 'accountLabelPlaceholderTavily'
   return 'accountLabelPlaceholder'
+}
+
+/** 备注名 placeholder 模板里的序号占位符。 */
+const LABEL_PLACEHOLDER_INDEX = '{index}'
+
+/**
+ * 按序号渲染备注名 placeholder（FNOS-061）。
+ *
+ * 模板留在各语言包里（`例如 tinyfish-{index}`），数字由调用方按「这会成为第几个
+ * 账号」计算：新增行取「已有数量 + 1」，编辑行取该行自身序号。把序号交给调用方
+ * 而不是写进语言包，是为了让示例始终与列表行号一致，也避免每种语言各写一套数字。
+ *
+ * @param template - 含 `{index}` 的语言包模板。
+ * @param ordinal - 账号序号（从 1 开始）。
+ * @returns 替换序号后的示例文案。
+ */
+export function formatLabelPlaceholder(template: string, ordinal: number): string {
+  return template.replaceAll(LABEL_PLACEHOLDER_INDEX, String(ordinal))
 }

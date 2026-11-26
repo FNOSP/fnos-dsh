@@ -105,5 +105,6 @@ flowchart TD
 | PLAN-FNOS-059 | [功能执行日志汇入总日志与右下角浮层](/plans/PLAN-FNOS-059-feature-log-feedback-panel) | 规划中（八阶段 15 个任务：契约 → 任务通道与文件拆分 → 三条执行链接入 → 浮层/拖动/状态机/吸附入口 → 内联区改造 → 九语言文案 → 用例与文档 → 真机验收与回填；以 FNOS-058 的 T01～T04 为前置，串行实施） |
 
 | PLAN-FNOS-060 | [移动端「智能搜索」按钮只显示图标](/plans/PLAN-FNOS-060-mobile-icon-only-search-toggle) | 实施完成（T01–T06 交付源码/用例/文档/产物；T07、T07-01 已完成 DSH Web 两形态与切换实测；仅剩 T08 DSH Desktop 走查） |
+| PLAN-FNOS-061 | [平台账号备注名示例跟随序号](/plans/PLAN-FNOS-061-account-label-placeholder-index) | 实施完成（T01–T05：语言包模板化 → 纯函数渲染 → 新增行/编辑行接线 → 用例与 DSH Web 实测；DSH Desktop 走查待执行） |
 
 只有进入当前实施阶段的需求功能才应在本页建立计划。未排期的 P2、后续计划和待确认功能保留在需求清单中。

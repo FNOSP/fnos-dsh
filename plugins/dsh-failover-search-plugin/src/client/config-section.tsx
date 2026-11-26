@@ -27,7 +27,7 @@ import type { SettingsFormModel } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 import { OFFICIAL_SOURCE_ID, TAVILY_PLATFORM_ID, TINYFISH_PLATFORM_ID } from '../contracts/constants.ts'
 import { appendAccountOp, editAccountPatch, mergeAccountRows, removeAccountOp, updateAccountOp } from './account-list.ts'
-import { labelPlaceholderKey } from './locales.ts'
+import { formatLabelPlaceholder, labelPlaceholderKey } from './locales.ts'
 import type { AccountSummaryView, SettingsFormPathOp } from './account-list.ts'
 import type { UsageLocaleKey } from './locales.ts'
 
@@ -375,7 +375,7 @@ function AccountList({ platform, title, accounts, summaries, t, disabled, onAdd,
                             <DshInput
                               value={editLabel}
                               disabled={disabled}
-                              placeholder={t(labelPlaceholderKey(platform))}
+                              placeholder={formatLabelPlaceholder(t(labelPlaceholderKey(platform)), index + 1)}
                               aria-label={t('accountLabel')}
                               onChange={value => { setEditLabel(value) }}
                             />
@@ -454,7 +454,8 @@ function AccountList({ platform, title, accounts, summaries, t, disabled, onAdd,
         <DshInput
           value={draftLabel}
           disabled={disabled}
-          placeholder={t(labelPlaceholderKey(platform))}
+          // 新增行的示例跟着「第几个」走：已有 N 个时提示 tinyfish-(N+1)（FNOS-061）。
+          placeholder={formatLabelPlaceholder(t(labelPlaceholderKey(platform)), accounts.length + 1)}
           aria-label={t('accountLabel')}
           onChange={value => { setDraftLabel(value) }}
         />

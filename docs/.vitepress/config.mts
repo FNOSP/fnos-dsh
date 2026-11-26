@@ -455,6 +455,10 @@ const requirementsSidebar = [
         text: 'FNOS-060 移动端「智能搜索」按钮只显示图标',
         link: '/requirements/FNOS-060-mobile-icon-only-search-toggle'
       },
+      {
+        text: 'FNOS-061 平台账号备注名示例跟随序号',
+        link: '/requirements/FNOS-061-account-label-placeholder-index'
+      },
       ]
   }
 ]
@@ -672,6 +676,10 @@ const plansSidebar = [
         text: 'PLAN-FNOS-060 移动端「智能搜索」按钮只显示图标',
         link: '/plans/PLAN-FNOS-060-mobile-icon-only-search-toggle'
       },
+      {
+        text: 'PLAN-FNOS-061 平台账号备注名示例跟随序号',
+        link: '/plans/PLAN-FNOS-061-account-label-placeholder-index'
+      },
     ]
   }
 ]
@@ -853,6 +861,10 @@ const testsSidebar = [
       {
         text: 'FNOS-060 移动端「智能搜索」按钮只显示图标',
         link: '/tests/FNOS-060-mobile-icon-only-search-toggle'
+      },
+      {
+        text: 'FNOS-061 平台账号备注名示例跟随序号',
+        link: '/tests/FNOS-061-account-label-placeholder-index'
       },
     ]
   }
