@@ -76,8 +76,14 @@ export function registerOfficialShortcuts(ctx: ClientContext, t: Translate): () 
       'web:macos': { code: 'Comma', modifiers: ['primary'] },
       'web:windows': { code: 'Comma', modifiers: ['primary'] },
     },
-    /* 只在页面层生效：输入框内的 `Ctrl+,` 不该被打断。 */
-    regions: ['page'],
+    /*
+      **`page` 与 `editable` 都要。** 焦点在聊天输入框时 `region` 是 `editable`；
+      只写 `page` 的话，用户在输入框里按 `Ctrl+,` 得到的是 `pass`——命令被跳过，
+      浏览器去开自己的设置。
+
+      `Ctrl/Cmd + ,` 在任何位置都该打开设置，浏览器自身也是全局响应，这里跟着来。
+    */
+    regions: ['page', 'editable'],
     modals: [],
     resolve: ({ modal }) => {
       if (!isFnosHosted()) return { status: 'pass' }

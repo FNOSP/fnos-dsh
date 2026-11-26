@@ -259,6 +259,12 @@ describe('dsh-fnos package contract', () => {
 
     // 非 fnOS 环境放行，让浏览器恢复自己的行为。
     expect(officialShortcuts).toContain("if (!isFnosHosted()) return { status: 'pass' }")
+    /*
+      **`regions` 必须含 `editable`。** 焦点在聊天输入框时 `region` 是
+      `editable`；只写 `page` 会让 dispatch 直接 `pass`——命令被跳过、
+      浏览器去开自己的设置，而**控制台没有任何报错**（2026-11-26 真机踩到）。
+    */
+    expect(officialShortcuts).toContain("regions: ['page', 'editable']")
 
     // 自建的 window 捕获方案已删除。
     const removed = await readFile(new URL('../../src/client/shortcuts/settings-shortcut.ts', import.meta.url), 'utf8').catch(() => undefined)
