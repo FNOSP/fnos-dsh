@@ -14,7 +14,7 @@ lastVerified: 2026-11-25
 | --- | --- |
 | 需求编号 | FNOS-060 |
 | 提出日期 | 2026-11-25 |
-| 需求状态 | 实施中（包级用例与产物构建通过；移动端运行时目视待执行） |
+| 需求状态 | 实施中（包级、产物与 DSH Web 运行通过；DSH Desktop 走查待执行） |
 | 关联计划 | [PLAN-FNOS-060 移动端「智能搜索」按钮只显示图标](/plans/PLAN-FNOS-060-mobile-icon-only-search-toggle) |
 | 适用范围 | `@tnnevol/dsh-failover-search` 在消息框左下角渲染的「智能搜索」开关 |
 | 取代关系 | 覆盖 [FNOS-012-06](/requirements/FNOS-012-codebuddy-model-speed-and-client-version#fnos-012-06) 中「可见文案固定为『智能搜索』」在移动端的适用范围；桌面端约定不变 |
@@ -46,9 +46,9 @@ lastVerified: 2026-11-25
 
 | 编号 | 优先级 | 功能 | 用户可观察结果 | 状态 |
 | --- | --- | --- | --- | --- |
-| FNOS-060-01 | P1 | 移动端图标态 | 手机上消息框左下角只出现地球图标，按钮为 28×28 方形，激活态仍是浅蓝底蓝字配色 | <Badge type="warn" text="待验证" /> |
-| FNOS-060-02 | P1 | 名称与状态不降级 | 读屏仍读作「智能搜索：已开启 / 已关闭」，点击切换语义与之前一致 | <Badge type="warn" text="待验证" /> |
-| FNOS-060-03 | P1 | 桌面端形态不变 | 桌面端按钮仍显示地球图标 + 「智能搜索」文案，激活态/普通态配色不变 | <Badge type="warn" text="待验证" /> |
+| FNOS-060-01 | P1 | 移动端图标态 | 手机上消息框左下角只出现地球图标，按钮为 28×28 方形，激活态仍是浅蓝底蓝字配色 | DSH Web 已通过；DSH Desktop 待验 |
+| FNOS-060-02 | P1 | 名称与状态不降级 | 读屏仍读作「智能搜索：已开启 / 已关闭」，点击切换语义与之前一致 | DSH Web 已通过；DSH Desktop 待验 |
+| FNOS-060-03 | P1 | 桌面端形态不变 | 桌面端按钮仍显示地球图标 + 「智能搜索」文案，激活态/普通态配色不变 | DSH Web 已通过；DSH Desktop 待验 |
 
 ## 行为约束
 
@@ -69,9 +69,9 @@ lastVerified: 2026-11-25
 
 | 编号 | 验收条件 | 判定方式 | 状态 |
 | --- | --- | --- | --- |
-| [AC-01](/requirements/FNOS-060-mobile-icon-only-search-toggle#fnos-060-01-移动端图标态) | 移动设备上按钮不渲染可见文案，只留地球图标；按钮 28×28、图标居中、高度不变 | 移动设备目视 + 包级纯函数与样式断言 | <Badge type="warn" text="待验证" /> |
-| [AC-02](/requirements/FNOS-060-mobile-icon-only-search-toggle#fnos-060-02-名称与状态不降级) | 可访问名称仍含「智能搜索」与状态描述，图标态下 `aria-pressed` 仍表达开关 | 包级断言 | <Badge type="warn" text="待验证" /> |
-| [AC-03](/requirements/FNOS-060-mobile-icon-only-search-toggle#fnos-060-03-桌面端形态不变) | 桌面端渲染结果与改动前一致：地球图标 + 「智能搜索」文案，配色不变 | 桌面端目视 + 包级断言 | <Badge type="warn" text="待验证" /> |
+| [AC-01](/requirements/FNOS-060-mobile-icon-only-search-toggle#fnos-060-01-移动端图标态) | 移动设备上按钮不渲染可见文案，只留地球图标；按钮 28×28、图标居中、高度不变 | 移动设备目视 + 包级纯函数与样式断言 | DSH Web 通过（移动 UA + 390×844 实测 28×28、无文案节点）；DSH Desktop 待验 |
+| [AC-02](/requirements/FNOS-060-mobile-icon-only-search-toggle#fnos-060-02-名称与状态不降级) | 可访问名称仍含「智能搜索」与状态描述，图标态下 `aria-pressed` 仍表达开关 | 包级断言 + DSH Web 点击实测 | DSH Web 通过（图标态点击翻转两态、名称随状态更新）；DSH Desktop 待验 |
+| [AC-03](/requirements/FNOS-060-mobile-icon-only-search-toggle#fnos-060-03-桌面端形态不变) | 桌面端渲染结果与改动前一致：地球图标 + 「智能搜索」文案，配色不变 | 桌面端目视 + 包级断言 | DSH Web 通过（桌面视口 86×28 带文案、两态切换正常）；DSH Desktop 待验 |
 
 ### FNOS-060-01 移动端图标态
 
@@ -90,3 +90,4 @@ lastVerified: 2026-11-25
 | 日期 | 变更 |
 | --- | --- |
 | 2026-11-25 | 建立需求：移动端收起「智能搜索」可见文案、只留图标；桌面端形态不变。覆盖 FNOS-012-06 中可见文案约定在移动端的适用范围 |
+| 2026-11-26 | 回填 DSH Web 运行结论（移动 UA 图标态 28×28、点击切换成功、桌面视口 86×28 带文案）；DSH Desktop 走查仍待执行 |
