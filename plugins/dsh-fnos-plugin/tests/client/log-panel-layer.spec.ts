@@ -142,6 +142,32 @@ describe('耗时操作的运行态跨卸载保持', () => {
     expect(emits).toBe(2)
   })
 
+  it('刚 begin 的槽不被宿主的「还没开始」清掉', async () => {
+    /*
+      真机现象：点「安装」后卡片没进入安装态，但日志浮框已经动了。
+
+      时序是——卡片挂载时 `PluginInstallInline` 发一次 `fetchInstallState`，
+      而安装请求才刚发出，宿主的状态机还没翻成 running；那一次校准读到
+      `running: false` 就把槽清了，卡片退回「安装」按钮，浮框却继续跑。
+
+      所以 `reconcile` 在「本地刚 begin」的窗口内不采信「没在跑」。
+    */
+    const { createTaskStore } = await import('../../src/client/task-store.ts')
+    const store = createTaskStore()
+    let emits = 0
+    store.subscribe(() => { emits += 1 })
+
+    store.begin('plugin-install', 'dshmarket')
+    expect(store.getSnapshot().slots['plugin-install'].running).toBe(true)
+    const afterBegin = emits
+
+    // 宿主落后：报告「没在跑」——宽限内必须忽略。
+    store.reconcile('plugin-install', false, undefined)
+    expect(emits).toBe(afterBegin)
+    expect(store.getSnapshot().slots['plugin-install'].running).toBe(true)
+    expect(store.getSnapshot().slots['plugin-install'].target).toBe('dshmarket')
+  })
+
   it('卡片确实接入了 store，而不是留着本地状态', () => {
     const INSTALL = readFileSync(new URL('../../src/components/PluginInstallInline.tsx', import.meta.url), 'utf8')
     const REPAIR = readFileSync(new URL('../../src/components/DependencyRepairCard.tsx', import.meta.url), 'utf8')

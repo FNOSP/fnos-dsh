@@ -63,6 +63,15 @@ export interface TaskSlot {
   readonly outcome: TaskOutcome | undefined
   /** 失败原因；仅 `outcome === 'failed'` 时有值。 */
   readonly error: string | undefined
+  /**
+   * 本次运行开始的时刻（`Date.now()`）；未运行时为 `undefined`。
+   *
+   * 用途只有一个：让 `reconcile` 区分「刚启动」与「陈旧卡住」。宿主的状态机
+   * 落后于界面几百毫秒是正常的——卡片刚挂载就点安装时，`fetchInstallState`
+   * 可能在安装真正开始前返回 `running: false`，据此清槽会让卡片瞬间退回
+   * 「安装」按钮，而浮层还在跑（2026-11-26 真机踩到）。
+   */
+  readonly startedAt: number | undefined
 }
 
 /** store 快照。每次变更换新对象，供 `useSyncExternalStore` 判等。 */
@@ -71,7 +80,7 @@ export interface TaskState {
 }
 
 /** 空闲槽（常量复用，避免无意义的新对象）。 */
-const IDLE: TaskSlot = { running: false, target: undefined, outcome: undefined, error: undefined }
+const IDLE: TaskSlot = { running: false, target: undefined, outcome: undefined, error: undefined, startedAt: undefined }
 
 const INITIAL: TaskState = {
   slots: { 'plugin-install': IDLE, 'plugin-remove': IDLE, 'plugin-toggle': IDLE, nrm: IDLE, repair: IDLE, 'agent-skills': IDLE },
@@ -129,9 +138,9 @@ export function createTaskStore(): TaskStore {
       return () => { listeners.delete(listener) }
     },
 
-    begin: (kind, target) => { commit(kind, { running: true, target, outcome: undefined, error: undefined }) },
+    begin: (kind, target) => { commit(kind, { running: true, target, outcome: undefined, error: undefined, startedAt: Date.now() }) },
 
-    finish: (kind, outcome, error) => { commit(kind, { running: false, target: undefined, outcome, error }) },
+    finish: (kind, outcome, error) => { commit(kind, { running: false, target: undefined, outcome, error, startedAt: undefined }) },
 
     clear: (kind) => {
       if (state.slots[kind] === IDLE) return
@@ -141,11 +150,24 @@ export function createTaskStore(): TaskStore {
     reconcile: (kind, running, outcome, error) => {
       const current = state.slots[kind]
       /*
+        **刚启动的窗口内不采信「没在跑」。**
+
+        宿主的状态机落后于界面几百毫秒是正常的：卡片刚挂载就点安装时，这一次
+        `fetchInstallState` 很可能在安装真正开始前返回 `running: false`。据此清槽
+        会让卡片瞬间退回「安装」按钮，而浮层还在跑——用户看到的就是
+        「卡片没进安装态，但日志浮框已经动了」（2026-11-26 真机踩到）。
+
+        窗口只挡住「清空」这一个方向：过期更久仍然会被纠正，陈旧 running 不会
+        永久卡住。
+      */
+      if (!running && current.running && current.startedAt !== undefined
+        && Date.now() - current.startedAt < RECONCILE_GRACE_MS) return
+      /*
         只在**确实不一致**时提交：卡片挂载时都会调一次，无变化还 emit 会给每个
         订阅者制造一次多余重渲。
       */
       if (current.running === running && current.outcome === outcome && current.error === error) return
-      commit(kind, { running, target: running ? current.target : undefined, outcome, error })
+      commit(kind, { running, target: running ? current.target : undefined, outcome, error, startedAt: running ? current.startedAt : undefined })
     },
 
     reset: () => {
@@ -154,6 +176,14 @@ export function createTaskStore(): TaskStore {
     },
   }
 }
+
+/**
+ * `reconcile` 不采信「没在跑」的宽限窗口（毫秒）。
+ *
+ * 覆盖「点安装 → 宿主状态机追上」这段延迟。取值要大于一次安装请求的往返
+ * （实测宿主在几百毫秒内就会翻成 running），又不能让陈旧的 running 卡太久。
+ */
+const RECONCILE_GRACE_MS = 5000
 
 /** 全局单例：卡片的运行态都记在这里，跨卸载保持。 */
 export const taskStore = createTaskStore()
