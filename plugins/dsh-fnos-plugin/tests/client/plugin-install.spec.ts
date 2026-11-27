@@ -237,3 +237,65 @@ describe('取消进行中的安装/更新', () => {
     expect(INLINE).toContain("t(isUpdate ? 'installStatusUpdating' : 'installStatusRunning')")
   })
 })
+
+describe('取消更新：三处修复', () => {
+  it('cancelled 不当成功——四处 application 判断都含它', () => {
+    /*
+      官方在 `cancelInstall` 中止后，`updateBundle` 的 promise 仍然 **resolve**，
+      按「被取消」而不是「出错」收尾。只判 `!== 'failed'` 会把取消报成「更新完成」
+      ——用户明明点了取消却看到成功，且日志里还多一条「更新完成：x → y」。
+
+      官方自己的判断是 `application !== 'failed' && application !== 'cancelled'`。
+    */
+    for (const file of ['plugin-install.ts', 'plugin-toggle.ts', 'plugin-index-sources.ts']) {
+      const src = readFileSync(new URL(`../../src/host/${file}`, import.meta.url), 'utf8')
+      expect(src).not.toMatch(/application === 'failed'\)\s*\{/u)
+      expect(src).toContain("=== 'cancelled'")
+    }
+    const INSTALL = readFileSync(new URL('../../src/host/plugin-install.ts', import.meta.url), 'utf8')
+    // 取消时写「已取消」而不是「更新完成」。
+    expect(INSTALL).toContain("application === 'cancelled' ? `已取消 ${name}` : `更新失败")
+  })
+
+  it('取消后按钮保持禁用，直到任务真正结束', () => {
+    /*
+      原先 `finally { setCancelling(false) }` 在取消请求返回时就放开——而请求返回
+      时宿主还在 abort pnpm、还原 profile，`updateBundle` 的 promise 还没 resolve。
+      用户会以为没取消成、再点一次。
+    */
+    const INLINE = readFileSync(new URL('../../src/components/PluginInstallInline.tsx', import.meta.url), 'utf8')
+    expect(INLINE).toContain('cancelRequestedRef')
+    // 取消成功分支**不**立即复位。
+    /* 取「cancelled 分支主体」——从标记行到下一个分支，跳过注释。 */
+    const start = INLINE.indexOf('cancelRequestedRef.current = true')
+    const cancelledBranch = INLINE.slice(start, INLINE.indexOf("} else {", start))
+    expect(cancelledBranch).toContain("logPanelStore.append('info', t('installCancelled'))")
+    // 该分支里不得复位 cancelling。
+    expect(cancelledBranch.replace(/\/\*[\s\S]*?\*\//gu, '')).not.toContain('setCancelling(false)')
+    // 任务结束时才复位。
+    expect(INLINE).toContain('cancelRequestedRef.current = false\n      setCancelling(false)')
+  })
+
+  it('浮层日志不重复：并发 pull 要互斥', () => {
+    /*
+      定时器每 800ms 拉一次，安装结束时又显式再拉一次取最后几行。两者并发时
+      `offsetRef` 尚未推进，第二次会读到同一段并重复追加——真机上表现为
+      「更新完成：0.4.8 → 0.4.9」出现两次。
+    */
+    const INLINE = readFileSync(new URL('../../src/components/PluginInstallInline.tsx', import.meta.url), 'utf8')
+    expect(INLINE).toContain('pullingRef')
+    expect(INLINE).toContain('if (pullingRef.current) return')
+  })
+
+  it('时间戳只渲染一次：剥掉宿主写的前缀', () => {
+    /*
+      宿主 `appendLog` 给每行加了 `[HH:MM:SS]`，浮层左侧又单独渲染完整时间戳——
+      两者叠在一起就是「2026-11-27 09:49:45 [01:49:45] …」。
+    */
+    const PANEL = readFileSync(new URL('../../src/components/LogFeedbackPanel.tsx', import.meta.url), 'utf8')
+    expect(PANEL).toContain('function stripTimePrefix')
+    expect(PANEL).toContain('stripTimePrefix(line.text)')
+    // 匹配 `[HH:MM:SS]` 前缀。
+    expect(PANEL).toContain('/^\\[\\d{2}:\\d{2}:\\d{2}\\]\\s*/u')
+  })
+})

@@ -317,7 +317,7 @@ export async function setPackageEnabled(name: string, enabled: boolean, ctx?: Co
       if (logPath !== undefined) await beginLog(logPath, `${verb} ${name}`)
       try {
         const changed = await manager.setBundleEnabled(name, enabled)
-        if (changed.application === 'failed') {
+        if (changed.application === 'failed' || changed.application === 'cancelled') {
           const detail = changed.error?.diagnostic ?? changed.error?.code ?? 'enable-failed'
           if (logPath !== undefined) await appendLog(logPath, `${verb}失败：${detail}`)
           return { ok: false, error: detail }

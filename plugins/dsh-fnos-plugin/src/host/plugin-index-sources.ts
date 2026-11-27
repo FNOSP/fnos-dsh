@@ -366,7 +366,7 @@ export async function setMarketEnabled(
   if (typeof manager?.setBundleEnabled === 'function') {
     try {
       const result = await manager.setBundleEnabled(MARKET_BUNDLE_NAME, enabled)
-      if (result.application === 'failed') {
+      if (result.application === 'failed' || result.application === 'cancelled') {
         return { ok: false, error: result.error?.diagnostic ?? result.error?.code ?? 'bundle-toggle-failed' }
       }
       /*

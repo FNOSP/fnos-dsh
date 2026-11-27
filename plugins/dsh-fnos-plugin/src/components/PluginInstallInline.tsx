@@ -76,6 +76,14 @@ export function PluginInstallInline({ name, isUpdate, t, onSettled, onDismiss }:
    * 取消早就有结论了，没必要跨卸载保留。
    */
   const [cancelling, setCancelling] = useState(false)
+  /**
+   * 取消已受理，正在等宿主真正停下来。
+   *
+   * 与 `cancelling` 分开：那个表示「取消请求在飞」，请求一到就结束；这个表示
+   * 「已经开始收尾了」。中间那段宿主还在 abort pnpm、还原 profile 文件，按钮
+   * 若在这时就恢复可点，用户会以为没取消成、再点一次。
+   */
+  const cancelRequestedRef = useRef(false)
   const offsetRef = useRef(0)
 
   /**
@@ -87,12 +95,29 @@ export function PluginInstallInline({ name, isUpdate, t, onSettled, onDismiss }:
   /** 本次运行的标识；取消时用它定位。 */
   const requestIdRef = useRef<string | undefined>(undefined)
 
+  /**
+   * 拉日志的重入锁。
+   *
+   * 定时器每 800ms 拉一次，而安装结束时还会**再拉一次**取最后几行——两者可能并发。
+   * `offsetRef` 要等响应回来才推进，于是并发的第二次会读到**同一段**文本并把那些
+   * 行再追加一遍：真机上表现为「更新完成：0.4.8 → 0.4.9」重复出现两次。
+   *
+   * 用 ref 而不是 state：它只是同一帧内的互斥，不需要触发渲染。
+   */
+  const pullingRef = useRef(false)
+
   const pull = useCallback(async (): Promise<void> => {
-    const next = await fetchInstallLog(offsetRef.current)
-    if (next.text === '') return
-    offsetRef.current = next.offset
-    for (const line of next.text.split('\n')) {
-      if (line.trim() !== '') logPanelStore.append(levelOfInstallLine(line), line)
+    if (pullingRef.current) return
+    pullingRef.current = true
+    try {
+      const next = await fetchInstallLog(offsetRef.current)
+      if (next.text === '') return
+      offsetRef.current = next.offset
+      for (const line of next.text.split('\n')) {
+        if (line.trim() !== '') logPanelStore.append(levelOfInstallLine(line), line)
+      }
+    } finally {
+      pullingRef.current = false
     }
   }, [])
 
@@ -138,6 +163,9 @@ export function PluginInstallInline({ name, isUpdate, t, onSettled, onDismiss }:
       logPanelStore.finish(ok ? 'ok' : 'failed')
       taskStore.finish('plugin-install', ok ? 'ok' : 'failed', result.error)
       clearInterval(timer)
+      /* 任务真正结束：取消按钮的禁用态到这里才放开。 */
+      cancelRequestedRef.current = false
+      setCancelling(false)
       if (!cancelled) onSettled(ok)
     }).catch((cause: unknown) => {
       const message = cause instanceof Error ? cause.message : String(cause)
@@ -183,12 +211,27 @@ export function PluginInstallInline({ name, isUpdate, t, onSettled, onDismiss }:
       const result = await cancelPluginInstall(id)
       if (result.status === 'too-late') {
         logPanelStore.append('warn', t('installCancelTooLate'))
+        /* 改不动了：把按钮还回去，让用户知道这不是「已取消」。 */
+        setCancelling(false)
       } else if (result.status === 'cancelled') {
+        /*
+          **不在这里收尾。**
+
+          官方 `cancelInstall` 返回 `cancelled` 时，pnpm 已退出、profile 已还原，
+          但 `updateBundle` 的 promise 还要再走一段才 resolve（我们据此写
+          「已取消」与最终状态）。这期间按钮必须保持禁用态——它在等宿主，不是
+          在等这个请求。
+
+          `cancelling` 由「任务结束」收尾（见下面 effect 里的 `setCancelling(false)`）。
+        */
+        cancelRequestedRef.current = true
         logPanelStore.append('info', t('installCancelled'))
+      } else {
+        /* `not-running`：已经结束了，没什么可取消的。 */
+        setCancelling(false)
       }
     } catch (cause) {
       logPanelStore.append('error', cause instanceof Error ? cause.message : String(cause))
-    } finally {
       setCancelling(false)
     }
   }, [cancelling, t])

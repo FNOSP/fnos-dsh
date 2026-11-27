@@ -429,10 +429,23 @@ export async function installPlugin(
       await appendLog(logPath, `更新：pluginManager.updateBundle("${name}", "${resolved.version}")`)
       try {
         const updated = await manager.updateBundle(name, resolved.version, requestId === undefined ? undefined : { requestId })
-        const ok = updated.result.application !== 'failed'
-        if (!ok) {
-          const detail = updated.result.error?.diagnostic ?? updated.result.error?.code ?? 'unknown'
-          await appendLog(logPath, `更新失败：${detail}`)
+        /*
+          **`cancelled` 不是成功。**
+
+          官方在 `cancelInstall` 中止后，`updateBundle` 的 promise 仍然 **resolve**
+          ——它按「被取消」而不是「出错」收尾。只判 `!== 'failed'` 会把取消报成
+          「更新完成」，用户明明点了取消却看到成功。
+
+          官方自己的判断是
+          `result.application !== 'failed' && result.application !== 'cancelled'`，
+          这里照抄。
+        */
+        const application = updated.result.application
+        if (application === 'failed' || application === 'cancelled') {
+          const detail = application === 'cancelled'
+            ? 'cancelled'
+            : updated.result.error?.diagnostic ?? updated.result.error?.code ?? 'unknown'
+          await appendLog(logPath, application === 'cancelled' ? `已取消 ${name}` : `更新失败：${detail}`)
           current = { ...current, running: false, status: 'failed', error: detail, finishedAt: Date.now() }
           return current
         }
@@ -691,7 +704,7 @@ export async function removePlugin(name: string, ctx?: Context): Promise<{ ok: b
           if (line.trim() !== '') await appendLog(logPath, line)
         }
       }
-      if (removed.application === 'failed') {
+      if (removed.application === 'failed' || removed.application === 'cancelled') {
         const detail = removed.error?.diagnostic ?? removed.error?.code ?? 'remove-failed'
         if (logPath !== undefined) await appendLog(logPath, `卸载失败：${detail}`)
         return { ok: false, error: detail }
