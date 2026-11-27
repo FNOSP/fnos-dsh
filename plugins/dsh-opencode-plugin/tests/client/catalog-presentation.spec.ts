@@ -273,6 +273,24 @@ describe('卡片接线（源码级）', () => {
     expect(catalog).toContain('estimatedRequestsText(')
   })
 
+  it('目录卡不再渲染解析告警，刷新按钮收进搜索工具栏且只显示图标', async () => {
+    const catalog = await readSource('components/OpenCodeCatalogCard.tsx')
+    expect(catalog).not.toContain('catalog.warnings')
+    expect(catalog).not.toContain("t('catalogWarnings')")
+    expect(catalog).not.toContain("t('catalogModelCount'")
+    expect(catalog).not.toContain("t('catalogHiddenCount'")
+    // 刷新入口在搜索框同一工具栏内，且已经没有可见文案。
+    const controlsAt = catalog.indexOf('dsh-opencode-catalog-controls')
+    const iconButtonAt = catalog.indexOf('<DshIconButton')
+    expect(controlsAt).toBeGreaterThan(-1)
+    expect(iconButtonAt).toBeGreaterThan(controlsAt)
+    expect(catalog).not.toContain(">{t('catalogRefresh')}<")
+    // 图标按钮的可访问名称与 Tooltip 文案都来自同一文案键。
+    expect(catalog).toContain("content={t('catalogRefresh')}")
+    expect(catalog).toContain("aria-label={t('catalogRefresh')}")
+    expect(catalog).toContain('load(true, false)')
+  })
+
   it('额度列只在 Go 侧渲染，且 undefined 时整段不出现', async () => {
     const catalog = await readSource('components/OpenCodeCatalogCard.tsx')
     // 按量侧没有官方额度口径：不能把 undefined 渲染成 0。

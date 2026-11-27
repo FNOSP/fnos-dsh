@@ -459,6 +459,10 @@ const requirementsSidebar = [
         text: 'FNOS-061 平台账号备注名示例跟随序号',
         link: '/requirements/FNOS-061-account-label-placeholder-index'
       },
+      {
+        text: 'FNOS-062 OpenCode 模型目录精简提示与刷新入口',
+        link: '/requirements/FNOS-062-opencode-catalog-actions-cleanup'
+      },
       ]
   }
 ]
@@ -680,6 +684,10 @@ const plansSidebar = [
         text: 'PLAN-FNOS-061 平台账号备注名示例跟随序号',
         link: '/plans/PLAN-FNOS-061-account-label-placeholder-index'
       },
+      {
+        text: 'PLAN-FNOS-062 OpenCode 模型目录精简提示与刷新入口',
+        link: '/plans/PLAN-FNOS-062-opencode-catalog-actions-cleanup'
+      },
     ]
   }
 ]
@@ -865,6 +873,10 @@ const testsSidebar = [
       {
         text: 'FNOS-061 平台账号备注名示例跟随序号',
         link: '/tests/FNOS-061-account-label-placeholder-index'
+      },
+      {
+        text: 'FNOS-062 OpenCode 模型目录精简提示与刷新入口',
+        link: '/tests/FNOS-062-opencode-catalog-actions-cleanup'
       },
     ]
   }

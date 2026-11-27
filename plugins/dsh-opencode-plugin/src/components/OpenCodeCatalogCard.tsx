@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import {
   DshButton,
   DshIconAlertCircle,
+  DshIconButton,
   DshIconInfoCircle,
   DshIconRefresh,
   DshIconSearch,
@@ -241,7 +242,6 @@ export function OpenCodeCatalogCard({
   const hiddenSet = new Set(hiddenModels)
   const models = catalog?.models ?? []
   const filtered = filterCatalogModels(models, query)
-  const hiddenCount = models.filter(model => hiddenSet.has(modelKey(model.plan, model.id))).length
   // 上游有工具数量上限的模型：不裁剪，只在设置页提示可能的 400 原因。
   const toolLimited = modelsWithToolLimit(models)
   const updatedAt = formatTimestamp(catalog?.fetchedAt)
@@ -276,17 +276,6 @@ export function OpenCodeCatalogCard({
             </DshTag>
           )}
           {updatedAt === undefined ? null : <span className="dsh-opencode-muted">{t('catalogUpdatedAt', { time: updatedAt })}</span>}
-          <DshButton
-            htmlType="button"
-            theme="borderless"
-            type="tertiary"
-            size="small"
-            icon={<DshIconRefresh />}
-            loading={view.refreshing}
-            onClick={() => { load(true, false) }}
-          >
-            {t('catalogRefresh')}
-          </DshButton>
         </div>
       </header>
 
@@ -349,18 +338,6 @@ export function OpenCodeCatalogCard({
         </div>
       )}
 
-      {catalog === undefined || catalog.warnings.length === 0 ? null : (
-        <div className="dsh-opencode-notice dsh-opencode-notice--warning" role="status">
-          <DshIconAlertCircle className="dsh-opencode-notice-icon" />
-          <div className="dsh-opencode-notice-body">
-            <span className="dsh-opencode-notice-title">{t('catalogWarnings')}</span>
-            <ul className="dsh-opencode-notice-list">
-              {catalog.warnings.map(warning => <li key={warning}>{warning}</li>)}
-            </ul>
-          </div>
-        </div>
-      )}
-
       {catalog === undefined ? null : (
         <>
           {/* 免费模型里有一部分只能由官方 OpenCode 客户端调用，这里统一说明禁用原因。 */}
@@ -381,7 +358,7 @@ export function OpenCodeCatalogCard({
               </span>
             </div>
           )}
-          {/* 搜索与计数固定在列表上方，列表内部滚动时它们不跟着走。 */}
+          {/* 搜索与刷新固定在列表上方，列表内部滚动时它们不跟着走。 */}
           <div className="dsh-opencode-catalog-controls">
             <DshInput
               className="dsh-opencode-search"
@@ -392,10 +369,17 @@ export function OpenCodeCatalogCard({
               showClear
               onChange={(value: string) => { setQuery(value) }}
             />
-            <span className="dsh-opencode-muted">
-              {t('catalogModelCount', { count: filtered.length })}
-              {hiddenCount === 0 ? '' : ` · ${t('catalogHiddenCount', { count: hiddenCount })}`}
-            </span>
+            <DshTooltip content={t('catalogRefresh')}>
+              <DshIconButton
+                size="small"
+                theme="borderless"
+                type="tertiary"
+                icon={<DshIconRefresh aria-hidden="true" />}
+                loading={view.refreshing}
+                aria-label={t('catalogRefresh')}
+                onClick={() => { load(true, false) }}
+              />
+            </DshTooltip>
           </div>
 
           {visibilityError === undefined ? null : <p className="dsh-opencode-error" role="alert">{visibilityError}</p>}
