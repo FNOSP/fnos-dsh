@@ -15,6 +15,7 @@ description: 把构建好的 .fpk 通过 fnOS 应用中心的「手动安装 →
 | [应用上架规范](../charter/app-listing-spec.md) | 上架**申请**（飞书表单）的字段口径与官方规则自查 |
 | [发布流程](../build/release.md) | 发版（打 Tag → CI 出 Release → 取得 FPK） |
 | [生命周期脚本](../development/lifecycle.md) | `install_callback` / `upgrade_callback` 各自做什么 |
+| [热替换 NAS 上的插件包](nas-plugin-hot-deploy.md) | **只改插件**时的快速迭代通道（不替代本册的完整验收） |
 
 ---
 

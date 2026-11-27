@@ -153,7 +153,8 @@ const appSidebar = [
 const gettingStartedItems = [
   { text: '快速开始', link: '/guide/quick-start' },
   { text: '仓库结构', link: '/guide/repository-structure' },
-  { text: '从电脑上传 FPK 到 NAS 并安装', link: '/guide/nas-fpk-install' }
+  { text: '从电脑上传 FPK 到 NAS 并安装', link: '/guide/nas-fpk-install' },
+  { text: '热替换 NAS 上的插件包', link: '/guide/nas-plugin-hot-deploy' }
 ]
 
 const charterItems = [
