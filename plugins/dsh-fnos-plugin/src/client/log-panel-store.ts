@@ -21,6 +21,7 @@
  */
 
 import { useSyncExternalStore } from 'react'
+import { stripTimePrefix } from './log-time-prefix.ts'
 
 /** 浮层的三种可见形态。 */
 export type LogPanelMode = 'hidden' | 'expanded' | 'collapsed'
@@ -198,7 +199,17 @@ export function createLogPanelStore(): LogPanelStore {
         先写宿主日志再入缓冲：日志中心要的是「发生过什么」，不该因为浮层被关闭
         或行数超限就丢掉记录。带任务前缀便于在日志中心按功能筛出来。
       */
-      hostLogger?.[level](`[${task.feature}] ${text}`)
+      /*
+        **入日志中心前剥掉宿主写的时间前缀。**
+
+        宿主 `appendLog` 给每行加了 `[HH:MM:SS]`，而那是 `toISOString()` 的 **UTC**
+        时刻；日志中心与浮层都在左侧渲染完整本地时间。留着它，日志行会变成
+        `[install] [01:50:03] 更新完成…`——两个时间且差 8 小时，行内那个是错的。
+
+        剥在**写入这一侧**而不是渲染层：日志中心存的就是干净文本，下游（日志页、
+        浮层、将来的导出）都不必各自再处理一遍。
+      */
+      hostLogger?.[level](`[${task.feature}] ${stripTimePrefix(text)}`)
       patchTask((current) => {
         if (current.status !== 'running') return undefined
         sequence += 1

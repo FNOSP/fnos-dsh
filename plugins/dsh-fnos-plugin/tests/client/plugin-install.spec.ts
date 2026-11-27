@@ -287,27 +287,34 @@ describe('取消更新：三处修复', () => {
     expect(INLINE).toContain('if (pullingRef.current) return')
   })
 
-  it('时间戳只渲染一次：两个渲染面都剥掉宿主写的前缀', () => {
+  it('时间戳只出现一次：写入侧剥掉，渲染侧兜底', () => {
     /*
-      宿主 `appendLog` 给每行加了 `[HH:MM:SS]`，而浮层与日志页**都**在左侧单独渲染
-      完整时间戳。叠在一起是「2026-11-27 09:49:45 [01:49:45] …」。
+      宿主 `appendLog` 给每行加了 `[HH:MM:SS]`，而它是 `toISOString()` 的 **UTC**
+      时刻；两个渲染面都在左侧渲染完整本地时间。留着就是两个时间、差 8 小时，
+      行内那个是**错的**。
 
-      行内那个还不只是多余：它来自 `toISOString()`，是 **UTC**，与左侧的本地时刻
-      常常对不上——是**错的**时间。
+      **剥在写入侧**（`logPanelStore.append` → 进日志中心之前）：日志中心存的就是
+      干净文本，日志页 / 浮层 / 将来的导出都不必各自处理。
 
-      所以两个渲染面都要剥。实现抽在 `client/log-time-prefix.ts`：同一件事写在两处
-      迟早会漏掉一处（本轮就是先只修了浮层）。
+      渲染侧仍保留兜底——磁盘上已有的历史记录带着前缀，改代码不会回头去改它们。
     */
+    const STORE = readFileSync(new URL('../../src/client/log-panel-store.ts', import.meta.url), 'utf8')
+    expect(STORE).toContain('stripTimePrefix(text)')
+
     const SHARED = readFileSync(new URL('../../src/client/log-time-prefix.ts', import.meta.url), 'utf8')
-    expect(SHARED).toContain('export function stripTimePrefix')
-    expect(SHARED).toContain('/^\\[\\d{2}:\\d{2}:\\d{2}\\]\\s*/u')
+    /*
+      两种形态都要认：宿主原样（`[01:50:03] …`）与已加标签的
+      （`[install] [01:50:03] …`）。只认行首那个方括号时间，标签保留。
+    */
+    expect(SHARED).toContain('^(\\[[^\\]]*\\]\\s*)?\\[\\d{2}:\\d{2}:\\d{2}\\]\\s*')
+    expect(SHARED).toContain("replace(TIME_PREFIX, '$1')")
 
     for (const file of ['LogFeedbackPanel.tsx', 'RuntimeLogPanel.tsx']) {
       const src = readFileSync(new URL(`../../src/components/${file}`, import.meta.url), 'utf8')
-      expect(src).toContain("from '../client/log-time-prefix.ts'")
       expect(src).toContain('stripTimePrefix(')
     }
   })
+
 
 })
 

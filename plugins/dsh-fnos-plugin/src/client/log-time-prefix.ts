@@ -21,8 +21,18 @@
  * @module dsh-fnos/client/log-time-prefix
  */
 
-/** 行首的 `[HH:MM:SS]` 前缀（含其后的空白）。 */
-const TIME_PREFIX = /^\[\d{2}:\d{2}:\d{2}\]\s*/u
+/**
+ * 行首（可能先有一个 `[feature]` 标签）的 `[HH:MM:SS]` 前缀（含其后的空白）。
+ *
+ * 两种形态都要认：
+ *
+ * - `[01:50:03] 更新完成…` —— 宿主 `appendLog` 写盘的原样；
+ * - `[install] [01:50:03] 更新完成…` —— 已经被 `logPanelStore` 加了来源标签的。
+ *
+ * 只认行首那个 `[HH:MM:SS]`；标签保留（它是「哪个功能的日志」，有用）。
+ * `$1` 把标签原样带回来。
+ */
+const TIME_PREFIX = /^(\[[^\]]*\]\s*)?\[\d{2}:\d{2}:\d{2}\]\s*/u
 
 /**
  * 去掉行首的 `[HH:MM:SS]`。
@@ -30,5 +40,5 @@ const TIME_PREFIX = /^\[\d{2}:\d{2}:\d{2}\]\s*/u
  * @returns 去掉前缀的文本。
  */
 export function stripTimePrefix(text: string): string {
-  return text.replace(TIME_PREFIX, '')
+  return text.replace(TIME_PREFIX, '$1')
 }
