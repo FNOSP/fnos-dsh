@@ -80,10 +80,6 @@ describe('九语言文案完整性', () => {
       'accountPlanSourceConsole',
       'accountPlanSourceUsage',
       'accountPlanSourceNone',
-      'catalogConsoleLink',
-      'catalogPlanScopeNotice',
-      'catalogPlanScopeUnknown',
-      'catalogPlanScopeHidden',
       'catalogEstimatedRequests',
       'catalogEstimatedUnlimited',
       'catalogEstimatedSource',
@@ -99,10 +95,8 @@ describe('九语言文案完整性', () => {
   })
 
   it('带参数的键在九语言里都保留了占位符', () => {
-    // 漏掉占位符的翻译会显示成「已隐藏 个模型」这类残句。
+    // 漏掉占位符的翻译会显示成残句（如「快照 」）。
     const withParams = {
-      catalogPlanScopeNotice: ['{plan}'],
-      catalogPlanScopeHidden: ['{count}'],
       catalogEstimatedSource: ['{date}'],
     } as const
     for (const [key, placeholders] of Object.entries(withParams)) {
@@ -219,30 +213,6 @@ describe('目录视图降级', () => {
   })
 })
 
-describe('套餐过滤说明的显示条件', () => {
-  /** 契约里 `filteredModelCount` 恒为数字，0 表示「另一侧一条都没删」。 */
-  const scope = (value: number, plan: OpenCodeCatalogEntitlement['plan'] = 'go'): OpenCodeCatalogEntitlement => ({
-    plan,
-    source: plan === 'unknown' ? 'none' : 'console',
-    fetchedAt: 1,
-    endpointPlan: plan === 'unknown' ? 'go' : 'auto',
-    filteredModelCount: value,
-  })
-
-  it('条数是契约字段：0 与正数都原样下发，由界面决定只在正数时说明', () => {
-    // 界面侧的判定（只在正数时渲染）由「卡片接线」用例按源码断言，这里只钉契约。
-    expect(scope(0).filteredModelCount).toBe(0)
-    expect(scope(2).filteredModelCount).toBe(2)
-  })
-
-  it('未知套餐也下发条数：目录按 Go 口径过滤，端点同样是 go', () => {
-    const unknown = scope(64, 'unknown')
-    expect(unknown.filteredModelCount).toBe(64)
-    expect(unknown.endpointPlan).toBe('go')
-    expect(unknown.source).toBe('none')
-  })
-})
-
 describe('卡片接线（源码级）', () => {
   const readSource = async (path: string): Promise<string> =>
     readFile(new URL(`../../src/${path}`, import.meta.url), 'utf8')
@@ -273,12 +243,17 @@ describe('卡片接线（源码级）', () => {
     expect(catalog).toContain('estimatedRequestsText(')
   })
 
-  it('目录卡不再渲染解析告警，刷新按钮收进搜索工具栏且只显示图标', async () => {
+  it('目录卡不再渲染解析告警与套餐口径说明，刷新按钮收进搜索工具栏且只显示图标', async () => {
     const catalog = await readSource('components/OpenCodeCatalogCard.tsx')
     expect(catalog).not.toContain('catalog.warnings')
     expect(catalog).not.toContain("t('catalogWarnings')")
     expect(catalog).not.toContain("t('catalogModelCount'")
     expect(catalog).not.toContain("t('catalogHiddenCount'")
+    expect(catalog).not.toContain('PlanScopeNotice')
+    expect(catalog).not.toContain('dsh-opencode-plan-scope')
+    expect(catalog).not.toContain("t('catalogPlanScopeNotice'")
+    expect(catalog).not.toContain("t('catalogPlanScopeHidden'")
+    expect(catalog).not.toContain("t('catalogConsoleLink'")
     // 刷新入口在搜索框同一工具栏内，且已经没有可见文案。
     const controlsAt = catalog.indexOf('dsh-opencode-catalog-controls')
     const iconButtonAt = catalog.indexOf('<DshIconButton')
@@ -296,21 +271,6 @@ describe('卡片接线（源码级）', () => {
     // 按量侧没有官方额度口径：不能把 undefined 渲染成 0。
     expect(catalog).toContain("model.plan === 'go'")
     expect(catalog).toContain('estimate === undefined ? null')
-  })
-
-  it('过滤说明按正数条数显示，不用 ?? 0，也不再依赖已删除的 scoped', async () => {
-    const catalog = await readSource('components/OpenCodeCatalogCard.tsx')
-    expect(catalog).toContain("typeof hidden === 'number' && hidden > 0")
-    expect(catalog).not.toContain('filteredModelCount ?? 0')
-    expect(catalog).not.toContain('entitlement.scoped')
-  })
-
-  it('未知套餐分支也显示隐藏条数与宿主原因（按 Go 口径过滤）', async () => {
-    const catalog = await readSource('components/OpenCodeCatalogCard.tsx')
-    const unknownBranch = catalog.slice(catalog.indexOf("const hidden = entitlement.filteredModelCount"))
-    expect(unknownBranch).toContain("t('catalogPlanScopeUnknown')")
-    expect(unknownBranch).toContain("t('catalogPlanScopeHidden', { count: hidden })")
-    expect(unknownBranch).toContain('entitlement.error')
   })
 
   it('登录按钮在点击手势内自动打开授权页，不再提供「打开验证页面」链接', async () => {
@@ -339,11 +299,5 @@ describe('卡片接线（源码级）', () => {
     // 地址必须可见：只报「复制失败」而没有地址等于把人堵死。
     expect(failedBranch).toContain('challenge.verificationUri')
     expect(failedBranch).toContain('dsh-opencode-url')
-  })
-
-  it('Console 新地址来自契约常量，不在组件里硬编码', async () => {
-    const catalog = await readSource('components/OpenCodeCatalogCard.tsx')
-    expect(catalog).toContain('OPENCODE_CONSOLE_ORIGIN')
-    expect(catalog).not.toContain('https://opencode.ai/console/models')
   })
 })

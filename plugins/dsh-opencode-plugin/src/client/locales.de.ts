@@ -72,10 +72,6 @@ export const de: { [Key in OpenCodeLocaleKey]: string } = {
 
   catalogTitle: 'Modellkatalog',
   catalogIntro: 'Modelle, die OpenCode für dieses Konto bereitstellt. Das Suffix zeigt die Abrechnungsquelle: go ist das Go-Abonnement, console ist Console Pay-as-you-go. Ein Modell ausschalten, um es aus der Modellauswahl auszublenden.',
-  catalogConsoleLink: 'Modelle in der OpenCode Console',
-  catalogPlanScopeNotice: 'Aktueller Tarif: {plan} · es werden nur Modelle dieses Tarifs angezeigt',
-  catalogPlanScopeUnknown: 'Tarif nicht erkannt, daher werden vorerst die OpenCode-Go-Modelle angezeigt.',
-  catalogPlanScopeHidden: '{count} Modelle außerhalb des aktuellen Tarifs ausgeblendet',
   catalogEstimatedRequests: 'Erwartete Anfragen/Monat',
   catalogEstimatedUnlimited: 'Unbegrenzt',
   catalogEstimatedSource: 'Die erwarteten Anfragen stammen aus der offiziellen OpenCode-Go-Tabelle (Stand {date}).',

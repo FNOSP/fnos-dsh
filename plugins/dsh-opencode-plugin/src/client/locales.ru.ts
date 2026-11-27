@@ -71,10 +71,6 @@ export const ru: { [Key in OpenCodeLocaleKey]: string } = {
 
   catalogTitle: 'Каталог моделей',
   catalogIntro: 'Модели, которые OpenCode публикует для этого аккаунта. Суффикс в названии показывает источник оплаты: go — подписка Go, console — оплата по факту в Console. Отключите модель, чтобы скрыть её из списка выбора.',
-  catalogConsoleLink: 'Модели в OpenCode Console',
-  catalogPlanScopeNotice: 'Текущий тариф: {plan} · показаны только модели этого тарифа',
-  catalogPlanScopeUnknown: 'Тариф не определён, поэтому пока показываются модели OpenCode Go.',
-  catalogPlanScopeHidden: 'Скрыто моделей вне текущего тарифа: {count}',
   catalogEstimatedRequests: 'Ожидаемых запросов в месяц',
   catalogEstimatedUnlimited: 'Без ограничений',
   catalogEstimatedSource: 'Ожидаемые запросы взяты из официальной таблицы OpenCode Go (снимок от {date}).',

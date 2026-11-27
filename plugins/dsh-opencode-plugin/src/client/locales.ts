@@ -71,10 +71,6 @@ export const en = {
 
   catalogTitle: 'Model catalog',
   catalogIntro: 'Models OpenCode publishes for this account. The suffix shows the billing source: go is the Go subscription, console is Console pay-as-you-go. Turn a model off to hide it from the model picker.',
-  catalogConsoleLink: 'OpenCode Console models',
-  catalogPlanScopeNotice: 'Current plan: {plan} · only models included in this plan are shown',
-  catalogPlanScopeUnknown: 'Plan not detected, so models are listed as OpenCode Go for now.',
-  catalogPlanScopeHidden: '{count} models outside the current plan are hidden',
   catalogEstimatedRequests: 'Estimated requests / month',
   catalogEstimatedUnlimited: 'Unlimited',
   catalogEstimatedSource: 'Estimated requests come from the official OpenCode Go table (snapshot {date}).',
@@ -229,10 +225,6 @@ export const zh: { [Key in OpenCodeLocaleKey]: string } = {
 
   catalogTitle: '模型目录',
   catalogIntro: 'OpenCode 为该账号提供的模型，名称后的后缀表示计费来源：go 是 Go 套餐，console 是 Console 按量。关闭开关即可把模型从选择器中隐藏。',
-  catalogConsoleLink: 'OpenCode Console 模型页',
-  catalogPlanScopeNotice: '当前套餐：{plan} · 只显示属于该套餐的模型',
-  catalogPlanScopeUnknown: '未识别到套餐，暂按 OpenCode Go 套餐展示模型。',
-  catalogPlanScopeHidden: '已隐藏 {count} 个不属于当前套餐的模型',
   catalogEstimatedRequests: '预计请求数/月',
   catalogEstimatedUnlimited: '不限量',
   catalogEstimatedSource: '预计请求数取自 OpenCode Go 官方额度表（快照 {date}）。',

@@ -75,10 +75,6 @@ export const ja: { [Key in OpenCodeLocaleKey]: string } = {
 
   catalogTitle: 'モデルカタログ',
   catalogIntro: 'OpenCode がこのアカウント向けに公開しているモデルです。名前の後ろの接尾辞は課金元を示します（go は Go サブスクリプション、console は Console の従量課金）。スイッチを切るとモデル選択画面に表示されなくなります。',
-  catalogConsoleLink: 'OpenCode Console のモデル一覧',
-  catalogPlanScopeNotice: '現在のプラン：{plan} · このプランに含まれるモデルのみ表示します',
-  catalogPlanScopeUnknown: 'プランを識別できないため、当面は OpenCode Go のモデルを表示しています。',
-  catalogPlanScopeHidden: '現在のプラン外のモデルを {count} 件非表示にしました',
   catalogEstimatedRequests: '推定リクエスト数/月',
   catalogEstimatedUnlimited: '無制限',
   catalogEstimatedSource: '推定リクエスト数は OpenCode Go 公式の一覧表によります（{date} 時点）。',

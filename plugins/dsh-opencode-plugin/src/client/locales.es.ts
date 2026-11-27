@@ -72,10 +72,6 @@ export const es: { [Key in OpenCodeLocaleKey]: string } = {
 
   catalogTitle: 'Catálogo de modelos',
   catalogIntro: 'Modelos que OpenCode publica para esta cuenta. El sufijo indica el origen de facturación: go es la suscripción Go y console es el pago por uso de Console. Desactiva un modelo para ocultarlo del selector.',
-  catalogConsoleLink: 'Modelos en OpenCode Console',
-  catalogPlanScopeNotice: 'Plan actual: {plan} · solo se muestran los modelos incluidos en este plan',
-  catalogPlanScopeUnknown: 'No se ha detectado el plan, así que de momento se muestran los modelos de OpenCode Go.',
-  catalogPlanScopeHidden: 'Se han ocultado {count} modelos ajenos al plan actual',
   catalogEstimatedRequests: 'Solicitudes estimadas/mes',
   catalogEstimatedUnlimited: 'Ilimitadas',
   catalogEstimatedSource: 'Las solicitudes estimadas provienen de la tabla oficial de OpenCode Go (instantánea de {date}).',

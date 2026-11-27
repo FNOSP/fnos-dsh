@@ -106,6 +106,6 @@ flowchart TD
 
 | PLAN-FNOS-060 | [移动端「智能搜索」按钮只显示图标](/plans/PLAN-FNOS-060-mobile-icon-only-search-toggle) | 实施完成（T01–T06 交付源码/用例/文档/产物；T07、T07-01 已完成 DSH Web 两形态与切换实测；仅剩 T08 DSH Desktop 走查） |
 | PLAN-FNOS-061 | [平台账号备注名示例跟随序号](/plans/PLAN-FNOS-061-account-label-placeholder-index) | 实施完成（T01–T05：语言包模板化 → 纯函数渲染 → 新增行/编辑行接线 → 用例与 DSH Web 实测；DSH Desktop 走查待执行） |
-| PLAN-FNOS-062 | [OpenCode 模型目录精简提示与刷新入口](/plans/PLAN-FNOS-062-opencode-catalog-actions-cleanup) | 实施完成（T01–T04 交付源码/用例/产物；T05 DSH Web 实测通过；版本 8.3.28 已提交；仅剩 DSH Desktop 走查） |
+| PLAN-FNOS-062 | [OpenCode 模型目录精简提示与刷新入口](/plans/PLAN-FNOS-062-opencode-catalog-actions-cleanup) | 实施完成（T01–T08：移除目录解析告警与套餐口径提示、刷新图标化；DSH Web 实测通过；随 8.3.29 收口；仅剩 DSH Desktop 走查） |
 
 只有进入当前实施阶段的需求功能才应在本页建立计划。未排期的 P2、后续计划和待确认功能保留在需求清单中。

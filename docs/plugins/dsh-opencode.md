@@ -53,7 +53,7 @@ flowchart TD
 | --- | --- | --- |
 | 1 | `GET https://opencode.ai/console/api/go/status` | `product` 字段即套餐：`go` / `go-plus` / `go-teams`；响应里的 `access.meters` 同时给出 5 小时 / 每周 / 每月三个窗口的额度上限与已用量 |
 | 2 | `GET https://opencode.ai/inference/go/v1/usage` | Console 套餐接口不可用时兜底：能读到 Go 额度即按 `go` 处理 |
-| 3 | 都不可用 | 套餐未知：**按 OpenCode Go 口径处理**——只列 `· go` 条目、用 Go 档额度排序、`auto` 走 Go 端点，详情页说明「未识别到套餐，暂按 OpenCode Go 套餐展示模型」并保留失败原因 |
+| 3 | 都不可用 | 套餐未知：**按 OpenCode Go 口径处理**——只列 `· go` 条目、用 Go 档额度排序、`auto` 走 Go 端点；账号卡片的「套餐」显示未知并保留失败原因 |
 
 过滤是**整侧**的，不只是同名去重：
 
@@ -219,7 +219,7 @@ Go 侧模型的排列顺序按**官方 Go 文档的 Estimated requests 表**降�
 
 分别表示模型来自 OpenCode Console（按量）与 OpenCode Go（套餐）。供应商只有一个 `OpenCode`，后缀只用于区分来源与计费口径：`· console` 模型需要 Console 余额，`· go` 模型受套餐额度约束。
 
-正常情况下只会有其中一侧：插件已按账号套餐整侧过滤，Go 账号看到 `· go`，仅按量账号看到 `· console`；套餐暂时无法判定时按 Go 口径只列 `· go`，并在详情页说明原因。
+正常情况下只会有其中一侧：插件已按账号套餐整侧过滤，Go 账号看到 `· go`，仅按量账号看到 `· console`；套餐暂时无法判定时按 Go 口径只列 `· go`，原因在账号卡片展示。
 
 > 后缀名已统一为 `console`：上游把按量口径改称 Console 后，插件内部的 plan 标识、模型 id 前缀与显示后缀一并改为 `console`，不再保留 zen 字样。
 

@@ -15,11 +15,10 @@ import {
   DshTag,
   DshTooltip,
 } from '@tnnevol/dsh-semi-ui'
-import type { OpenCodeCatalogEntitlement, OpenCodeModel } from '../contracts/catalog.ts'
-import { OPENCODE_CONSOLE_ORIGIN } from '../contracts/identity.ts'
+import type { OpenCodeModel } from '../contracts/catalog.ts'
 import type { OpenCodeTranslate } from '../client/locales.ts'
 import type { OpenCodeCatalogResponse } from '../client/services/catalog-data.ts'
-import { accountPlanLabelKey, estimatedRequestsText } from '../client/services/catalog-data.ts'
+import { estimatedRequestsText } from '../client/services/catalog-data.ts'
 import {
   apiKindLabelKey,
   featureLabelKey,
@@ -161,66 +160,6 @@ function ModelFeatureBubble({ model, t }: { model: OpenCodeModel, t: OpenCodeTra
 }
 
 /**
- * 目录顶部的套餐口径说明。
- *
- * 套餐可读时给出「只显示该套餐的模型」与隐藏条数；套餐判不出来时目录按 Go
- * 口径过滤（OpenCode 的主力形态是 Go 订阅），这里说明是按 Go 展示并保留
- * 宿主给出的失败原因，用户要能看出为什么显示的是 Go 而不是自己的套餐。
- *
- * `filteredModelCount` 为 0 时不下发那行说明：「已隐藏 0 个」既没有信息量，
- * 也容易被读成过滤失败。
- */
-function PlanScopeNotice({
-  entitlement,
-  t,
-}: {
-  readonly entitlement: OpenCodeCatalogEntitlement | undefined
-  readonly t: OpenCodeTranslate
-}): ReactNode {
-  if (entitlement === undefined) return null
-  const plan = entitlement.plan
-  if (plan !== 'unknown') {
-    const hidden = entitlement.filteredModelCount
-    return (
-      <div className="dsh-opencode-plan-scope" role="status">
-        <DshIconInfoCircle className="dsh-opencode-notice-icon" />
-        <div className="dsh-opencode-notice-body">
-          <span>{t('catalogPlanScopeNotice', { plan: t(accountPlanLabelKey(plan)) })}</span>
-          {typeof hidden === 'number' && hidden > 0 ? (
-            <span className="dsh-opencode-muted">{t('catalogPlanScopeHidden', { count: hidden })}</span>
-          ) : null}
-          <span className="dsh-opencode-muted">
-            <a
-              className="dsh-opencode-link"
-              href={`${OPENCODE_CONSOLE_ORIGIN}/models`}
-              target="_blank"
-              rel="noreferrer noopener"
-            >
-              {t('catalogConsoleLink')}
-            </a>
-          </span>
-        </div>
-      </div>
-    )
-  }
-  const hidden = entitlement.filteredModelCount
-  return (
-    <div className="dsh-opencode-plan-scope" role="status">
-      <DshIconInfoCircle className="dsh-opencode-notice-icon" />
-      <div className="dsh-opencode-notice-body">
-        <span>{t('catalogPlanScopeUnknown')}</span>
-        {typeof hidden === 'number' && hidden > 0 ? (
-          <span className="dsh-opencode-muted">{t('catalogPlanScopeHidden', { count: hidden })}</span>
-        ) : null}
-        {entitlement.error === undefined ? null : (
-          <span className="dsh-opencode-muted">{entitlement.error}</span>
-        )}
-      </div>
-    </div>
-  )
-}
-
-/**
  * 模型目录卡片。
  * @returns 目录卡片元素。
  */
@@ -278,8 +217,6 @@ export function OpenCodeCatalogCard({
           {updatedAt === undefined ? null : <span className="dsh-opencode-muted">{t('catalogUpdatedAt', { time: updatedAt })}</span>}
         </div>
       </header>
-
-      <PlanScopeNotice entitlement={entitlement} t={t} />
 
       {unregisteredRoutes.length === 0 ? null : (
         <div className="dsh-opencode-notice dsh-opencode-notice--warning" role="status">
