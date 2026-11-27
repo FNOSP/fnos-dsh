@@ -108,7 +108,7 @@ describe('自定义插件索引的移除', () => {
     expect(INDEX_PANEL).toContain('removeIndexSourceRemote')
     // 宿主：只增删目标那一条，不动其它。
     expect(INDEX_HOST).toContain('status.configured.filter(item => normalize(item) !== target)')
-    expect(INDEX_HOST).toContain('indexes: [...status.configured, url]')
+    expect(INDEX_HOST).toContain('writeIndexes(ctx, [...status.configured, url])')
   })
 })
 
@@ -550,5 +550,50 @@ describe('更新插件：保持状态、正确标题、正确收尾', () => {
     expect(thenBlock).toContain("logPanelStore.finish(ok ? 'ok' : 'failed')")
     expect(thenBlock).toContain('if (!cancelled) onSettled(ok)')
     expect(thenBlock).not.toMatch(/if \(cancelled\) return[\s\S]*logPanelStore\.finish/u)
+  })
+})
+
+describe('自定义插件索引：状态与开关走官方能力', () => {
+  it('启用状态取官方 listBundles，不再自读 package.json', () => {
+    /*
+      「启用」= 这个 bundle 是否被 profile 选中。自读 `package.json` 只是官方
+      `listBundles()` 的子集，且会漏掉宿主自己装配的那部分。
+
+      官方 `BundleInfo.enabled` 就是「被选中」，`installed` 是另一回事——两者
+      混用会让「装了但没启用」和「没装」显示成同一种状态。
+    */
+    const HOST = readFileSync(new URL('../../src/host/plugin-index-sources.ts', import.meta.url), 'utf8')
+    expect(HOST).toContain('manager.listBundles()')
+    expect(HOST).toContain('bundle.enabled')
+    // 官方不可用时才退回自读。
+    expect(HOST).toContain('readSelectedBundles(ctx)')
+  })
+
+  it('开关走官方 setBundleEnabled，自带平台/兼容/自保护/reload 四项检查', () => {
+    /*
+      自己改 `dsh.profile.bundles` 只是「把名字塞进去/拿掉」；官方 `selectBundle`
+      还做：平台检查、兼容性检查、管理类 bundle 的自保护、以及 reload 编排。
+
+      这些判断散到本模块重写一遍，迟早与官方漂移。
+    */
+    const HOST = readFileSync(new URL('../../src/host/plugin-index-sources.ts', import.meta.url), 'utf8')
+    expect(HOST).toContain('manager.setBundleEnabled(MARKET_BUNDLE_NAME, enabled)')
+    // 官方失败时如实转出原因。
+    expect(HOST).toContain("result.error?.diagnostic ?? result.error?.code ?? 'bundle-toggle-failed'")
+  })
+
+  it('写索引源走官方 setIndexes，由它做规范化与去重', () => {
+    /*
+      `pluginMarket.setIndexes` 会规范化 URL（补协议、去尾部斜杠）并拒绝重复——
+      自己 `settings.update` 两件事都不做，于是「http://x 与 http://x/」能写进
+      两条重复源。
+    */
+    const HOST = readFileSync(new URL('../../src/host/plugin-index-sources.ts', import.meta.url), 'utf8')
+    expect(HOST).toContain('market.setIndexes([...urls])')
+    // 服务不可用时退回直接写 settings。
+    expect(HOST).toContain('ctx.settings.update(MARKET_ENTRY_ID')
+    // 三处增删都改走统一入口。
+    const calls = HOST.match(/await writeIndexes\(ctx, /gu) ?? []
+    expect(calls.length).toBeGreaterThanOrEqual(3)
   })
 })

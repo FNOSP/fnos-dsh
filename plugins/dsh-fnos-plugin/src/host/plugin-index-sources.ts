@@ -19,6 +19,7 @@ import { readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { resolveRepairEnvironment } from './dependency-repair.ts'
+import { pluginManagerOf } from './plugin-manager.ts'
 import type { PluginIndexSourceInfo } from '../contracts/gateway-proxy-contract.ts'
 
 /** 官方插件市场的 settings entry id（由官方 bundle 固定）。 */
@@ -130,9 +131,27 @@ export interface PluginIndexStatus {
 
 /**
  * 读 profile 选中的 bundle 列表。
+ *
+ * **优先问官方 `listBundles()`**：它给的是运行期的真实选择状态（`enabled`），
+ * 且已经处理了「装在内置目录 / profile 依赖 / 只在目录里」这几种来源的差异。
+ * 自读 `package.json` 只是它的一个子集，且会漏掉宿主自己装配的那部分。
+ *
+ * 官方不可用时退回自读——老宿主、测试环境下仍要能工作。
+ *
+ * @param ctx - 宿主上下文。
  * @returns 包名列表；读不到时空数组。
  */
-async function readSelectedBundles(): Promise<readonly string[]> {
+async function readSelectedBundles(ctx: Context | undefined): Promise<readonly string[]> {
+  const manager = pluginManagerOf(ctx)
+  if (typeof manager?.listBundles === 'function') {
+    try {
+      const bundles = await manager.listBundles()
+      /* `enabled` 即「被 profile 选中」；`installed` 单独存在，两者不是一回事。 */
+      return bundles.filter(bundle => bundle.enabled).map(bundle => bundle.name)
+    } catch {
+      /* 读不到官方状态时退回自读，不让整个状态面板失效。 */
+    }
+  }
   const environment = resolveRepairEnvironment()
   if (environment === undefined) return []
   try {
@@ -173,6 +192,38 @@ function readConfigured(ctx: Context): readonly string[] | undefined {
 }
 
 /**
+ * 官方 `pluginMarket.setIndexes` 的最小形状。
+ *
+ * 它有本模块自己 `settings.update` 不做的两件事：
+ *
+ * - **URL 规范化**（`normalizeIndexUrl`）：补齐协议、去尾部斜杠，写进去的就是
+ *   之后读得到的规范形式；
+ * - **重复校验**：同一地址的两种写法（`http://x` 与 `http://x/`）会被判成重复并
+ *   拒绝，而不是静默写两条进去。
+ */
+interface PluginMarketLike {
+  readonly setIndexes?: (urls: string[]) => Promise<void>
+}
+
+/**
+ * 写入索引源列表。
+ *
+ * 优先走官方 `pluginMarket.setIndexes`——它在服务端做规范化与去重；服务不可用时
+ * 退回直接写 settings（老宿主、测试环境仍要能工作）。
+ *
+ * @param ctx - 宿主上下文。
+ * @param urls - 完整的索引源列表。
+ */
+async function writeIndexes(ctx: Context, urls: readonly string[]): Promise<void> {
+  const market = ctx.get('pluginMarket') as PluginMarketLike | undefined
+  if (typeof market?.setIndexes === 'function') {
+    await market.setIndexes([...urls])
+    return
+  }
+  await ctx.settings.update(MARKET_ENTRY_ID, { indexes: [...urls] })
+}
+
+/**
  * 读索引状态。
  * @param ctx - 宿主上下文。
  * @returns 状态。
@@ -190,7 +241,7 @@ export async function readIndexStatus(ctx: Context, locale = 'zh'): Promise<Plug
 
     现在 `enabled` 由 bundle 选择状态决定，开关也随之变成真正的启用/禁用。
   */
-  const selected = await readSelectedBundles()
+  const selected = await readSelectedBundles(ctx)
   const bundleEnabled = selected.includes(MARKET_BUNDLE_NAME)
 
   return {
@@ -226,7 +277,7 @@ export async function applyRecommendedIndexes(ctx: Context, locale = 'zh'): Prom
   for (const url of RECOMMENDED_INDEXES) {
     if (!present.has(url.trim().replace(/\/+$/u, ''))) merged.push(url)
   }
-  await ctx.settings.update(MARKET_ENTRY_ID, { indexes: merged })
+  await writeIndexes(ctx, merged)
   return readIndexStatus(ctx, locale)
 }
 
@@ -257,7 +308,7 @@ export async function removeIndexSource(ctx: Context, url: string, locale = 'zh'
   const kept = status.configured.filter(item => normalize(item) !== target)
   /* 没变就不写：避免无意义地刷新设置文件与时间戳。 */
   if (kept.length === status.configured.length) return status
-  await ctx.settings.update(MARKET_ENTRY_ID, { indexes: kept })
+  await writeIndexes(ctx, kept)
   return readIndexStatus(ctx, locale)
 }
 
@@ -279,7 +330,7 @@ export async function addIndexSource(ctx: Context, url: string, locale = 'zh'): 
   const normalize = (value: string): string => value.trim().replace(/\/+$/u, '')
   const target = normalize(url)
   if (status.configured.some(item => normalize(item) === target)) return status
-  await ctx.settings.update(MARKET_ENTRY_ID, { indexes: [...status.configured, url] })
+  await writeIndexes(ctx, [...status.configured, url])
   return readIndexStatus(ctx, locale)
 }
 
@@ -293,7 +344,45 @@ export async function addIndexSource(ctx: Context, url: string, locale = 'zh'): 
  * @param enabled - 目标状态。
  * @returns 是否成功；`needRestart` 表示需重启 Web 才生效（仅**启用**时）。
  */
-export async function setMarketEnabled(_ctx: Context, enabled: boolean): Promise<{ ok: boolean, error?: string, needRestart?: boolean }> {
+export async function setMarketEnabled(
+  ctx: Context,
+  enabled: boolean,
+): Promise<{ ok: boolean, error?: string, needRestart?: boolean }> {
+  /*
+    **优先走官方 `setBundleEnabled`。**
+
+    自己改 `dsh.profile.bundles` 数组只是「把名字塞进去/拿掉」，而官方 `selectBundle`
+    还做四件我们没做的事：
+
+    - **平台检查**（`assertBundlePlatform`）：bundle 声明了 platforms 时，装错平台
+      要在这里就拒绝；
+    - **兼容性检查**（`evaluatePluginCompatibility`）：与已装版本 / 豁免表一起判；
+    - **自保护**（`protectsManager`）：管理类 bundle 不允许把自己关掉；
+    - **reload 编排**：谁该重新加载、何时生效，由它统一处理。
+
+    这些判断散到本模块重写一遍，迟早与官方漂移。
+  */
+  const manager = pluginManagerOf(ctx)
+  if (typeof manager?.setBundleEnabled === 'function') {
+    try {
+      const result = await manager.setBundleEnabled(MARKET_BUNDLE_NAME, enabled)
+      if (result.application === 'failed') {
+        return { ok: false, error: result.error?.diagnostic ?? result.error?.code ?? 'bundle-toggle-failed' }
+      }
+      /*
+        **只有启用需要重启。**
+
+        启用要往组合里加一层 bundle，而组合是进程启动时装配的——不重启，那层代码
+        根本不在内存里。禁用则把索引这条路摘掉，用户看到的行为就是「立刻关掉了」。
+      */
+      return { ok: true, needRestart: result.application === 'restart-required' || enabled }
+    } catch (error) {
+      /* 官方抛错时退回自写：宁可多一条退路，也不要让开关直接失灵。 */
+      const message = error instanceof Error ? error.message : String(error)
+      if (!enabled) return { ok: false, error: message }
+    }
+  }
+
   const environment = resolveRepairEnvironment()
   if (environment === undefined) return { ok: false, error: 'profile-unavailable' }
 
@@ -313,14 +402,10 @@ export async function setMarketEnabled(_ctx: Context, enabled: boolean): Promise
     await writeFile(temporary, `${JSON.stringify(manifest, undefined, 2)}\n`, { mode: 0o600 })
     await rename(temporary, manifestPath)
     /*
-      **只有启用需要重启，禁用立即生效。**
+      **只有启用需要重启，禁用立即生效。** 理由同上：启用要加一层进组合，禁用只是
+      把索引这条路摘掉。
 
-      启用要往组合里加一层 bundle，而组合是在进程启动时装配的——不重启，那层
-      代码根本不在内存里。
-
-      禁用则是把它从组合里摘掉：已经加载的模块还在内存里，但索引这条路不再被
-      调用，用户看到的行为就是「立刻关掉了」。为此提示「重启生效」属于过度要求，
-      反而让用户以为没生效。
+      为此提示「重启生效」属于过度要求，反而让用户以为没生效。
     */
     return { ok: true, needRestart: enabled }
   } catch (error) {
