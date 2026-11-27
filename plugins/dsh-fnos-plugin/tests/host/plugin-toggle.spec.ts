@@ -693,3 +693,40 @@ describe('描述文案：只拆并列写法，不切中英混排', () => {
     expect(preferChinese(paired)).toBe('可视化插件市场：逛一逛，点一下，装好。')
   })
 })
+
+describe('常驻卡片的信息优先取官方', () => {
+  it('未安装时也走官方 meta，不再只靠兜底硬编码', () => {
+    /*
+      官方 `listBundles()` 对「未安装但可发现」的 bundle 也返回 `meta`（本地化标题、
+      描述、图标）与 `installTarget`。所以没装的常驻卡片不必靠 `PINNED_PLUGIN_FALLBACK`
+      撑场面——那份硬编码只该是「官方服务缺失」时的止损。
+
+      真机现象：`dshmarket` 未安装时卡片标题是包名 `dshmarket`，描述是一句手写文案，
+      而它本来有正式的「插件市场」标题与介绍。
+    */
+    const HOST = readFileSync(new URL('../../src/host/installed-plugins.ts', import.meta.url), 'utf8')
+    expect(HOST).toContain('localizedText(remote?.meta?.title, locale)')
+    expect(HOST).toContain('localizedText(remote?.meta?.description, locale)')
+    /*
+      **官方的标题可能只是包名。** `listBundles()` 在没有声明 `dsh.title` 时用包名
+      兜底，于是 `@fnnas-labs/fnos-cli` 拿到的是 `@fnnas-labs/fnos-cli`——比我们
+      知道它的品牌名还差。判据：等于包名时视为「没提供」，继续往下降到 fallback。
+    */
+    expect(HOST).toContain('officialTitle !== name ? officialTitle : undefined')
+    expect(HOST).toMatch(/localizedText\(remote\?\.meta\?\.title, locale\)\n\s*const displayTitle/u)
+    // 未安装分支也要带上官方展示信息与可安装版本。
+    expect(HOST).toContain('remote?.installTarget')
+  })
+
+  it('多语言取值先精确匹配，再退主语言，最后退 en', () => {
+    /*
+      官方把展示信息给成 `string | { en, 'zh-CN', ... }`。媒体语言标签是 `zh-CN`，
+      而映射里既有完整标签也有主语言，两级都要试。
+    */
+    const SHARED = readFileSync(new URL('../../src/host/plugin-manager.ts', import.meta.url), 'utf8')
+    expect(SHARED).toContain('export function localizedText')
+    expect(SHARED).toContain('text[locale]')
+    expect(SHARED).toContain('locale.split')
+    expect(SHARED).toContain('return text.en')
+  })
+})

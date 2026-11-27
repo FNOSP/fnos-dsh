@@ -135,13 +135,38 @@ node "<launcher>" --profile <profile> --host <nas-host> --scheme https \
 
 返回 `Restarted app-center app fn-deepseek-harness`。
 
-**必须重启。** 宿主产物在进程启动时被加载，不重启则 `index.js` 的改动不生效；前端产物虽然随刷新加载，但 DSH 会把 `lib/client.js` 按版本缓存。
+**必须重启，`setBundleEnabled` 代替不了。** 实测（2026-11-27）：
+
+| 做法 | 结果 |
+| --- | --- |
+| 上传文件后调 `setBundleEnabled(name, true)`（已启用） | **返回 `ok`，但行为没变**，模块仍是内存里那份 |
+| `app restart` | 生效 |
+
+原因在 `plugin-manager` 的 `reload()`：它调 `hmr.reconcileProfile()`，而后者只在**模块被记录为 stale 且可替换**时才重新加载。一个**已启用**的插件没有被 dispose，模块留在内存里，单次 enable 不会把它踢掉。
+
+那「先停用再启用」呢？理论上会 dispose 再重新 import。但这条路对**本插件**不可行：
+
+- 停用后它注册的 HTTP 路由随之消失，那个「启用」请求再也发不出来；
+- DSH 官方的插件管理界面（设置 → 内置插件）只列**内置**插件，不列 profile 装的 bundle，派不上用场。
+
+所以 `app restart` 是当前唯一可靠的方式。它重启的是**应用进程**，不是重装应用——相比打包 FPK + 应用中心五步，仍然快一个数量级。
 
 ### 4. 验证
 
 等约 40 秒让服务起来，然后：
 
 1. 打开 `http://<nas-host>:<port>/app/fn-deepseek-harness/`；
+
+   > **重启后直接打开这个地址可能返回 `invalid token`，或整个 fnOS 桌面回 401。**
+   > 前者是 DSH 的 token 随进程重启变了，从 fnOS 桌面点应用图标进入即可；后者是
+   > fnOS 自己的登录态过期，需要重新登录。
+   > 只想确认 host 侧结果时，可以在 NAS 上直接请求接口（token 见
+   > `/var/log/apps/fn-deepseek-harness.log` 的 `dsh web:` 那行）：
+   >
+   > ```bash
+   > curl -s "http://127.0.0.1:3080/<接口>?token=<token>"
+   > ```
+
 2. 确认侧栏底部「飞牛 OS」入口在（不在说明 client 插件整个没加载）；
 3. 在页面控制台确认没有 `Unsupported Web shortcut` 之类的插件级报错；
 4. 针对本轮改动做具体验证。
@@ -170,7 +195,7 @@ node "<launcher>" --profile <profile> --host <nas-host> --scheme https \
 | `invalid overwrite mode 'true'` | `--overwrite` 只收 `skip/replace/rename` | 用 `replace` |
 | `Operation not permitted (os error 1)` | 默认配置目录 / Keychain 不可写 | 提升执行权限，**不要**改 `FNOS_CLI_CONFIG_DIR` |
 | `saved proxy session is required` | 该 profile 还没登录 | 走上面的授权流程 |
-| 替换后行为没变 | 没重启，或 Turbo 缓存给了旧产物 | 重启 + 用标识符校验产物 |
+| 替换后行为没变 | 没重启（单次 `setBundleEnabled` 不重载模块），或 Turbo 缓存给了旧产物 | `app restart` + 用标识符校验产物 |
 | 入口消失、页面空白 | 前端产物有外部依赖未内联 | 看 `tsdown.config.ts` 的 `alwaysBundle`；这类问题只有全新安装才暴露，需走 FPK 通道复验 |
 | 卡片版本号还是旧的 | 只换了 `lib/`，没换 `package.json` | 一起传 |
 

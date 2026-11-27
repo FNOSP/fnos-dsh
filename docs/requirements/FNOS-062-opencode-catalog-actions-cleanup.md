@@ -14,7 +14,7 @@ lastVerified: 2026-11-27
 | --- | --- |
 | 需求编号 | FNOS-062 |
 | 提出日期 | 2026-11-27 |
-| 需求状态 | 待验收（包级、typecheck、lint 与构建通过；DSH Web 运行通过，DSH Desktop 待走查） |
+| 需求状态 | 待验收（包级 363 条、typecheck、lint 与构建通过；DSH Web 运行通过，DSH Desktop 待走查） |
 | 关联计划 | [PLAN-FNOS-062 OpenCode 模型目录精简提示与刷新入口](/plans/PLAN-FNOS-062-opencode-catalog-actions-cleanup) |
 | 适用范围 | `@tnnevol/dsh-opencode` 插件详情页的模型目录卡片 |
 
@@ -41,7 +41,7 @@ lastVerified: 2026-11-27
 | FNOS-062-01 | P1 | 移除目录解析告警 | 模型目录卡片顶部不再出现「目录提示」及逐模型告警列表 | DSH Web 通过 |
 | FNOS-062-02 | P1 | 刷新按钮改为图标态并移位 | 搜索框右侧只出现一个刷新图标按钮；标题栏不再有文字刷新按钮 | DSH Web 通过 |
 | FNOS-062-03 | P1 | 刷新文案进 Tooltip | 悬浮刷新图标显示「刷新」；`aria-label` 仍提供可访问名称 | DSH Web 通过 |
-| FNOS-062-04 | P1 | 移除套餐口径提示 | 模型目录卡片顶部不再出现「当前套餐 / 已隐藏 N 个」提示条；账号卡片仍显示套餐与判定依据 | 待验证 |
+| FNOS-062-04 | P1 | 移除套餐口径提示 | 模型目录卡片顶部不再出现「当前套餐 / 已隐藏 N 个」提示条；账号卡片仍显示套餐与判定依据 | DSH Web 通过 |
 
 ## 行为约束
 
@@ -64,7 +64,7 @@ lastVerified: 2026-11-27
 | [AC-01](/requirements/FNOS-062-opencode-catalog-actions-cleanup#fnos-062-01-移除目录解析告警) | 目录卡源码不再渲染 `catalog.warnings`，界面无「目录提示」块 | 源码断言 + 界面目视 | DSH Web 通过 |
 | [AC-02](/requirements/FNOS-062-opencode-catalog-actions-cleanup#fnos-062-02-刷新按钮改为图标态并移位) | 搜索栏右侧为图标刷新按钮，标题栏无刷新按钮；点击触发强制刷新 | 源码断言 + 界面目视与点击 | DSH Web 通过 |
 | [AC-03](/requirements/FNOS-062-opencode-catalog-actions-cleanup#fnos-062-03-刷新文案进-tooltip) | 悬浮显示「刷新」，`aria-label` 为「刷新」，刷新中呈 loading 态 | 组件目视 + 源码断言 | DSH Web 通过 |
-| [AC-04](/requirements/FNOS-062-opencode-catalog-actions-cleanup#fnos-062-04-移除套餐口径提示) | 目录卡源码与界面均无套餐口径提示；账号卡片仍显示套餐、判定依据与失败原因 | 源码断言 + 界面目视 | 待验证 |
+| [AC-04](/requirements/FNOS-062-opencode-catalog-actions-cleanup#fnos-062-04-移除套餐口径提示) | 目录卡源码与界面均无套餐口径提示；账号卡片仍显示套餐、判定依据与失败原因 | 源码断言 + 界面目视 | DSH Web 通过 |
 
 ### FNOS-062-01 移除目录解析告警
 

@@ -225,11 +225,16 @@ export function registerGatewayProxyRoutes(ctx: Context, settingsNamespace: stri
         */
         const url = new URL(req.url ?? '/', 'http://localhost')
         const checkUpdates = url.searchParams.get('updates') === '1'
+        /* 官方展示信息是多语言的，取值要跟着界面语言。 */
+        const locale = typeof req.headers['accept-language'] === 'string'
+          ? req.headers['accept-language'].slice(0, 5)
+          : 'zh-CN'
         send(res, 200, await readInstalledPlugins(
           environment?.profileDirectory,
           environment?.bundledDirectory,
           checkUpdates,
           ctx,
+          locale,
         ))
       } catch (error) {
         send(res, 500, { error: 'installed-plugins-failed', message: error instanceof Error ? error.message : String(error) })
@@ -266,7 +271,13 @@ export function registerGatewayProxyRoutes(ctx: Context, settingsNamespace: stri
           return
         }
         /* 先读本地清单：卡片立刻能渲染，不必等 registry。 */
-        const snapshot = await readInstalledPlugins(environment.profileDirectory, environment.bundledDirectory, false, ctx)
+        const snapshot = await readInstalledPlugins(
+          environment.profileDirectory,
+          environment.bundledDirectory,
+          false,
+          ctx,
+          typeof req.headers['accept-language'] === 'string' ? req.headers['accept-language'].slice(0, 5) : 'zh-CN',
+        )
         emit('snapshot', snapshot)
         await streamPluginUpdates(environment.profileDirectory, snapshot.plugins, batch => {
           emit('updates', batch)

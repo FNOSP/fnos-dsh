@@ -20,7 +20,7 @@ import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type { InstalledPlugin, InstalledPluginsSnapshot } from '../contracts/gateway-proxy-contract.ts'
 import { checkAllPluginUpdates } from './plugin-updates.ts'
-import { pluginManagerOf, type BundleInfoLike } from './plugin-manager.ts'
+import { localizedText, pluginManagerOf, type BundleInfoLike } from './plugin-manager.ts'
 import { readPackageEntries } from './plugin-toggle.ts'
 
 /**
@@ -60,8 +60,9 @@ const PINNED_PLUGIN_FALLBACK: Readonly<Record<string, { title: string, descripti
     description: '在飞牛 fnOS 中提供主题跟随、授权目录管理、NAS 文件访问与会话日志导出。',
   },
   dshmarket: {
-    title: 'dshmarket',
-    description: 'DSH 插件市场：浏览并安装社区插件。',
+    /* 与它自己 manifest 里的品牌名一致；写成包名会让未安装的卡片看起来像裸条目。 */
+    title: '插件市场',
+    description: '逛一逛，点一下，装好。',
   },
   '@fnnas-labs/fnos-cli': {
     title: 'fnOS CLI',
@@ -266,8 +267,10 @@ export async function readInstalledPlugins(
   bundledDirectory: string | undefined,
   /** 是否检测更新（联网查 registry）；界面按需传 false 以加快首屏。 */
   checkUpdates = true,
-  /** 插件上下文；给出时用官方 `listBundles` 补常驻卡片的安装状态。 */
+  /** 插件上下文；给出时用官方 `listBundles` 补常驻卡片的安装状态与展示信息。 */
   ctx?: Context,
+  /** 界面语言，用于从官方的多语言展示信息里取值。 */
+  locale = 'zh-CN',
 ): Promise<InstalledPluginsSnapshot> {
   if (profileDirectory === undefined) {
     return { available: false, reason: 'profile-missing', plugins: [] }
@@ -347,6 +350,27 @@ export async function readInstalledPlugins(
     const local = base.find(plugin => plugin.name === name)
     const remote = officialByName.get(name)
     const fallback = PINNED_PLUGIN_FALLBACK[name]
+    /*
+      **展示信息优先取官方。**
+
+      `listBundles()` 对「未安装但可发现」的 bundle 也返回 `meta`（本地化标题、
+      描述、图标）——所以没装的常驻卡片不必靠硬编码撑场面，装没装都能显示真实文案。
+
+      三级兜底：官方 `meta` → 官方的裸 `description` → 本模块的 `PINNED_PLUGIN_FALLBACK`
+      （最后一级只为止损：官方服务缺失时卡片仍有可读文案，而不是只剩包名）。
+    */
+    /*
+      **官方的标题可能只是包名，不能盲信。**
+
+      `listBundles()` 的 `meta` 在没有声明 `dsh.title` 时用包名兜底——于是
+      `@fnnas-labs/fnos-cli` 拿到的是 `@fnnas-labs/fnos-cli`，比我们知道它的品牌名
+      还差。判据：官方给的值等于包名时视为「没有提供」，继续往下降。
+    */
+    const officialTitle = localizedText(remote?.meta?.title, locale)
+    const displayTitle = (officialTitle !== undefined && officialTitle !== name ? officialTitle : undefined)
+      ?? fallback?.title
+    const displayDescription = localizedText(remote?.meta?.description, locale)
+      ?? fallback?.description
     /* 官方说没装、或两边都没有它 → 未安装占位。 */
     const installedElsewhere = remote?.installed === true
     if (!installedElsewhere && (local === undefined || remote === undefined)) {
@@ -359,19 +383,37 @@ export async function readInstalledPlugins(
         pinned: true,
         absent: true,
         uninstallable: !BUILTIN_UNINSTALLABLE.includes(name),
-        ...(fallback === undefined ? {} : { title: fallback.title, description: fallback.description }),
+        ...(displayTitle === undefined ? {} : { title: displayTitle }),
+        ...(displayDescription === undefined ? {} : { description: displayDescription }),
+        /* 官方给出可安装目标时带上：界面能显示「将装哪个版本」。 */
+        ...(remote?.installTarget === undefined ? {} : { latestVersion: remote.installTarget.version }),
       } as InstalledPlugin
     }
-    /* 装上了：官方状态优先，展示信息仍取本地 manifest（官方不给标题/描述）。 */
-    const seed = local ?? {
-      name,
-      version: remote?.version ?? '—',
-      hasClient: true,
-      bundled: false,
-      enabled: remote?.enabled ?? false,
-      uninstallable: !BUILTIN_UNINSTALLABLE.includes(name),
-      ...(fallback === undefined ? {} : { title: fallback.title, description: fallback.description }),
-    }
+    /*
+      **装上了也要用官方的展示信息。**
+
+      原先这里写「官方不给标题/描述」，于是已安装时直接用本地 manifest 的
+      `title`——而本地 manifest 常常没有这个字段（除非它在 `dsh` 段里单独声明）。
+      真机表现：`@fnnas-labs/fnos-cli` 卡片标题显示成包名。
+
+      官方 `meta` 是权威且带多语言的，本地只补它没有的字段。
+    */
+    const seed = local === undefined
+      ? {
+        name,
+        version: remote?.version ?? '—',
+        hasClient: true,
+        bundled: false,
+        enabled: remote?.enabled ?? false,
+        uninstallable: !BUILTIN_UNINSTALLABLE.includes(name),
+        ...(displayTitle === undefined ? {} : { title: displayTitle }),
+        ...(displayDescription === undefined ? {} : { description: displayDescription }),
+      }
+      : {
+        ...local,
+        ...(displayTitle === undefined ? {} : { title: displayTitle }),
+        ...(displayDescription === undefined ? {} : { description: displayDescription }),
+      }
     return {
       ...seed,
       ...(remote?.version === undefined ? {} : { version: remote.version }),

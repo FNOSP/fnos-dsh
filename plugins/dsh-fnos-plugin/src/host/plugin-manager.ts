@@ -28,6 +28,53 @@ export interface BundleInfoLike {
   readonly enabled: boolean
   readonly version?: string
   readonly official: boolean
+  /**
+   * 本地化的展示信息。
+   *
+   * 关键点：官方对**未安装但可发现**的 bundle（on-demand catalog entry）也会返回
+   * 它——所以「还没装」的常驻卡片不必靠硬编码的标题与描述撑场面。
+   */
+  readonly meta?: PluginLocalizedMetaLike
+  /** 未经翻译的 `description`；`meta` 缺失时的兜底。 */
+  readonly description?: string
+  /** 未安装时官方给出的可安装目标（`spec` 可直接交给 pnpm）。 */
+  readonly installTarget?: { readonly spec: string, readonly version: string }
+}
+
+/** 可以是纯字符串，也可以是多语言映射（`en` 必有）。 */
+export type LocalizedTextLike = string | { readonly en: string, readonly [locale: string]: string }
+
+/** 官方给出的插件展示信息。 */
+export interface PluginLocalizedMetaLike {
+  readonly title?: LocalizedTextLike
+  readonly description?: LocalizedTextLike
+  /** 以 base64 data URL 给出的图标。 */
+  readonly icon?: string
+  /** 元数据解析失败的诊断；此时其余字段可能缺失，插件仍可管理。 */
+  readonly error?: string
+}
+
+/**
+ * 从本地化文本里取指定语言。
+ *
+ * 媒体语言标签可能是 `zh-CN`；官方映射里既有 `en` 也有 `zh-CN` 这类键，所以先试
+ * 完整标签，再退到主语言（`zh`），最后退 `en`。
+ *
+ * @param text - 纯字符串或多语言映射。
+ * @param locale - 期望语言。
+ * @returns 文本；都没有时 `undefined`。
+ */
+export function localizedText(text: LocalizedTextLike | undefined, locale: string): string | undefined {
+  if (text === undefined) return undefined
+  if (typeof text === 'string') return text
+  const exact = text[locale]
+  if (typeof exact === 'string' && exact !== '') return exact
+  const primary = locale.split('-')[0]
+  if (primary !== undefined) {
+    const loose = text[primary]
+    if (typeof loose === 'string' && loose !== '') return loose
+  }
+  return text.en === '' ? undefined : text.en
 }
 
 /** 一个可安装版本（`listVersions` 的行）。 */
