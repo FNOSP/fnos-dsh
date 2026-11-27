@@ -3624,6 +3624,53 @@ body[data-dsh-semi-theme] .semi-select-option-icon svg,
   }
 }
 
+/*
+ * 运行中的「取消」：文字按钮，右对齐在进度条末端。
+ *
+ * 与右侧的关闭叉同一视觉语言（次要色、无底色），但用**文字**：取消是有后果的
+ * 动作，不该只靠一个图形让人猜；关闭叉只是收起面板，性质不同。
+ */
+.dsh-fnos-install-inline-cancel {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 0 2px;
+  border: none;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary, rgb(0 0 0 / 60%));
+  font-size: 12px;
+  line-height: 16px;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    color: var(--dsw-alias-label-primary);
+  }
+
+  &:disabled {
+    cursor: progress;
+    opacity: 0.6;
+  }
+
+  svg {
+    width: 12px;
+    height: 12px;
+  }
+}
+
+/* 转圈：与卡片上「正在更新」用同一枚 loader，靠动画表达进行中。 */
+.dsh-fnos-install-inline-spin {
+  display: inline-flex;
+  animation: dsh-fnos-install-spin 1s linear infinite;
+}
+
+@keyframes dsh-fnos-install-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .dsh-fnos-install-inline-error {
   margin: 0;
   color: var(--dsw-alias-state-danger-primary);

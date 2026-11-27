@@ -588,11 +588,18 @@ export function InstalledPluginsPanel({ t }: InstalledPluginsPanelProps): React.
                         type="button"
                         className="dsh-fnos-icon-button"
                         aria-label={t('pluginUpdateAction')}
-                        // 自己那张卡由 toggling 管；别的插件在忙时整排锁住。
-                        disabled={toggling === plugin.name || busyElsewhere}
+                        /*
+                          **正在更新时 `disabled` 为 true。**
+
+                          原先写成 `toggling === plugin.name || busyElsewhere`——自己
+                          这一张不在 `busyElsewhere` 里，于是更新进行中按钮仍是可点的
+                          普通态，用户会以为「没反应」并反复点。图标此时转圈表示进度，
+                          按钮则锁住。
+                        */
+                        disabled={installing === plugin.name || toggling === plugin.name || busyElsewhere}
                         onClick={() => { taskStore.begin('plugin-install', plugin.name) }}
                       >
-                        <IconifyIcon name="lucide:download" />
+                        <IconifyIcon name={installing === plugin.name ? 'lucide:loader' : 'lucide:arrow-up'} />
                       </button>
                     </DshTooltip>
                   ) : null}

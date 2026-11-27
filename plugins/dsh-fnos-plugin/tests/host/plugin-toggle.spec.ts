@@ -474,9 +474,21 @@ describe('卡片式界面', () => {
     const updateIdx = PANEL.indexOf("content={t('pluginUpdateAction')}")
     expect(updateIdx).toBeGreaterThan(-1)
     // 窗口留足：按钮前后都要有注释与属性，取太短会因新增注释而截断。
-    const updateBlock = PANEL.slice(updateIdx, updateIdx + 900)
-    expect(updateBlock).toContain('lucide:download')
+    const updateBlock = PANEL.slice(updateIdx, updateIdx + 1400)
+    /*
+      **图标按状态切换。** 空闲时是 `arrow-up`（「升上去」比「下载」更贴切——更新是
+      覆盖已有版本，不是取一个新东西下来），更新中换成 `loader` 转圈表示进行中。
+    */
+    expect(updateBlock).toContain("'lucide:arrow-up'")
+    expect(updateBlock).toContain("'lucide:loader'")
     expect(updateBlock).toContain("aria-label={t('pluginUpdateAction')}")
+    /*
+      **更新中 `disabled` 必须为 true。**
+      原先写成 `toggling === plugin.name || busyElsewhere`——自己这张不在
+      `busyElsewhere` 里，于是更新进行中按钮仍是可点的普通态，用户会以为「没反应」
+      并反复点。
+    */
+    expect(updateBlock).toContain('disabled={installing === plugin.name')
 
     // 卸载：Popconfirm 在外，Tooltip 在内包按钮。
     const removeIdx = PANEL.indexOf('<Popconfirm')

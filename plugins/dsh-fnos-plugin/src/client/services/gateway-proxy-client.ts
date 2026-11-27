@@ -11,6 +11,7 @@ import {
   FNOS_GATEWAY_PROXY_PATHS_ROUTE,
   FNOS_INSTALLED_PLUGINS_ROUTE,
   FNOS_INSTALLED_PLUGINS_UPDATES_STREAM_ROUTE,
+  FNOS_PLUGIN_INSTALL_CANCEL_ROUTE,
   FNOS_PLUGIN_INSTALL_ROUTE,
   FNOS_PLUGIN_INSTALL_STATE_ROUTE,
   FNOS_PLUGIN_INSTALL_LOG_ROUTE,
@@ -136,15 +137,39 @@ export interface PluginInstallStateSnapshot {
  * @param name - 包名。
  * @returns 结束状态。
  */
-export async function startPluginInstall(name: string): Promise<PluginInstallStateSnapshot> {
+export async function startPluginInstall(
+  name: string,
+  /** 运行标识；给出时这次安装可被 {@link cancelPluginInstall} 取消。 */
+  requestId?: string,
+): Promise<PluginInstallStateSnapshot> {
   const response = await fetch(FNOS_PLUGIN_INSTALL_ROUTE, {
     method: 'POST',
     headers: { accept: 'application/json', 'content-type': 'application/json' },
     credentials: 'same-origin',
-    body: JSON.stringify({ name }),
+    body: JSON.stringify(requestId === undefined ? { name } : { name, requestId }),
   })
   if (!response.ok) throw new Error(`HTTP ${String(response.status)}`)
   return await response.json() as PluginInstallStateSnapshot
+}
+
+/**
+ * 取消一次正在进行的安装/更新。
+ *
+ * 按**运行标识**取消而不是包名：同一个包可能先后装好几次，按名字会误伤后一次。
+ * @param requestId - 启动安装时提交的那个标识。
+ * @returns 取消结果；`too-late` 表示已进入收尾、改不动了。
+ */
+export async function cancelPluginInstall(
+  requestId: string,
+): Promise<{ ok: boolean, status: 'cancelled' | 'too-late' | 'not-running' | 'unsupported' }> {
+  const response = await fetch(FNOS_PLUGIN_INSTALL_CANCEL_ROUTE, {
+    method: 'POST',
+    headers: { accept: 'application/json', 'content-type': 'application/json' },
+    credentials: 'same-origin',
+    body: JSON.stringify({ requestId }),
+  })
+  if (!response.ok) throw new Error(`HTTP ${String(response.status)}`)
+  return await response.json() as { ok: boolean, status: 'cancelled' | 'too-late' | 'not-running' | 'unsupported' }
 }
 
 /**

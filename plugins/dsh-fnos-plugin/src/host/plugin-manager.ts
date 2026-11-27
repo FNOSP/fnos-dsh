@@ -68,7 +68,13 @@ export interface PluginUpdateResultLike {
 export interface PluginManagerLike {
   readonly listBundles?: () => Promise<BundleInfoLike[]>
   readonly listVersions?: (name: string) => Promise<PluginVersionListLike>
-  readonly updateBundle?: (name: string, version: string) => Promise<PluginUpdateResultLike>
+  readonly updateBundle?: (
+    name: string,
+    version: string,
+    options?: { readonly requestId?: string },
+  ) => Promise<PluginUpdateResultLike>
+  /** 取消一次正在进行的安装；`not-running` 表示它已经结束了。 */
+  readonly cancelInstall?: (requestId: string) => Promise<{ readonly status: string }>
   readonly removeBundle?: (name: string) => Promise<ChangeResultLike>
   readonly setBundleEnabled?: (name: string, enabled: boolean) => Promise<ChangeResultLike>
 }

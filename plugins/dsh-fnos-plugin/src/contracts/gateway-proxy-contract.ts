@@ -257,6 +257,15 @@ export const FNOS_PLUGIN_INSTALL_STATE_ROUTE = '/plugins/dsh-fnos/plugins/instal
 /** 安装日志（只读，支持 offset 增量）。 */
 export const FNOS_PLUGIN_INSTALL_LOG_ROUTE = '/plugins/dsh-fnos/plugins/install-log'
 
+/**
+ * 取消正在进行的安装/更新（写）。
+ *
+ * 请求体带 `requestId`——由**客户端**随机生成并随安装请求一起提交，官方
+ * `pluginManager.cancelInstall` 用它定位那一次运行（它不认包名：同一个包可能
+ * 先后装好几次）。
+ */
+export const FNOS_PLUGIN_INSTALL_CANCEL_ROUTE = '/plugins/dsh-fnos/plugins/install-cancel'
+
 /** 启用/禁用插件（写）。 */
 export const FNOS_PLUGIN_TOGGLE_ROUTE = '/plugins/dsh-fnos/plugins/toggle'
 

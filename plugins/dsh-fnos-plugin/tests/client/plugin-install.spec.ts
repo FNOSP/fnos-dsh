@@ -29,7 +29,7 @@ describe('插件安装：pnpm 与版本选择', () => {
       服务取不到（旧宿主、测试环境）时退回自己拼 `dsh plugin add`，功能不消失。
     */
     expect(INSTALL).toContain('pluginManagerOf(ctx)')
-    expect(INSTALL).toContain('manager.updateBundle(name, resolved.version)')
+    expect(INSTALL).toContain('manager.updateBundle(name, resolved.version,')
     /*
       **`updateBundle` 只处理已安装的包。**
 
@@ -198,5 +198,42 @@ describe('替换官方服务后日志仍完整', () => {
       expect(source).not.toMatch(/function levelOfInstallLine/u)
       expect(source).toContain("from '../client/log-line-level.ts'")
     }
+  })
+})
+
+describe('取消进行中的安装/更新', () => {
+  it('requestId 由客户端生成并随安装提交，取消按它定位', () => {
+    /*
+      官方 `cancelInstall(requestId)` 按**运行标识**取消，而不是按包名：同一个包
+      可能先后装好几次，按名字会误伤后一次。
+    */
+    const INLINE = readFileSync(new URL('../../src/components/PluginInstallInline.tsx', import.meta.url), 'utf8')
+    expect(INLINE).toContain('crypto.randomUUID()')
+    expect(INLINE).toContain('startPluginInstall(name, requestId)')
+    expect(INLINE).toContain('cancelPluginInstall(id)')
+
+    const CLIENT = readFileSync(new URL('../../src/client/services/gateway-proxy-client.ts', import.meta.url), 'utf8')
+    // 提交时带 requestId；取消走独立路由。
+    expect(CLIENT).toContain('requestId === undefined ? { name } : { name, requestId }')
+    expect(CLIENT).toContain('FNOS_PLUGIN_INSTALL_CANCEL_ROUTE')
+
+    const HOST = readFileSync(new URL('../../src/host/plugin-install.ts', import.meta.url), 'utf8')
+    expect(HOST).toContain('export async function cancelPluginInstall')
+    expect(HOST).toContain('manager.cancelInstall(requestId)')
+    // 三种结论都要如实转出，不能把 too-late 当成功。
+    expect(HOST).toContain("'too-late'")
+    expect(HOST).toContain("'not-running'")
+  })
+
+  it('运行中给「取消」文字按钮，结束后才是关闭叉', () => {
+    /*
+      原先运行中什么都不渲染：用户看着进度条却没有中途退出的手段，只能等它跑完
+      或关掉整个弹框——而关掉弹框并不中止安装。
+    */
+    const INLINE = readFileSync(new URL('../../src/components/PluginInstallInline.tsx', import.meta.url), 'utf8')
+    expect(INLINE).toContain('dsh-fnos-install-inline-cancel')
+    expect(INLINE).toContain("t('pluginUpdateCancel')")
+    // 文案区分安装与更新。
+    expect(INLINE).toContain("t(isUpdate ? 'installStatusUpdating' : 'installStatusRunning')")
   })
 })

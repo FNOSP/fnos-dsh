@@ -545,7 +545,7 @@ describe('更新插件：保持状态、正确标题、正确收尾', () => {
       浮层与 taskStore 都在模块作用域里，卸载后仍可安全写入。
     */
     const INLINE = readFileSync(new URL('../../src/components/PluginInstallInline.tsx', import.meta.url), 'utf8')
-    const thenBlock = INLINE.slice(INLINE.indexOf('startPluginInstall(name).then'), INLINE.indexOf('.catch((cause'))
+    const thenBlock = INLINE.slice(INLINE.indexOf('startPluginInstall(name, requestId).then'), INLINE.indexOf('.catch((cause'))
     // finish 在 cancelled 判断之前，且不受它控制。
     expect(thenBlock).toContain("logPanelStore.finish(ok ? 'ok' : 'failed')")
     expect(thenBlock).toContain('if (!cancelled) onSettled(ok)')

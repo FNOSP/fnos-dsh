@@ -370,7 +370,12 @@ async function restoreProfile(saved: Map<string, string>): Promise<void> {
  * @param ctx - 插件上下文；给出时优先走官方 `updateBundle`。
  * @returns 结束状态。
  */
-export async function installPlugin(name: string, ctx?: Context): Promise<PluginInstallState> {
+export async function installPlugin(
+  name: string,
+  ctx?: Context,
+  /** 客户端生成的运行标识；官方 `cancelInstall` 用它定位这一次运行。 */
+  requestId?: string,
+): Promise<PluginInstallState> {
   if (current.running) return current
 
   const environment = resolveRepairEnvironment()
@@ -423,7 +428,7 @@ export async function installPlugin(name: string, ctx?: Context): Promise<Plugin
     if (typeof manager?.updateBundle === 'function') {
       await appendLog(logPath, `更新：pluginManager.updateBundle("${name}", "${resolved.version}")`)
       try {
-        const updated = await manager.updateBundle(name, resolved.version)
+        const updated = await manager.updateBundle(name, resolved.version, requestId === undefined ? undefined : { requestId })
         const ok = updated.result.application !== 'failed'
         if (!ok) {
           const detail = updated.result.error?.diagnostic ?? updated.result.error?.code ?? 'unknown'
@@ -564,6 +569,41 @@ export async function installPlugin(name: string, ctx?: Context): Promise<Plugin
     if (saved !== undefined) await restoreProfile(saved)
     current = { running: false, name, status: 'failed', error: message, finishedAt: Date.now() }
     return current
+  }
+}
+
+/**
+ * 取消一次正在进行的安装/更新。
+ *
+ * 走官方 `pluginManager.cancelInstall(requestId)`：它按**运行标识**取消，而不是按
+ * 包名——同一个包可能先后装好几次，按名字取消会误伤后一次。`requestId` 由客户端
+ * 生成并随安装请求一起提交。
+ *
+ * 官方只有三种结论：
+ *
+ * - `cancelled`：已中止，文件按官方的事务语义还原；
+ * - `too-late`：进入 `applying` 阶段，已经改不动了；
+ * - `not-running`：没有这个 id 在跑（已经结束或从未开始）。
+ *
+ * @param ctx - 插件上下文。
+ * @param requestId - 运行标识。
+ * @returns 取消结果；服务不可用时 `unsupported`。
+ */
+export async function cancelPluginInstall(
+  ctx: Context | undefined,
+  requestId: string,
+): Promise<{ ok: boolean, status: 'cancelled' | 'too-late' | 'not-running' | 'unsupported' }> {
+  const manager = pluginManagerOf(ctx)
+  if (typeof manager?.cancelInstall !== 'function') return { ok: false, status: 'unsupported' }
+  try {
+    const result = await manager.cancelInstall(requestId)
+    const status = result.status === 'cancelled' ? 'cancelled'
+      : result.status === 'too-late' ? 'too-late'
+        : 'not-running'
+    return { ok: status === 'cancelled', status }
+  } catch {
+    /* 取消失败不该把界面卡在「正在取消」——当作没取消成。 */
+    return { ok: false, status: 'not-running' }
   }
 }
 

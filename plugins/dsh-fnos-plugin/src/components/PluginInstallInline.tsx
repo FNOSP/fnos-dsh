@@ -21,9 +21,9 @@
  * @module dsh-fnos/components/PluginInstallInline
  */
 
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { IconifyIcon } from './IconifyIcon.tsx'
-import { fetchInstallLog, fetchInstallState, startPluginInstall } from '../client/services/gateway-proxy-client.ts'
+import { cancelPluginInstall, fetchInstallLog, fetchInstallState, startPluginInstall } from '../client/services/gateway-proxy-client.ts'
 import type { FnosLocaleKey } from '../client/locales.ts'
 import { logPanelStore } from '../client/log-panel-store.ts'
 import { levelOfInstallLine } from '../client/log-line-level.ts'
@@ -69,6 +69,13 @@ export function PluginInstallInline({ name, isUpdate, t, onSettled, onDismiss }:
   const task = useTaskSlot('plugin-install')
   const status = task.running ? 'running' : task.outcome === 'ok' ? 'succeeded' : task.outcome === 'failed' ? 'failed' : 'running'
   const error = task.error
+  /**
+   * 「正在取消」只影响这一颗按钮的态。
+   *
+   * 放 `useState` 而不是 store：取消是一次瞬时交互，弹框关掉后重新打开时这次
+   * 取消早就有结论了，没必要跨卸载保留。
+   */
+  const [cancelling, setCancelling] = useState(false)
   const offsetRef = useRef(0)
 
   /**
@@ -77,6 +84,9 @@ export function PluginInstallInline({ name, isUpdate, t, onSettled, onDismiss }:
    * 日志不再存在本组件里：它进任务浮层与运行日志中心，卡片只保留进度与结果。
    * 偏移量仍需保留——接口按字节增量返回。
    */
+  /** 本次运行的标识；取消时用它定位。 */
+  const requestIdRef = useRef<string | undefined>(undefined)
+
   const pull = useCallback(async (): Promise<void> => {
     const next = await fetchInstallLog(offsetRef.current)
     if (next.text === '') return
@@ -102,8 +112,16 @@ export function PluginInstallInline({ name, isUpdate, t, onSettled, onDismiss }:
     taskStore.begin('plugin-install', name)
     logPanelStore.beginTask({ feature: 'install', title: `${t(isUpdate ? 'pluginUpdateTask' : 'pluginInstallTask')} ${name}` })
     const timer = setInterval(() => { void pull() }, LOG_POLL_MS)
+    /*
+      **每次安装一个运行标识。**
 
-    void startPluginInstall(name).then(async (result) => {
+      官方 `cancelInstall` 按它取消而不是按包名——同一个包可能先后装好几次，按名字
+      会误伤后一次。标识在客户端生成、随安装请求提交，取消时原样带回。
+    */
+    const requestId = crypto.randomUUID()
+    requestIdRef.current = requestId
+
+    void startPluginInstall(name, requestId).then(async (result) => {
       // 结束时再拉一次：最后几行可能在关闭轮询之后才落盘。
       await pull()
       /*
@@ -143,9 +161,37 @@ export function PluginInstallInline({ name, isUpdate, t, onSettled, onDismiss }:
     return () => { clearTimeout(timer) }
   }, [status, onDismiss])
 
+  /*
+    文案区分安装与更新：同一个进度条，用户要知道自己在等哪种操作。
+    「正在更新」比「安装中」更准确地描述了覆盖已有版本这件事。
+  */
   const statusText = status === 'running'
-    ? t('installStatusRunning')
+    ? t(isUpdate ? 'installStatusUpdating' : 'installStatusRunning')
     : status === 'succeeded' ? t('installStatusSucceeded') : t('installStatusFailed')
+
+  /**
+   * 取消本次运行。
+   *
+   * 走官方 `cancelInstall`：它会中止 pnpm 并按自己的事务语义还原 profile 文件。
+   * `too-late` 表示已进入收尾阶段，改不动了——那时如实提示比假装成功好。
+   */
+  const cancel = useCallback(async (): Promise<void> => {
+    const id = requestIdRef.current
+    if (id === undefined || cancelling) return
+    setCancelling(true)
+    try {
+      const result = await cancelPluginInstall(id)
+      if (result.status === 'too-late') {
+        logPanelStore.append('warn', t('installCancelTooLate'))
+      } else if (result.status === 'cancelled') {
+        logPanelStore.append('info', t('installCancelled'))
+      }
+    } catch (cause) {
+      logPanelStore.append('error', cause instanceof Error ? cause.message : String(cause))
+    } finally {
+      setCancelling(false)
+    }
+  }, [cancelling, t])
 
   return (
     <div className={`dsh-fnos-install-inline dsh-fnos-install-inline--${status}`}>
@@ -160,11 +206,32 @@ export function PluginInstallInline({ name, isUpdate, t, onSettled, onDismiss }:
           } />
         </span>
         <span className="dsh-fnos-install-inline-text">{statusText}</span>
-        {status === 'running' ? null : (
-          <button type="button" className="dsh-fnos-install-inline-close" aria-label={t('close')} onClick={onDismiss}>
-            <IconifyIcon name="lucide:x" />
-          </button>
-        )}
+        {status === 'running'
+          ? (
+            /*
+              **运行中给「取消」文字按钮，不给关闭叉。**
+
+              这里原先什么都不渲染：用户看着进度条却没有中途退出的手段，只能等它
+              跑完或关掉整个弹框（而关掉弹框并不会中止安装）。取消走官方
+              `cancelInstall`，它会真正中止 pnpm 并还原 profile。
+
+              用文字而不是图标：取消是有后果的动作，不该只靠一个图形让人猜。
+            */
+            <button
+              type="button"
+              className="dsh-fnos-install-inline-cancel"
+              disabled={cancelling}
+              onClick={() => { void cancel() }}
+            >
+              {cancelling ? <span className="dsh-fnos-install-inline-spin" aria-hidden="true"><IconifyIcon name="lucide:loader" /></span> : null}
+              {t('pluginUpdateCancel')}
+            </button>
+          )
+          : (
+            <button type="button" className="dsh-fnos-install-inline-close" aria-label={t('close')} onClick={onDismiss}>
+              <IconifyIcon name="lucide:x" />
+            </button>
+          )}
       </div>
       {error === undefined ? null : <p className="dsh-fnos-install-inline-error">{error}</p>}
     </div>

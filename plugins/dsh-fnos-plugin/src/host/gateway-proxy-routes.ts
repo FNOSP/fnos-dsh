@@ -3,12 +3,12 @@ import { dirname, join } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-host-webserver'
-import { FNOS_GATEWAY_BUILTIN_PREFIXES, FNOS_GATEWAY_PROXY_PATHS_FILE, FNOS_GATEWAY_PROXY_PATHS_ROUTE, FNOS_AGENT_SKILLS_CLEANUP_ROUTE, FNOS_AGENT_SKILLS_ROUTE, FNOS_INSTALLED_PLUGINS_ROUTE, FNOS_INSTALLED_PLUGINS_UPDATES_STREAM_ROUTE, FNOS_PLUGIN_ASSET_ROUTE, FNOS_PLUGIN_INDEX_ADD_ROUTE, FNOS_PLUGIN_INDEX_APPLY_ROUTE, FNOS_PLUGIN_INDEX_REMOVE_ROUTE, FNOS_PLUGIN_INDEX_STATUS_ROUTE, FNOS_PLUGIN_INDEX_TOGGLE_ROUTE, FNOS_PLUGIN_INSTALL_ROUTE, FNOS_PLUGIN_INSTALL_STATE_ROUTE, FNOS_PLUGIN_INSTALL_LOG_ROUTE, FNOS_PLUGIN_TOGGLE_ROUTE, FNOS_PLUGIN_REMOVE_ROUTE, FNOS_NPM_MIRROR_STATUS_ROUTE, FNOS_NPM_MIRROR_USE_ROUTE, FNOS_NPM_MIRROR_INSTALL_ROUTE, FNOS_NPM_MIRROR_UNINSTALL_ROUTE, normalizeGatewayProxyPaths, validateGatewayProxyPaths, type GatewayProxyPathsDocument } from '../contracts/gateway-proxy-contract.ts'
+import { FNOS_GATEWAY_BUILTIN_PREFIXES, FNOS_GATEWAY_PROXY_PATHS_FILE, FNOS_GATEWAY_PROXY_PATHS_ROUTE, FNOS_AGENT_SKILLS_CLEANUP_ROUTE, FNOS_AGENT_SKILLS_ROUTE, FNOS_INSTALLED_PLUGINS_ROUTE, FNOS_INSTALLED_PLUGINS_UPDATES_STREAM_ROUTE, FNOS_PLUGIN_ASSET_ROUTE, FNOS_PLUGIN_INDEX_ADD_ROUTE, FNOS_PLUGIN_INDEX_APPLY_ROUTE, FNOS_PLUGIN_INDEX_REMOVE_ROUTE, FNOS_PLUGIN_INDEX_STATUS_ROUTE, FNOS_PLUGIN_INDEX_TOGGLE_ROUTE, FNOS_PLUGIN_INSTALL_CANCEL_ROUTE, FNOS_PLUGIN_INSTALL_ROUTE, FNOS_PLUGIN_INSTALL_STATE_ROUTE, FNOS_PLUGIN_INSTALL_LOG_ROUTE, FNOS_PLUGIN_TOGGLE_ROUTE, FNOS_PLUGIN_REMOVE_ROUTE, FNOS_NPM_MIRROR_STATUS_ROUTE, FNOS_NPM_MIRROR_USE_ROUTE, FNOS_NPM_MIRROR_INSTALL_ROUTE, FNOS_NPM_MIRROR_UNINSTALL_ROUTE, normalizeGatewayProxyPaths, validateGatewayProxyPaths, type GatewayProxyPathsDocument } from '../contracts/gateway-proxy-contract.ts'
 import { detectProxyPrefixes } from './gateway-proxy-detect.ts'
 import { addIndexSource, applyRecommendedIndexes, readIndexStatus, removeIndexSource, setMarketEnabled } from './plugin-index-sources.ts'
 import { cleanupAgentSkills, readAgentSkillsStatus } from './agent-skills.ts'
 import { resolveRepairEnvironment } from './dependency-repair.ts'
-import { installPlugin, readInstallLog, readInstallState, removePlugin } from './plugin-install.ts'
+import { cancelPluginInstall, installPlugin, readInstallLog, readInstallState, removePlugin } from './plugin-install.ts'
 import { setPackageEnabled } from './plugin-toggle.ts'
 import { readInstalledPlugins } from './installed-plugins.ts'
 import { pluginManagerOf } from './plugin-manager.ts'
@@ -380,13 +380,20 @@ export function registerGatewayProxyRoutes(ctx: Context, settingsNamespace: stri
       if (!trusted(req)) return send(res, 403, { error: 'remote-web-origin-not-trusted' })
       if (req.method !== 'POST') return send(res, 405, { error: 'method-not-allowed' })
       try {
-        const payload = await body(req) as { name?: unknown } | undefined
+        const payload = await body(req) as { name?: unknown, requestId?: unknown } | undefined
         // 只接受规范包名：安装会执行 pnpm，名字必须能拼成合法参数，
         // 否则 `--foo` 之类的内容会被 pnpm 当成选项。
         if (typeof payload?.name !== 'string' || !/^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/u.test(body.name)) {
           return send(res, 400, { error: 'invalid-plugin-name' })
         }
-        send(res, 200, await installPlugin(payload.name, ctx))
+        /*
+          `requestId` 由客户端生成：官方 `cancelInstall` 按它定位这次运行。
+          没有也照常装——取消能力降级，安装不受影响。
+        */
+        const requestId = typeof payload.requestId === 'string' && payload.requestId.length <= 128
+          ? payload.requestId
+          : undefined
+        send(res, 200, await installPlugin(payload.name, ctx, requestId))
       } catch (error) {
         send(res, 500, { error: 'install-failed', message: error instanceof Error ? error.message : String(error) })
       }
@@ -420,6 +427,30 @@ export function registerGatewayProxyRoutes(ctx: Context, settingsNamespace: stri
       send(res, 200, await readInstallLog(Number.isFinite(offset) ? offset : 0, kind))
     },
   }), 'dsh-fnos: plugin install log')
+
+  /*
+    取消一次正在进行的安装/更新。
+
+    `requestId` 由客户端生成（`crypto.randomUUID()`）并随安装请求一起提交；这里
+    按它取消，不按包名——同一个包可能先后装好几次，按名字会误伤后一次。
+  */
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact',
+    path: FNOS_PLUGIN_INSTALL_CANCEL_ROUTE,
+    handler: async (req, res) => {
+      if (!trusted(req)) return send(res, 403, { error: 'remote-web-origin-not-trusted' })
+      if (req.method !== 'POST') return send(res, 405, { error: 'method-not-allowed' })
+      try {
+        const payload = await body(req) as { requestId?: unknown } | undefined
+        if (typeof payload?.requestId !== 'string' || payload.requestId.length === 0 || payload.requestId.length > 128) {
+          return send(res, 400, { error: 'invalid-request-id' })
+        }
+        send(res, 200, await cancelPluginInstall(ctx, payload.requestId))
+      } catch (error) {
+        send(res, 500, { error: 'cancel-failed', message: error instanceof Error ? error.message : String(error) })
+      }
+    },
+  }), 'dsh-fnos: plugin install cancel')
 
   /** 包名校验：安装/禁用/卸载都要过这一关（拼不成合法参数的名字一律拒绝）。 */
   const validName = (value: unknown): value is string =>
