@@ -68,6 +68,19 @@ function tabPosition(): TabPosition {
   }
 }
 
+/**
+ * 浮层内 Tooltip 的层级。
+ *
+ * 浮层本身取 Semi 的 `$z-modal`（1000），Tooltip 默认 `zIndex: 1060`——数值上本该
+ * 更高。但 Tooltip 会被 portal 到 `body`，与浮层成为兄弟节点；而浮层带
+ * `backdrop-filter`，自成层叠上下文。这种「一个在上下文内、一个在 body 直下」的
+ * 组合最容易出现「数值更大却被盖住」的错觉。
+ *
+ * 实测被盖住是浮层当时用了 `$z-modal + 100`（1100）。现在改成同层，这里仍显式
+ * 抬一手：Tooltip 的内容属于浮层，理应始终可见，不该依赖两边数值的偶然大小关系。
+ */
+const PANEL_TOOLTIP_Z_INDEX = 1200
+
 /** 浮层与视口边缘的默认间距。 */
 const EDGE_GAP = 20
 /** 浮层宽度上限；窄屏按视口收窄。 */
@@ -331,7 +344,7 @@ export function LogFeedbackPanel({ t }: { readonly t: Translate }): React.ReactN
           <IconifyIcon name={LOG_ICON} />
         </span>
         <div className="dsh-fnos-logpanel-titles">
-          <DshTooltip content={task.title}>
+          <DshTooltip content={task.title} zIndex={PANEL_TOOLTIP_Z_INDEX}>
             <span className="dsh-fnos-logpanel-title">{task.title}</span>
           </DshTooltip>
           {/*
@@ -344,7 +357,7 @@ export function LogFeedbackPanel({ t }: { readonly t: Translate }): React.ReactN
           </span>
         </div>
         <div className="dsh-fnos-logpanel-actions">
-          <DshTooltip content={t('logPanelCollapse')}>
+          <DshTooltip content={t('logPanelCollapse')} zIndex={PANEL_TOOLTIP_Z_INDEX}>
             <DshIconButton
               size="small"
               theme="borderless"
@@ -355,7 +368,7 @@ export function LogFeedbackPanel({ t }: { readonly t: Translate }): React.ReactN
           </DshTooltip>
           {task.status === 'failed'
             ? (
-              <DshTooltip content={t('logPanelRetry')}>
+              <DshTooltip content={t('logPanelRetry')} zIndex={PANEL_TOOLTIP_Z_INDEX}>
                 <DshIconButton
                   size="small"
                   theme="borderless"
@@ -365,7 +378,7 @@ export function LogFeedbackPanel({ t }: { readonly t: Translate }): React.ReactN
               </DshTooltip>
             )
             : null}
-          <DshTooltip content={t('logPanelClose')}>
+          <DshTooltip content={t('logPanelClose')} zIndex={PANEL_TOOLTIP_Z_INDEX}>
             <DshIconButton
               size="small"
               theme="borderless"

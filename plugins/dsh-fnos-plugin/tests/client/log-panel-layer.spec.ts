@@ -27,21 +27,35 @@ describe('任务日志浮层的层级', () => {
     expect(PANEL).toContain('document.body')
   })
 
-  it('层级取自 Semi 的公用变量，不写魔法数字', () => {
+  it('浮层与 Modal 同级，不盖住 Semi 的 Tooltip', () => {
     /*
-      Semi 把各层定义在 `semi-theme-default/scss/variables.scss`（`$z-modal`、
-      `$z-popover`…），是编译期常量——运行时没有对应的 `--semi-z-*` 自定义属性，
-      所以插件样式只能 `@use` 进来按需叠加。
+      早前是 `$z-modal + 100`（= 1100），本意「高于 Modal」，实际**盖住了
+      Semi Tooltip（$z-tooltip: 1060）**——浮层标题栏图标按钮的提示被压在下面，
+      看起来像 tooltip 没渲染。那段注释还写着「低于 toast / popover」，与 1100
+      的实际效果相反，自相矛盾。
 
-      用变量而不是写死 1100：Semi 调整分层时这里自动跟上，也不会撞上 toast(1010)/
-      popover(1030) 那些工具层。
+      现在直接取 `$z-modal`：两者不同时出现（浮层是常驻工具面板，Modal 是弹框），
+      同级即可。上层工具（toast 1010 / popover 1030 / dropdown 1050 /
+      tooltip 1060）因此都能正常压在浮层之上。
+
+      浮层**内部**的 Tooltip 另有 `zIndex` prop 抬到 1200——内容属于浮层，
+      不该依赖数值的偶然大小关系。
     */
     expect(STYLE).toContain("@use '@douyinfe/semi-theme-default/scss/variables' as semi")
-    expect(STYLE).toContain('semi.$z-modal + 100')
-    // 浮层与吸附标签都引用它，不再出现 1100 字面量。
-    const uses = STYLE.match(/z-index:\s*\$dsh-fnos-z-over-modal;/gu) ?? []
+    expect(STYLE).toContain('$dsh-fnos-z-panel: semi.$z-modal')
+    // 不再有「modal + 100」这种越级写法。
+    expect(STYLE).not.toContain('semi.$z-modal + 100')
+    const uses = STYLE.match(/z-index:\s*\$dsh-fnos-z-panel;/gu) ?? []
     expect(uses.length).toBeGreaterThanOrEqual(2)
-    expect(STYLE).not.toMatch(/z-index:\s*1100;/u)
+    // 也不再留着写死的高层级。
+    expect(STYLE).not.toMatch(/z-index:\s*(1100|1000);/u)
+
+    const PANEL = readFileSync(new URL('../../src/components/LogFeedbackPanel.tsx', import.meta.url), 'utf8')
+    expect(PANEL).toContain('PANEL_TOOLTIP_Z_INDEX = 1200')
+    // 浮层内每个 Tooltip 都要带上它。
+    const tooltips = PANEL.match(/<DshTooltip /gu) ?? []
+    const withZ = PANEL.match(/<DshTooltip [^>]*zIndex=\{PANEL_TOOLTIP_Z_INDEX\}/gu) ?? []
+    expect(withZ.length).toBe(tooltips.length)
   })
 })
 

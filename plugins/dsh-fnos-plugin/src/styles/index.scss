@@ -1,18 +1,28 @@
 /*
- * 层级取自 Semi 的公用变量，不再写魔法数字。
+ * 层级取自 Semi 的公用变量，不写魔法数字。
  *
  * Semi 把各层的 `z-index` 定义在 `semi-theme-default/scss/variables.scss`
- * （`$z-modal: 1000`、`$z-popover: 1030`、`$z-tooltip: 1060`…），是**编译期常量**
- * ——运行时的 CSS 里没有对应的 `--semi-z-*` 自定义属性（实测全为未定义），所以
- * 插件样式只能在这里 `@use` 进来按需叠加。
- *
- * 用 `+ 100` 而不是写 `1100`：Semi 调整分层时这里自动跟上，也不会撞上
- * `$z-toast: 1010` / `$z-popover: 1030` 这些工具层。
+ * （`$z-modal: 1000`、`$z-tooltip: 1060`…），是**编译期常量**——运行时的 CSS 里
+ * 没有对应的 `--semi-z-*` 自定义属性（实测全为未定义），所以插件样式只能在这里
+ * `@use` 进来引用。
  */
 @use '@douyinfe/semi-theme-default/scss/variables' as semi;
 
-/** 任务日志浮层与吸附标签：高于 Modal，低于 toast / popover 等工具层。 */
-$dsh-fnos-z-over-modal: semi.$z-modal + 100;
+/*
+  **任务日志浮层与吸附标签：与 Modal 同级。**
+
+  早前写成 `$z-modal + 100`（= 1100），本意是「高于 Modal」，结果**盖住了
+  Semi 的 Tooltip（1060）**：浮层标题栏那几个图标按钮的提示被压在下面，
+  看起来像 tooltip 没渲染。那段注释还写着「低于 toast / popover」——与 1100 的
+  实际效果相反，是自相矛盾的。
+
+  现在直接取 `$z-modal`：两者不会同时出现（浮层是常驻工具面板，Modal 是弹框），
+  同级即可；上层工具（toast 1010 / popover 1030 / dropdown 1050 / tooltip 1060）
+  因此都能正常压在浮层之上。
+
+  浮层**内部**的 Tooltip 另用它的 `zIndex` prop 提升——见 `LogFeedbackPanel`。
+*/
+$dsh-fnos-z-panel: semi.$z-modal;
 
 /* Tree 内部列表的横向兜底：长路径仍然可以横向滚动，不会被裁掉。 */
 .dsh-fnos-path-panel-tree {
@@ -1102,7 +1112,12 @@ img.dsh-fnos-file-manager-icon {
    定位，跑到面板角落而不是光标处。 */
 .dsh-fnos-path-context-menu {
   position: fixed;
-  z-index: 1000;
+  /*
+    与 Modal 同级。这个菜单挂在 DSH 的路径选择面板里，该处不是弹框；取 `$z-modal`
+    只是因为「菜单要压在自己所属的那些普通内容之上」，写死 1000 会与 Semi 调整
+    分层后漂移。
+  */
+  z-index: $dsh-fnos-z-panel;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -4568,7 +4583,7 @@ body[data-dsh-semi-theme] .semi-button.semi-button-light.semi-button-disabled {
     浮层已 portal 到 `body` 直下（见 `LogFeedbackPanel`），因此这里与 Semi 的
     各层同级比较，直接用公用变量的派生值。
   */
-  z-index: $dsh-fnos-z-over-modal;
+  z-index: $dsh-fnos-z-panel;
   display: flex;
   /*
     **必须显式 border-box。** 插件样式没有全局重置，默认 `content-box` 下
@@ -4914,7 +4929,7 @@ body[theme-mode='dark'] .dsh-fnos-logpanel {
 
   position: fixed;
   /* 与浮层同层：它是收起的浮层，两者不同时出现。 */
-  z-index: $dsh-fnos-z-over-modal;
+  z-index: $dsh-fnos-z-panel;
   display: flex;
   align-items: center;
   gap: 8px;
