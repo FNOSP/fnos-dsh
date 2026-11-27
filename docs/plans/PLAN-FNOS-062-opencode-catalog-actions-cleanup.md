@@ -16,7 +16,7 @@ lastVerified: 2026-11-27
 | 计划编号 | PLAN-FNOS-062 |
 | 计划日期 | 2026-11-27 |
 | 对应需求 | [FNOS-062 OpenCode 模型目录精简标题提示与刷新入口](/requirements/FNOS-062-opencode-catalog-actions-cleanup) |
-| 计划状态 | 实施完成（包级 20 文件 / 363 条、typecheck、lint、构建与 DSH Web 运行通过；DSH Desktop 走查待执行；版本 8.3.29 待提交） |
+| 计划状态 | 实施完成（包级 20 文件 / 363 条、typecheck、lint、构建与 DSH Web 运行通过；版本 8.3.29 已提交并打本地 tag；DSH Desktop 走查待执行） |
 
 ## 计划目标
 
@@ -112,7 +112,7 @@ lastVerified: 2026-11-27
 | T01–T04 | 已完成 |
 | T05（DSH Web 目视与点击） | 已完成（无「目录提示」；搜索栏右侧 24×24 图标按钮；Tooltip 与 `aria-label` 为「刷新」；点击 `POST /catalog/refresh` 200） |
 | T06（文档与版本） | 已完成（文档与索引回填；`chore: release v8.3.28` 已提交，tag `v8.3.28` 仅留本地） |
-| T07–T08（套餐口径提示移除） | 已完成（源码/用例/DSH Web 通过；版本 8.3.29 待提交） |
+| T07–T08（套餐口径提示移除） | 已完成（源码/用例/DSH Web 通过；`chore: release v8.3.29` 已提交） |
 
 ## 变更记录
 
