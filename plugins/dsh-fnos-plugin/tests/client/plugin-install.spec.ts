@@ -287,15 +287,40 @@ describe('取消更新：三处修复', () => {
     expect(INLINE).toContain('if (pullingRef.current) return')
   })
 
-  it('时间戳只渲染一次：剥掉宿主写的前缀', () => {
+  it('时间戳只渲染一次：两个渲染面都剥掉宿主写的前缀', () => {
     /*
-      宿主 `appendLog` 给每行加了 `[HH:MM:SS]`，浮层左侧又单独渲染完整时间戳——
-      两者叠在一起就是「2026-11-27 09:49:45 [01:49:45] …」。
+      宿主 `appendLog` 给每行加了 `[HH:MM:SS]`，而浮层与日志页**都**在左侧单独渲染
+      完整时间戳。叠在一起是「2026-11-27 09:49:45 [01:49:45] …」。
+
+      行内那个还不只是多余：它来自 `toISOString()`，是 **UTC**，与左侧的本地时刻
+      常常对不上——是**错的**时间。
+
+      所以两个渲染面都要剥。实现抽在 `client/log-time-prefix.ts`：同一件事写在两处
+      迟早会漏掉一处（本轮就是先只修了浮层）。
     */
-    const PANEL = readFileSync(new URL('../../src/components/LogFeedbackPanel.tsx', import.meta.url), 'utf8')
-    expect(PANEL).toContain('function stripTimePrefix')
-    expect(PANEL).toContain('stripTimePrefix(line.text)')
-    // 匹配 `[HH:MM:SS]` 前缀。
-    expect(PANEL).toContain('/^\\[\\d{2}:\\d{2}:\\d{2}\\]\\s*/u')
+    const SHARED = readFileSync(new URL('../../src/client/log-time-prefix.ts', import.meta.url), 'utf8')
+    expect(SHARED).toContain('export function stripTimePrefix')
+    expect(SHARED).toContain('/^\\[\\d{2}:\\d{2}:\\d{2}\\]\\s*/u')
+
+    for (const file of ['LogFeedbackPanel.tsx', 'RuntimeLogPanel.tsx']) {
+      const src = readFileSync(new URL(`../../src/components/${file}`, import.meta.url), 'utf8')
+      expect(src).toContain("from '../client/log-time-prefix.ts'")
+      expect(src).toContain('stripTimePrefix(')
+    }
+  })
+
+})
+
+describe('日志来源标签区分安装与升级', () => {
+  it('更新标 [upgrade]，安装标 [install]', () => {
+    /*
+      两者走同一条代码路径，但日志里标成 `[install]` 会让人以为「又装了一遍」；
+      升级覆盖已有版本，标成 `[upgrade]` 才与「0.4.8 → 0.4.9」这件事对得上。
+    */
+    const STORE = readFileSync(new URL('../../src/client/log-panel-store.ts', import.meta.url), 'utf8')
+    expect(STORE).toContain("'install' | 'upgrade'")
+
+    const INLINE = readFileSync(new URL('../../src/components/PluginInstallInline.tsx', import.meta.url), 'utf8')
+    expect(INLINE).toContain("feature: isUpdate ? 'upgrade' : 'install'")
   })
 })

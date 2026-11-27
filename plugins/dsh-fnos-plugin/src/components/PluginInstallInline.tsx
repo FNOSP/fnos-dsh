@@ -135,7 +135,16 @@ export function PluginInstallInline({ name, isUpdate, t, onSettled, onDismiss }:
     let cancelled = false
     /* 新一轮任务：浮层整体替换内容并展开。 */
     taskStore.begin('plugin-install', name)
-    logPanelStore.beginTask({ feature: 'install', title: `${t(isUpdate ? 'pluginUpdateTask' : 'pluginInstallTask')} ${name}` })
+    /*
+      **安装与更新的来源标签分开。**
+
+      两者走同一条代码路径，但日志里标成 `[install]` 会让人以为「又装了一遍」；
+      升级覆盖已有版本，标成 `[upgrade]` 才与「0.4.8 → 0.4.9」这件事对得上。
+    */
+    logPanelStore.beginTask({
+      feature: isUpdate ? 'upgrade' : 'install',
+      title: `${t(isUpdate ? 'pluginUpdateTask' : 'pluginInstallTask')} ${name}`,
+    })
     const timer = setInterval(() => { void pull() }, LOG_POLL_MS)
     /*
       **每次安装一个运行标识。**

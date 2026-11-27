@@ -28,6 +28,7 @@ import { createTrimApp } from '../client/services/sdk.ts'
 import { RUNTIME_LOG_DEFAULT_LIMIT, RUNTIME_LOG_MAX_LIMIT, type RuntimeLogEntry, type RuntimeLogLevel } from '../contracts/runtime-status-contract.ts'
 import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso'
 import dayjs from 'dayjs'
+import { stripTimePrefix } from '../client/log-time-prefix.ts'
 
 type Translate = (key: FnosLocaleKey) => string
 
@@ -198,7 +199,11 @@ export function RuntimeLogPanel({ t }: RuntimeLogPanelProps): React.ReactNode {
           <span className="dsh-fnos-logs-time">{clock(entry.at)}</span>
           <span className="dsh-fnos-logs-badge">{t(levelKey(entry.level))}</span>
           <span className="dsh-fnos-logs-name">{entry.name}</span>
-          <span className="dsh-fnos-logs-text">{entry.text}</span>
+          {/*
+                剥掉宿主写的时间前缀：左侧已经渲染了完整本地时刻，行内那个是
+                `toISOString()` 的 UTC 时刻，既多余又常常对不上。
+              */}
+          <span className="dsh-fnos-logs-text">{stripTimePrefix(entry.text)}</span>
         </div>
       </div>
     )

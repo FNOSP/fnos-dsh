@@ -23,6 +23,7 @@ import {
   DshIconButton, DshIconClose, DshIconMinus, DshIconRefresh, DshSpin, DshTooltip,
 } from '@tnnevol/dsh-semi-ui'
 import dayjs from 'dayjs'
+import { stripTimePrefix } from '../client/log-time-prefix.ts'
 import type { FnosLocaleKey } from '../client/locales.ts'
 import { IconifyIcon, type UsedIconName } from './IconifyIcon.tsx'
 import {
@@ -153,23 +154,6 @@ function clock(at: number): string {
   return dayjs(at).format('YYYY-MM-DD HH:mm:ss')
 }
 
-/**
- * 去掉文本自带的 `[HH:MM:SS]` 前缀。
- *
- * 宿主写盘时给每行加了这个前缀（`appendLog`），而浮层在**左侧单独渲染**完整
- * 时间戳——两者叠在一起就是「2026-11-27 09:49:45 [01:49:45] …」，同一行出现
- * 两个时间。
- *
- * 在这里剥离而不是改宿主：`appendLog` 有 30+ 处调用，且那份文件也供
- * 「安装日志」API 直接下载阅读（没有表格结构时文本自带时间更方便）。
- * 渲染层剥掉前缀，两边各自保持合适。
- *
- * @param text - 原始日志行。
- * @returns 去掉前缀的文本。
- */
-function stripTimePrefix(text: string): string {
-  return text.replace(/^\[\d{2}:\d{2}:\d{2}\]\s*/u, '')
-}
 
 /**
  * 日志浮层。

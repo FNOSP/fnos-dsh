@@ -28,8 +28,14 @@ export type LogPanelMode = 'hidden' | 'expanded' | 'collapsed'
 /** 一次任务的执行状态。 */
 export type TaskLogStatus = 'running' | 'ok' | 'failed'
 
-/** 任务来源，用于图标与文案。 */
-export type TaskLogFeature = 'install' | 'mirror' | 'repair' | 'skills'
+/**
+ * 任务来源标签，会作为前缀写进运行日志中心：`[install] …`。
+ *
+ * `upgrade` 与 `install` 分开：两者走同一条代码路径，但用户在日志里看到的应当
+ * 是「升级」而不是「安装」——同一个包从 0.4.8 到 0.4.9 是覆盖升级，标成 install
+ * 会让人以为又装了一遍。
+ */
+export type TaskLogFeature = 'install' | 'upgrade' | 'mirror' | 'repair' | 'skills'
 
 /** 一条任务日志。 */
 export interface TaskLogLine {
