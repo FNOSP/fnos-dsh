@@ -2,7 +2,7 @@
 id: FNOS-062
 title: FNOS-062 OpenCode 模型目录精简标题提示与刷新入口
 description: 移除 OpenCode 模型目录顶部的解析告警列表，把模型总数位置换成只显示图标的刷新按钮，按钮文案放进 Tooltip。
-status: in-progress
+status: accepted-pending-user
 owner: tnnevol
 targetVersion: 8.3.28
 lastVerified: 2026-11-27
@@ -14,7 +14,7 @@ lastVerified: 2026-11-27
 | --- | --- |
 | 需求编号 | FNOS-062 |
 | 提出日期 | 2026-11-27 |
-| 需求状态 | 实施中（包级 368 条、typecheck、lint 与构建通过；DSH Web 运行通过，DSH Desktop 待走查） |
+| 需求状态 | 待验收（包级 368 条、typecheck、lint 与构建通过；DSH Web 运行通过，DSH Desktop 待走查） |
 | 关联计划 | [PLAN-FNOS-062 OpenCode 模型目录精简标题提示与刷新入口](/plans/PLAN-FNOS-062-opencode-catalog-actions-cleanup) |
 | 适用范围 | `@tnnevol/dsh-opencode` 插件详情页的模型目录卡片 |
 

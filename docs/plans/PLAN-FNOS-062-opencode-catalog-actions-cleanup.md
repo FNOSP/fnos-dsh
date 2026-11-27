@@ -2,7 +2,7 @@
 id: PLAN-FNOS-062
 title: PLAN-FNOS-062 OpenCode 模型目录精简提示与刷新入口
 description: 删除目录卡的解析告警渲染与九语言对应文案，把刷新按钮改成搜索栏右侧的图标按钮并加 Tooltip；同步用例与用户文档。
-status: in-progress
+status: accepted-pending-user
 owner: tnnevol
 planDate: 2026-11-27
 targetVersion: 8.3.28
