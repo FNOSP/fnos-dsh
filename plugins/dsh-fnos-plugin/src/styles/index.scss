@@ -586,33 +586,7 @@ img.dsh-fnos-file-manager-icon {
  * 用一条细分隔线把两件事分开，而不是再加一个卡片边框：它们同属「重置安装
  * 环境」，视觉上应读作同一张卡里的两节。
  */
-.dsh-fnos-repair-divider {
-  margin: 16px 0 14px;
-  border-top: 1px solid var(--dsw-alias-border-l1, rgb(0 0 0 / 8%));
-}
 
-.dsh-fnos-repair-subhead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  /*
-    **抵掉父容器的右内边距。**
-
-    这一节在 `.dsh-fnos-authorized-card-body` 里，那个容器带 `margin: 0 16px`；
-    「安装」「修复」的头部是卡片的直接子元素，没有这层。所以这一节要比 body 的
-    内容边界再往右 16px，三个按钮才落在同一条竖线上（实测差异正是 16px）。
-
-    负 margin 在这里比「给另外两处再加 padding」更稳：只需知道 body 的内距，
-    不必让三处的值分别跟它对齐。
-  */
-  margin-right: -16px;
-  /*
-    抵掉 body 内距后，再留出与上面两处相同的动作按钮内距。
-    两句合起来的效果：这一节的内容边界与「安装」「修复」的头部对齐。
-  */
-  padding-right: var(--dsh-fnos-action-inset);
-}
 
 /*
  * 那段「为什么值得清理」的说明。
@@ -3005,15 +2979,6 @@ body[data-dsh-semi-theme] .semi-modal-content.dsh-fnos-config-dialog .semi-modal
  * `border-bottom`，这里再画一条 `border-top` 会出现两道线（一道全宽、一道带缩进）。
  * 两者之间的区隔由外层 `.dsh-fnos-repair-tab` 的 `gap` 承担。
  */
-.dsh-fnos-mirror {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  /*
-    分隔线由 `.dsh-fnos-repair-tab > *` 统一挂在各自底部，这里不再自带
-    `border-top`——否则第一块顶部也会有一道线，紧贴 tab 栏，位置错误。
-  */
-}
 
 /*
  * 卡片头部：标题在左、动作在右。
@@ -3021,27 +2986,9 @@ body[data-dsh-semi-theme] .semi-modal-content.dsh-fnos-config-dialog .semi-modal
  * `space-between` 让「安装」贴到右边缘，与「修复插件安装异常」那张卡一致——
  * 一列卡片里动作都在右侧，视线不用来回跳。
  */
-.dsh-fnos-mirror-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  /* 与「修复」「清理」的按钮落在同一条竖线上。 */
-  padding-right: var(--dsh-fnos-action-inset);
-}
 
 /* 标题 + 版本徽标留在左侧，作为一个整体靠左。 */
-.dsh-fnos-mirror-head-text {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 8px;
-}
 
-.dsh-fnos-mirror-title {
-  font-size: 14px;
-  line-height: 20px;
-}
 
 .dsh-fnos-mirror-missing {
   display: flex;
@@ -3676,6 +3623,100 @@ body[data-dsh-semi-theme] .semi-select-option-icon svg,
   color: var(--dsw-alias-state-danger-primary);
   font-size: 12px;
   line-height: 16px;
+}
+
+/*
+ * 工具箱模块的统一外壳（`ToolboxSection`）。
+ *
+ * 三块内容（npm 镜像管理、修复插件安装异常、清理 agent skill）原先各写一套结构，
+ * 标题字号 14 / 16 / 继承三种，看起来像三个不同来源拼在一起。这里统一：
+ *
+ * - 标题 **16px**、字重 600；
+ * - 说明与其余文案**不超过 16px**（当前 14px / 12px 两级）；
+ * - 动作按钮右对齐，并沿用 `--dsh-fnos-action-inset`，与其它卡片落在同一条竖线。
+ */
+.dsh-fnos-tool-section {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  color: var(--dsw-alias-label-primary);
+}
+
+.dsh-fnos-tool-section-head {
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  /* 与其它卡片的动作按钮同一条竖线，见 `--dsh-fnos-action-inset` 的说明。 */
+  padding: 0 var(--dsh-fnos-action-inset) 0 0;
+}
+
+.dsh-fnos-tool-section-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 4px;
+}
+
+.dsh-fnos-tool-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.dsh-fnos-tool-section-description {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary, rgb(0 0 0 / 60%));
+}
+
+.dsh-fnos-tool-section-action {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+}
+
+/*
+ * 加载骨架：用与真实行同名的盒模型占位，加载完成前后高度一致。
+ *
+ * 未就绪时**只**呈现这些灰条——不渲染「未安装」的按钮，也不渲染已安装的列表，
+ * 免得用户在状态未知时先看到一个结论。
+ */
+.dsh-fnos-tool-section-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dsh-fnos-tool-section-row {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  padding: 8px 12px;
+}
+
+.dsh-fnos-tool-section-skeleton-line {
+  width: 55%;
+  height: 14px;
+}
+
+.dsh-fnos-tool-section-skeleton-action {
+  flex: 0 0 auto;
+  width: 38px;
+  height: 24px;
 }
 
 /*

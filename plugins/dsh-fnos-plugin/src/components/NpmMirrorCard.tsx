@@ -21,6 +21,7 @@ import type { FnosLocaleKey } from '../client/locales.ts'
 import { logPanelStore } from '../client/log-panel-store.ts'
 import { levelOfInstallLine } from '../client/log-line-level.ts'
 import { taskStore, useTaskSlot } from '../client/task-store.ts'
+import { ToolboxSection, ToolboxSectionSkeleton } from './ToolboxSection.tsx'
 import { fetchNpmMirrorStatus, installNrm, switchNpmMirror, uninstallNrm, type NpmMirrorStatus } from '../client/services/npm-mirror-client.ts'
 import { fetchInstallLog } from '../client/services/gateway-proxy-client.ts'
 
@@ -213,14 +214,14 @@ export function NpmMirrorCard({ t }: NpmMirrorCardProps): React.ReactNode {
   }, [load, t])
 
   return (
-    <section className="dsh-fnos-mirror">
-      <header className="dsh-fnos-mirror-head">
-        <div className="dsh-fnos-mirror-head-text">
-          <strong className="dsh-fnos-mirror-title">{t('mirrorTitle')}</strong>
-          {status?.version === undefined ? null : (
-            <span className="dsh-fnos-installed-badge">{`nrm ${status.version}`}</span>
-          )}
-        </div>
+    <ToolboxSection
+      id="dsh-fnos-mirror-title"
+      title={t('mirrorTitle')}
+      badge={status?.version === undefined
+        ? undefined
+        : <span className="dsh-fnos-installed-badge">{`nrm ${status.version}`}</span>}
+      action={(
+        <>
         {/*
           「安装」放**右侧**，与「修复插件安装异常」那张卡一致：一列卡片里动作都在
           右边缘，视线不用来回跳。
@@ -257,9 +258,17 @@ export function NpmMirrorCard({ t }: NpmMirrorCardProps): React.ReactNode {
             {t('mirrorUninstall')}
           </DshButton>
         ) : null}
-      </header>
+        </>
+      )}
+    >
+      {/*
+        **未就绪时只给骨架。**
 
-      {status === undefined ? <p className="dsh-fnos-repair-muted">{t('mirrorLoading')}</p> : null}
+        原先这里是一行「检测中…」文字，而下面「未安装」那一块仍照常渲染——用户同时
+        看到「检测中」和「安装」按钮，等于在状态未知时就给了结论。现在整个主体换成
+        骨架，既不出现「安装」也不出现镜像列表，加载完成才落到真实状态。
+      */}
+      {status === undefined ? <ToolboxSectionSkeleton rows={3} label={t('mirrorLoading')} /> : null}
 
       {/*
         未安装：只给一个「安装」按钮，不解释。
@@ -314,6 +323,6 @@ export function NpmMirrorCard({ t }: NpmMirrorCardProps): React.ReactNode {
       ) : null}
 
       {error === undefined ? null : <p className="dsh-fnos-repair-error" role="alert">{error}</p>}
-    </section>
+    </ToolboxSection>
   )
 }

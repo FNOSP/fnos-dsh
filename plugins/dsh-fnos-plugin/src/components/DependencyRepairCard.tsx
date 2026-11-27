@@ -24,6 +24,7 @@ import { DshButton, DshIconInfoCircle, DshModal, DshToast, DshTooltip } from '@t
 import type { FnosLocaleKey } from '../client/locales.ts'
 import { runDependencyRepairStreaming } from '../client/services/dependency-repair-client.ts'
 import { logPanelStore } from '../client/log-panel-store.ts'
+import { ToolboxSection } from './ToolboxSection.tsx'
 import { taskStore, useTaskSlot } from '../client/task-store.ts'
 import {
   cleanupAgentSkillsRemote,
@@ -178,10 +179,11 @@ export function DependencyRepairCard({ t }: DependencyRepairCardProps): React.Re
   const busy = running
 
   return (
-    <section className="dsh-fnos-authorized-card" aria-labelledby="dsh-fnos-dependency-repair-title">
-      <header className="dsh-fnos-authorized-card-header">
-        <div className="dsh-fnos-authorized-card-head-text">
-          <h3 id="dsh-fnos-dependency-repair-title" className="dsh-fnos-authorized-card-name">
+    <>
+      <ToolboxSection
+        id="dsh-fnos-dependency-repair-title"
+        title={(
+          <>
             {t('dependencyRepairTitle')}
             {/*
               tip 必须同时说清「能解决什么」与「不会动什么」：前者告诉用户什么时候
@@ -196,10 +198,11 @@ export function DependencyRepairCard({ t }: DependencyRepairCardProps): React.Re
                 <DshIconInfoCircle />
               </span>
             </DshTooltip>
-          </h3>
-          <p className="dsh-fnos-authorized-card-description">{t('dependencyRepairDescription')}</p>
-        </div>
-        <div className="dsh-fnos-repair-actions">
+          </>
+        )}
+        description={t('dependencyRepairDescription')}
+        action={(
+          <>
           <DshButton
             htmlType="button"
             theme="solid"
@@ -236,10 +239,10 @@ export function DependencyRepairCard({ t }: DependencyRepairCardProps): React.Re
             */}
             {t('dependencyRepairRun')}
           </DshButton>
-        </div>
-      </header>
-
-      <div className="dsh-fnos-authorized-card-body">
+          </>
+        )}
+      >
+        <div className="dsh-fnos-authorized-card-body">
 
 
         {phase.kind === 'error' ? (
@@ -306,16 +309,22 @@ export function DependencyRepairCard({ t }: DependencyRepairCardProps): React.Re
           </div>
         ) : null}
 
-        {/*
-          agent skill 清理：与「修复」同属「重置安装环境」，因此并进这张卡片。
+      </div>
+      </ToolboxSection>
 
-          单独成卡会让工具箱变成一列互不相关的小工具；而且这两件事的触发时机
-          几乎总是相邻的——装不上插件时，先看 skill 有没有重复内置，再决定要不要
-          重建依赖。
-        */}
-        <div className="dsh-fnos-repair-divider" />
-        <div className="dsh-fnos-repair-subhead">
-          <strong>{t('agentSkillsTitle')}</strong>
+      {/*
+        agent skill 清理。
+
+        它与「修复」同属「重置安装环境」：装不上插件时，先看 skill 有没有重复内置，
+        再决定要不要重建依赖。用同一个 `ToolboxSection` 独立成块——这样两者的标题、
+        说明、动作位置与字号完全一致，不必在两块之间再画一条分隔线来假装它们是
+        一张卡片里的两截。
+      */}
+      <ToolboxSection
+        id="dsh-fnos-agent-skills-title"
+        title={t('agentSkillsTitle')}
+        description={t('agentSkillsDuplicateHint')}
+        action={(
           <DshButton
             htmlType="button"
             theme="solid"
@@ -326,20 +335,20 @@ export function DependencyRepairCard({ t }: DependencyRepairCardProps): React.Re
           >
             {t('agentSkillsCleanup')}
           </DshButton>
-        </div>
-        <p className="dsh-fnos-repair-muted">
-          {skillsPresent.length === 0 ? t('agentSkillsNone') : `${t('agentSkillsFound')}${skillsPresent.join(', ')}`}
-        </p>
+        )}
+      >
         {/*
           **必须说明为什么值得清理。**
 
           用户会想「多一个 skill 有什么坏处」。实际坏处很具体：`@fnnas-labs/fnos-cli`
           插件自带同名 skill，两份同时存在会让 OAuth 凭据的读写走到不同的目录，
-          表现为登录状态异常地反复失效。
+          表现为登录状态异常地反复失效。这条放在 `description` 里，与其它模块
+          「标题下一句话说明」的位置一致。
         */}
-        <p className="dsh-fnos-repair-note">{t('agentSkillsDuplicateHint')}</p>
+        <p className="dsh-fnos-repair-muted">
+          {skillsPresent.length === 0 ? t('agentSkillsNone') : `${t('agentSkillsFound')}${skillsPresent.join(', ')}`}
+        </p>
         {skillsError === undefined ? null : <p className="dsh-fnos-repair-error" role="alert">{skillsError}</p>}
-      </div>
 
       {/* 清理前二次确认：会真的删目录，不可撤销。 */}
       <DshModal
@@ -366,8 +375,8 @@ export function DependencyRepairCard({ t }: DependencyRepairCardProps): React.Re
           ))}
         </ul>
       </DshModal>
-
-    </section>
+      </ToolboxSection>
+    </>
   )
 }
 

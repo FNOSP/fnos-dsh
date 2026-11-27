@@ -503,15 +503,18 @@ describe('fnOS 配置弹框', () => {
 
   it('npm 镜像管理的安装按钮在右侧', () => {
     // 与「修复插件安装异常」那张卡一致：一列卡片里动作都在右边缘。
+    /*
+      改用共享的 `ToolboxSection`：标题在左、动作在右由它统一渲染，三块内容不再
+      各写一套头部结构。
+    */
     const card = readFileSync(new URL('../../src/components/NpmMirrorCard.tsx', import.meta.url), 'utf8')
-    const head = card.slice(card.indexOf('<header className="dsh-fnos-mirror-head">'))
-    const headEnd = head.indexOf('</header>')
-    // 按钮在 header 里，标题在左侧的包裹层里。
-    expect(head.slice(0, headEnd)).toContain('dsh-fnos-mirror-head-text')
-    expect(head.slice(0, headEnd)).toContain("t('mirrorInstall')")
+    expect(card).toContain('<ToolboxSection')
+    // 「安装」按钮走 `action` 槽位（标题右侧），不是掉在标题下面。
+    const action = card.slice(card.indexOf('action={('), card.indexOf('{status?.available === true ?'))
+    expect(action).toContain("t('mirrorInstall')")
 
     const scss = readFileSync(new URL('../../src/styles/index.scss', import.meta.url), 'utf8')
-    const block = scss.slice(scss.indexOf('.dsh-fnos-mirror-head {'))
+    const block = scss.slice(scss.indexOf('.dsh-fnos-tool-section-head {'))
     expect(block.slice(0, block.indexOf('}'))).toContain('justify-content: space-between')
   })
 

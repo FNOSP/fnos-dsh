@@ -277,10 +277,14 @@ describe('插件安装与异常：两段顺序与分割线', () => {
     const last = SCSS.slice(SCSS.search(/\.dsh-fnos-repair-tab\s*>\s*\*:last-child\s*\{/u))
     expect(last.slice(0, last.indexOf('\n}'))).toContain('border-bottom: none')
 
-    // 镜像模块自己不再带 border-top（否则第一块顶部多一道线）。
-    const mirror = SCSS.slice(SCSS.indexOf('.dsh-fnos-mirror {'), SCSS.indexOf('.dsh-fnos-mirror-head {'))
+    /*
+      每个模块自己不再带 `border-top`（否则第一块顶部多一道线）。
+
+      现在三块都用 `ToolboxSection`，统一类名是 `.dsh-fnos-tool-section`。
+    */
+    const section = SCSS.slice(SCSS.indexOf('.dsh-fnos-tool-section {'))
       .replace(/\/\*[\s\S]*?\*\//gu, '')
-    expect(mirror).not.toMatch(/^\s*border-top\s*:/mu)
+    expect(section.slice(0, section.indexOf('}'))).not.toMatch(/^\s*border-top\s*:/mu)
   })
 })
 
@@ -545,5 +549,51 @@ describe('版本清单来自官方 listVersions', () => {
     const SHARED = readFileSync(new URL('../../src/host/plugin-manager.ts', import.meta.url), 'utf8')
     expect(SHARED).toContain('export interface PluginManagerLike')
     expect(SHARED).toContain('export function pluginManagerOf')
+  })
+})
+
+describe('工具箱三块共用同一个外壳', () => {
+  it('npm 镜像、修复、清理 agent skill 都走 ToolboxSection', () => {
+    /*
+      原先三块各写一套结构，标题字号 14 / 16 / 继承三种，看起来像三个不同来源拼在
+      一起。收敛到一个组件后，层级与字号由它统一决定。
+    */
+    const MIRROR = readFileSync(new URL('../../src/components/NpmMirrorCard.tsx', import.meta.url), 'utf8')
+    expect(MIRROR).toContain('<ToolboxSection')
+
+    const REPAIR = readFileSync(new URL('../../src/components/DependencyRepairCard.tsx', import.meta.url), 'utf8')
+    const count = (REPAIR.match(/<ToolboxSection\b/gu) ?? []).length
+    // 「修复插件安装异常」与「清理 agent skill」各一个。
+    expect(count).toBe(2)
+    expect(REPAIR).toContain('id="dsh-fnos-dependency-repair-title"')
+    expect(REPAIR).toContain('id="dsh-fnos-agent-skills-title"')
+  })
+
+  it('标题 16px，其余文案不超过 16px', () => {
+    const SCSS = readFileSync(new URL('../../src/styles/index.scss', import.meta.url), 'utf8')
+    const title = SCSS.slice(SCSS.indexOf('.dsh-fnos-tool-section-title {'))
+    expect(title.slice(0, title.indexOf('}'))).toContain('font-size: 16px')
+
+    const desc = SCSS.slice(SCSS.indexOf('.dsh-fnos-tool-section-description {'))
+    const descSize = Number(desc.match(/font-size:\s*(\d+)px/u)?.[1] ?? '0')
+    expect(descSize).toBeGreaterThan(0)
+    expect(descSize).toBeLessThanOrEqual(16)
+  })
+
+  it('未就绪时只渲染骨架，不渲染未安装/已安装的任何形态', () => {
+    /*
+      真机现象：npm 镜像管理未就绪时是一行「检测中…」，而下面「未安装」那块仍照常
+      渲染——用户同时看到「检测中」和「安装」按钮，状态未知就先给了结论。
+    */
+    const MIRROR = readFileSync(new URL('../../src/components/NpmMirrorCard.tsx', import.meta.url), 'utf8')
+    expect(MIRROR).toContain('<ToolboxSectionSkeleton')
+    // 未安装/已安装两个分支都以 `status` 就绪为前提。
+    expect(MIRROR).toContain('status !== undefined && !status.available')
+    expect(MIRROR).toContain('status?.available === true')
+
+    const SECTION = readFileSync(new URL('../../src/components/ToolboxSection.tsx', import.meta.url), 'utf8')
+    // Semi 的 Skeleton 必须用 placeholder 传占位内容，否则产出空 DOM、高度 0。
+    expect(SECTION).toContain('placeholder={(')
+    expect(SECTION).toContain('aria-busy="true"')
   })
 })
