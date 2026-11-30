@@ -16,7 +16,7 @@ lastVerified: 2026-11-30
 | 计划编号 | PLAN-FNOS-063 |
 | 计划日期 | 2026-11-30 |
 | 对应需求 | [FNOS-063 OpenCode Go 模型目录改用官方 limits 口径](/requirements/FNOS-063-opencode-go-limits-catalog) |
-| 计划状态 | 实施完成（包级 20 文件 / 375 条、typecheck、lint、构建与 DSH Web 运行通过；DSH Desktop 待走查） |
+| 计划状态 | 实施完成（包级 20 文件 / 375 条、typecheck、lint、构建与 DSH Web 运行通过；版本 8.3.30 已提交并打本地 tag；DSH Desktop 待走查） |
 
 ## 计划目标
 
@@ -107,7 +107,7 @@ lastVerified: 2026-11-30
 | --- | --- |
 | T01–T06 | 已完成 |
 | T07（DSH Web） | 已完成（31 条 chat；免费 ∞ 置顶；Kimi K3 末尾；额度与上下文抽查正常） |
-| T08（文档与版本） | 文档已完成；版本待提交 |
+| T08（文档与版本） | 已完成（文档与索引回填；`chore: release v8.3.30` 已提交，tag `v8.3.30` 仅留本地） |
 
 ## 变更记录
 
