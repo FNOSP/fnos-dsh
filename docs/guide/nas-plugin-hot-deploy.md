@@ -157,6 +157,12 @@ node "<launcher>" --profile <profile> --host <nas-host> --scheme https \
 
 1. 打开 `http://<nas-host>:<port>/app/fn-deepseek-harness/`；
 
+   > **应用在 fnOS 桌面里以 iframe 打开。** 直接访问
+   > `https://<nas-host>/app/fn-deepseek-harness/` 会被重定向回桌面，正确路径是
+   > 先登录桌面、点应用图标，然后对那个 iframe 取内容。它与桌面同源，脚本里
+   > `iframe.contentDocument` 可直接读——顶层 `document` 查不到插件 DOM，容易
+   > 误判成「插件没加载」。
+   >
    > **重启后直接打开这个地址可能返回 `invalid token`，或整个 fnOS 桌面回 401。**
    > 前者是 DSH 的 token 随进程重启变了，从 fnOS 桌面点应用图标进入即可；后者是
    > fnOS 自己的登录态过期，需要重新登录。
