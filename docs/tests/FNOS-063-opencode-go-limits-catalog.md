@@ -82,7 +82,7 @@ verifiedAt: 2026-11-30
 - `tsc -p tsconfig.json`：通过。
 - `eslint`（改动源码/测试文件）：0 error。
 - `tsdown`：`lib/client.js`、`lib/catalog-*.js` 构建通过。
-- `vitepress build docs`：待执行。
+- `vitepress build docs`：通过。
 
 ## 问题记录
 
