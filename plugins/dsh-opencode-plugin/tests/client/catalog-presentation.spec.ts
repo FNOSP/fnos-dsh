@@ -95,9 +95,12 @@ describe('九语言文案完整性', () => {
   })
 
   it('带参数的键在九语言里都保留了占位符', () => {
-    // 漏掉占位符的翻译会显示成残句（如「快照 」）。
+    // 漏掉占位符的翻译会显示成残句（如「已隐藏 个模型」）。
     const withParams = {
-      catalogEstimatedSource: ['{date}'],
+      catalogUpdatedAt: ['{time}'],
+      catalogConsoleError: ['{message}'],
+      catalogRouteWarningItem: ['{name}', '{message}'],
+      catalogToolLimitNotice: ['{models}'],
     } as const
     for (const [key, placeholders] of Object.entries(withParams)) {
       for (const dict of [en, zh, ...Object.values(LOCALES)]) {

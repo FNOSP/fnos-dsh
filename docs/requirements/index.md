@@ -119,5 +119,6 @@ flowchart TD
 | FNOS-060 | [移动端「智能搜索」按钮只显示图标](/requirements/FNOS-060-mobile-icon-only-search-toggle) | 实施中（移动端收起「智能搜索」文案、只留地球图标并保持 28×28 命中区；名称与状态不降级、桌面端形态不变；包级 237 条、产物与 **DSH Web 运行通过**——移动 UA 实测 28×28 无文案、点击写端点成功，桌面视口 86×28 带文案；DSH Desktop 走查待执行） |
 | FNOS-061 | [平台账号备注名示例跟随序号](/requirements/FNOS-061-account-label-placeholder-index) | 实施中（新增行示例取「已有数量 + 1」、编辑行取行号，九种语言统一模板；包级 241 条与 DSH Web 实测通过，DSH Desktop 待验） |
 | FNOS-062 | [OpenCode 模型目录精简提示与刷新入口](/requirements/FNOS-062-opencode-catalog-actions-cleanup) | 待验收（移除目录解析告警与套餐口径提示；刷新按钮移到原模型总数位置并改为图标 + Tooltip；包级 363 条与 **DSH Web 运行通过**——无「目录提示」/「当前套餐」、搜索栏右侧 24×24 图标按钮、Tooltip 与 `aria-label` 为「刷新」、点击刷新 200，账号卡仍显示套餐与判定依据；DSH Desktop 待走查） |
+| FNOS-063 | [OpenCode Go 模型目录改用官方 limits 口径](/requirements/FNOS-063-opencode-go-limits-catalog) | 待验收（只收 31 个 chat 模型；按官方 console/go#limits 预计 5 小时请求数倒序；删除内置额度快照；包级 375 条与 **DSH Web 运行通过**——31 条、∞ 置顶、Kimi K3 末尾，额度 30/31 与官方一致；Gemini 4 Argon 促销价差异已记录；DSH Desktop 待走查） |
 
 新增需求先登记在本页和对应需求文档，确认进入实施后再创建或调整对应计划。

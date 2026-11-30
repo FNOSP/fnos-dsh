@@ -140,11 +140,14 @@ export interface OpenCodeCatalog {
   readonly warnings: readonly string[]
 }
 
-/** 估算表的来源标注，供界面说明数据口径。 */
+/**
+ * 额度口径的来源标注，供界面说明数据来源。
+ *
+ * 预计请求数按模型清单实时计算（口径同官方 `console/go#limits`），不再有随包
+ * 内置的快照日期，因此只剩来源地址。
+ */
 export interface OpenCodeEstimateProvenance {
-  /** 抓取日期（`YYYY-MM-DD`）。 */
-  readonly fetchedAt: string
-  /** 官方文档地址。 */
+  /** 官方 limits 页面地址。 */
   readonly sourceUrl: string
 }
 

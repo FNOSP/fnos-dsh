@@ -6,11 +6,12 @@ import { describe, expect, it } from 'vitest'
 import type { OpenCodeModel } from '../../src/contracts/catalog.ts'
 import { selectableModels } from '../../src/contracts/catalog.ts'
 import {
-  OPENCODE_GO_ESTIMATES,
-  OPENCODE_GO_PLUS_ESTIMATES,
-  estimatesForPlan,
-  type OpenCodeEstimateTable,
-} from '../../src/contracts/estimates.ts'
+  OPENCODE_DEFAULT_TOKEN_PROFILE,
+  OPENCODE_FIVE_HOUR_SHARE,
+  estimateFiveHourRequests,
+  monthlyUsageKey,
+  quantizeToString,
+} from '../../src/contracts/limits.ts'
 import {
   DEFAULT_CONTEXT_WINDOW,
   DEFAULT_MAX_TOKENS,
@@ -20,8 +21,10 @@ import {
   baseURLFor,
   buildCatalog,
   dedupeByPlan,
+  isChatModelRow,
   modelCostFrom,
   modelLimitFrom,
+  modelMonthlyUsageFrom,
   modelReasoningFrom,
   buildCatalogEntry,
   consoleScopesFromConsoleConfig,
@@ -649,7 +652,7 @@ describe('按套餐额度排序', () => {
       ...extra,
     })
 
-  it('Go 侧按每月预计请求数降序，null 不限量置顶，缺数据沉底', () => {
+  it('Go 侧按预计 5 小时请求数降序，null（官方 ∞）置顶，缺数据沉底', () => {
     const models = [
       goModel('missing-b', undefined),
       goModel('small', 490),
@@ -659,10 +662,10 @@ describe('按套餐额度排序', () => {
       goModel('unlimited-a', null),
       goModel('medium', 21_130),
     ]
-    const order = sortCatalogModels(models, OPENCODE_GO_ESTIMATES).map(model => model.id)
+    const order = sortCatalogModels(models).map(model => model.id)
     expect(order).toEqual([
-      'unlimited-a',
       'unlimited-b',
+      'unlimited-a',
       'large',
       'medium',
       'small',
@@ -671,9 +674,9 @@ describe('按套餐额度排序', () => {
     ])
   })
 
-  it('同额度时按 id 升序稳定', () => {
+  it('同额度时按模型名倒序（官方页面升序的倒序）稳定', () => {
     const models = [goModel('zebra', 100), goModel('alpha', 100), goModel('beta', 100)]
-    expect(sortCatalogModels(models, OPENCODE_GO_ESTIMATES).map(model => model.id)).toEqual(['alpha', 'beta', 'zebra'])
+    expect(sortCatalogModels(models).map(model => model.id)).toEqual(['zebra', 'beta', 'alpha'])
   })
 
   it('禁用与仅官方客户端可用的条目仍然排在最后', () => {
@@ -683,16 +686,16 @@ describe('按套餐额度排序', () => {
       goModel('client-only', 999_999, { clientOnly: true }),
       goModel('unlimited', null),
     ]
-    const order = sortCatalogModels(models, OPENCODE_GO_ESTIMATES).map(model => model.id)
+    const order = sortCatalogModels(models).map(model => model.id)
     expect(order.slice(0, 2)).toEqual(['unlimited', 'active'])
     expect(order.slice(2).sort()).toEqual(['client-only', 'disabled'])
   })
 
-  it('不传估算表时保持老口径（免费优先 → 单价升序 → id）', () => {
+  it('条目完全没有额度数据时保持按量口径（免费优先 → 单价升序 → id）', () => {
     const models = [
-      goModel('paid-expensive', 100, { cost: { input: 3, output: 9 } }),
-      goModel('free', null, { free: true, releasedAt: '2026-01-01' }),
-      goModel('paid-cheap', 50, { cost: { input: 0.1, output: 0.2 } }),
+      goModel('paid-expensive', undefined, { cost: { input: 3, output: 9 } }),
+      goModel('free', undefined, { free: true, releasedAt: '2026-01-01' }),
+      goModel('paid-cheap', undefined, { cost: { input: 0.1, output: 0.2 } }),
     ]
     expect(sortCatalogModels(models).map(model => model.id)).toEqual(['free', 'paid-cheap', 'paid-expensive'])
   })
@@ -703,156 +706,157 @@ describe('按套餐额度排序', () => {
       goModel('go-huge', 216_670),
       goModel('go-tiny', 490),
     ]
-    const order = sortCatalogModels(models, OPENCODE_GO_ESTIMATES).map(model => model.id)
+    const order = sortCatalogModels(models).map(model => model.id)
     expect(order[0]).toBe('zen-free')
   })
 
-  it('未知套餐取 Go 档表（与目录口径同源）', () => {
-    expect(estimatesForPlan('unknown')).toBe(OPENCODE_GO_ESTIMATES)
-    expect(estimatesForPlan('unknown')).toBe(estimatesForPlan('go'))
-    // 按量没有额度口径：不返回表，排序回落老口径。
-    expect(estimatesForPlan('payg')).toBeUndefined()
+  it('unknown 套餐取 Go 档额度（与目录口径同源）', () => {
+    expect(monthlyUsageKey('unknown')).toBe('go')
+    expect(monthlyUsageKey('go')).toBe('go')
+    expect(monthlyUsageKey('go-plus')).toBe('go-plus')
+    expect(monthlyUsageKey('go-teams')).toBe('go-teams')
+    // 按量没有 Go 额度：同样落到 go 键，但下游不会给 console 侧写该字段。
+    expect(monthlyUsageKey('payg')).toBe('go')
   })
 
-  it('Go Plus 档用自己那份表排序', async () => {
-    const catalog = await publicCatalog()
-    const plus = estimatesForPlan('go-plus')
-    expect(plus).toBe(OPENCODE_GO_PLUS_ESTIMATES)
-    const scoped = scopeToAccountPlan(catalog.models, 'go-plus')
-    const order = sortCatalogModels(scoped, plus)
-    const estimated = order
-      .map(model => model.estimatedRequestsPerMonth)
-      .filter((value): value is number => typeof value === 'number')
-    expect(estimated).toEqual([...estimated].sort((left, right) => right - left))
+  it('Go Plus 档用自己那档额度，越高的档位预计请求数越大', () => {
+    const cost = { input: 1.4, output: 4.4, cacheRead: 0.26 }
+    const go = estimateFiveHourRequests('glm-5.3', 200, cost)
+    const plus = estimateFiveHourRequests('glm-5.3', 400, cost)
+    expect(go).toBe(2_640)
+    expect(plus).toBe(5_280)
+    expect(plus as number).toBeGreaterThan(go as number)
   })
 })
 
-describe('buildCatalog 写入预计请求数', () => {
-  it('Go 模型带上估算值，zen 模型不带', async () => {
-    const catalog = await buildCatalog({
-      catalog: await fixture('catalog.json'),
-      consoleRoster: await fixture('zen-models.json'),
-      goRoster: await fixture('go-models.json'),
-      builtin,
-      estimates: OPENCODE_GO_ESTIMATES,
-      now: 1,
-    })
-    const goModel = catalog.models.find(model => model.plan === 'go' && model.id === 'deepseek-v4.1-flash')
-    expect(goModel?.estimatedRequestsPerMonth).toBe(216_670)
-    const unlimited = catalog.models.find(model => model.plan === 'go' && model.id === 'beam-free')
-    expect(unlimited?.estimatedRequestsPerMonth).toBeNull()
+describe('buildCatalog 写入预计请求数（官方 limits 口径）', () => {
+  /** 目录只用清单与内置目录构建：清单里的 `go.monthly_usage` 就是额度唯一输入。 */
+  const rosterCatalog = async () => buildCatalog({
+    consoleRoster: await fixture('zen-models.json'),
+    goRoster: await fixture('go-models-roster.json'),
+  })
+
+  it('Go 模型按官方 limits 算出预计 5 小时请求数，与官方页面逐条一致', async () => {
+    const catalog = await rosterCatalog()
+    const quota = (id: string) => catalog.models.find(m => m.plan === 'go' && m.id === id)?.estimatedRequestsPerMonth
+    // 官方 console/go#limits：Est. requests / 5 hr 列的数值。
+    expect(quota('kimi-k3')).toBe(98)
+    expect(quota('qwen3.8-max')).toBe(162)
+    expect(quota('grok-4.7')).toBe(169)
+    expect(quota('step-5-preview')).toBe(426)
+    expect(quota('qwen4-max')).toBe(463)
+    expect(quota('gemini-4-argon')).toBe(566)
+    expect(quota('kimi-k3.1-pro')).toBe(588)
+    expect(quota('glm-5.3')).toBe(2_640)
+    expect(quota('claude-haiku-5-5')).toBe(3_850)
+    expect(quota('deepseek-v4.1-flash')).toBe(43_300)
+    expect(quota('muse-spark-1.3-contributor')).toBe(45_300)
+  })
+
+  it('清单标 ∞ 的限时免费模型写 null', async () => {
+    const catalog = await rosterCatalog()
+    for (const id of ['beam-free', 'hungerg-free', 'hy4-flash-free', 'iceman-contributor-free']) {
+      expect(catalog.models.find(m => m.plan === 'go' && m.id === id)?.estimatedRequestsPerMonth).toBeNull()
+    }
+  })
+
+  it('decision / embedding 不进对话目录', async () => {
+    const catalog = await rosterCatalog()
+    const ids = catalog.models.map(model => model.id)
+    for (const id of ['jev-1.14', 'gemini-decision-1', 'gpt-6-luna-decision', 'text-embedding-3-small', 'qwen3-embedding-8b', 'gemini-embedding-2']) {
+      expect(ids).not.toContain(id)
+    }
+    // 官方 #limits 表同样是 31 个 chat 模型。
+    expect(catalog.models.filter(model => model.plan === 'go').length).toBe(31)
+  })
+
+  it('按量侧不写预计请求数（没有 Go 额度口径）', async () => {
+    const catalog = await publicCatalog()
     for (const model of catalog.models.filter(entry => entry.plan === 'console')) {
       expect(model.estimatedRequestsPerMonth).toBeUndefined()
     }
   })
 
-  it('表里有但 roster 没有的模型不凭空造条目', async () => {
-    const catalog = await buildCatalog({
-      catalog: await fixture('catalog.json'),
-      consoleRoster: await fixture('zen-models.json'),
-      goRoster: await fixture('go-models.json'),
-      builtin,
-      estimates: OPENCODE_GO_ESTIMATES,
-      now: 1,
-    })
-    // 表里有些 id 不在 roster 内（如上架前的预留条目）：它们不会凭空变成模型。
-    const tableOnly = Object.keys(OPENCODE_GO_ESTIMATES)
-      .filter(id => !catalog.models.some(model => model.id === id))
-    expect(tableOnly.length).toBeGreaterThan(0)
-    for (const id of tableOnly) expect(catalog.models.map(model => model.id)).not.toContain(id)
-  })
-
-  it('不传估算表时字段缺省', async () => {
+  it('没有清单时不写该字段（不编造额度）', async () => {
     const catalog = await publicCatalog()
-    expect(catalog.models.every(model => model.estimatedRequestsPerMonth === undefined)).toBe(true)
+    const goModels = catalog.models.filter(model => model.plan === 'go')
+    // 老 fixture 只有 id/created，没有 `go.monthly_usage`：一条都不该带额度。
+    expect(goModels.every(model => model.estimatedRequestsPerMonth === undefined)).toBe(true)
   })
 
-  it('Go 侧免费模型不在表里时按不限量置顶（上游新上架的免费模型）', () => {
-    // 官方 Go 额度表里标 `Unlimited` 的恰好只有免费模型，FAQ 也写明「达到 Go 限制后
-    // 可以继续使用免费模型」，因此上游新上架的免费模型在快照更新前就该按不限量处理，
-    // 不能被当成「额度未知」沉到列表末尾。
-    const freeEntry = {
-      provider: { npm: '@ai-sdk/openai-compatible' },
-      cost: { input: 0, output: 0 },
+  it('Go 侧免费模型在清单里没有额度时保持 undefined，不被免费判定补成 ∞', async () => {
+    const goRoster = {
+      object: 'list',
+      data: [{ id: 'new-free', created: 2, cost: { text: { input: { price: 0 }, output: { price: 0 } } } }],
     }
-    const result = buildCatalogEntry({
-      id: 'crouton-alpha-free',
-      plan: 'go',
-      catalogEntry: freeEntry,
-      estimates: { 'known-go': 1_000 },
-    })
-    expect(result.ok && result.model.free).toBe(true)
-    expect(result.ok && result.model.estimatedRequestsPerMonth).toBeNull()
+    const catalog = buildCatalog({ goRoster })
+    const model = catalog.models.find(entry => entry.id === 'new-free' && entry.plan === 'go')
+    expect(model?.free).toBe(true)
+    // 上游没给 monthly_usage 就不猜：官方页面此时也不给数值。
+    expect(model?.estimatedRequestsPerMonth).toBeUndefined()
   })
 
-  it('Go 侧付费模型不在表里时仍保持 undefined（不编造额度）', () => {
-    const paidEntry = {
-      provider: { npm: '@ai-sdk/openai-compatible' },
-      cost: { input: 0.3, output: 1.2 },
+  it('清单明确标不限量时不被免费判定覆盖成数值', () => {
+    const goRoster = {
+      object: 'list',
+      data: [{
+        id: 'beam-free',
+        cost: { text: { input: { price: 0 }, output: { price: 0 } } },
+        go: { monthly_usage: null },
+      }],
     }
-    const result = buildCatalogEntry({
-      id: 'brand-new-paid',
-      plan: 'go',
-      catalogEntry: paidEntry,
-      estimates: { 'known-go': 1_000 },
-    })
-    expect(result.ok && result.model.free).toBe(false)
-    expect(result.ok && result.model.estimatedRequestsPerMonth).toBeUndefined()
+    const catalog = buildCatalog({ goRoster })
+    const model = catalog.models.find(entry => entry.id === 'beam-free' && entry.plan === 'go')
+    expect(model?.estimatedRequestsPerMonth).toBeNull()
   })
 
-  it('表里明确标不限量时不被免费判定覆盖成数值', () => {
-    // 回归：`??` 会把表里的 null 当作「没有数据」穿透掉，导致 beam-free 反而丢额度口径。
-    const freeEntry = {
-      provider: { npm: '@ai-sdk/openai-compatible' },
-      cost: { input: 0, output: 0 },
+  it('缺价格时算不出额度，保持 undefined', () => {
+    const goRoster = {
+      object: 'list',
+      data: [{ id: 'no-price', go: { monthly_usage: { go: 60 } } }],
     }
-    const result = buildCatalogEntry({
-      id: 'beam-free',
-      plan: 'go',
-      catalogEntry: freeEntry,
-      estimates: { 'beam-free': null },
-    })
-    expect(result.ok && result.model.estimatedRequestsPerMonth).toBeNull()
+    const catalog = buildCatalog({ goRoster })
+    const model = catalog.models.find(entry => entry.id === 'no-price' && entry.plan === 'go')
+    expect(model?.cost).toBeUndefined()
+    expect(model?.estimatedRequestsPerMonth).toBeUndefined()
   })
 
-  it('按量侧免费模型不写预计请求数（没有 Go 额度口径）', () => {
-    const freeEntry = {
-      provider: { npm: '@ai-sdk/openai-compatible' },
-      cost: { input: 0, output: 0 },
+  it('按当前套餐档位取对应那一档额度', () => {
+    const goRoster = {
+      object: 'list',
+      data: [{
+        id: 'tiered',
+        cost: { text: { input: { price: 1 }, output: { price: 1 } } },
+        go: { monthly_usage: { go: 10, 'go-plus': 40, 'go-teams': 15 } },
+      }],
     }
-    const result = buildCatalogEntry({
-      id: 'big-pickle',
-      plan: 'console',
-      catalogEntry: freeEntry,
-      estimates: OPENCODE_GO_ESTIMATES,
-    })
-    expect(result.ok && result.model.free).toBe(true)
-    expect(result.ok && result.model.estimatedRequestsPerMonth).toBeUndefined()
-  })
-
-  it('自定义估算表按模型 id 精确匹配', () => {
-    const table: OpenCodeEstimateTable = { 'go-model': 12_345 }
-    const result = buildCatalogEntry({ id: 'go-model', plan: 'go', estimates: table })
-    expect(result.ok && result.model.estimatedRequestsPerMonth).toBe(12_345)
-
-    const missing = buildCatalogEntry({ id: 'other', plan: 'go', estimates: table })
-    expect(missing.ok && missing.model.estimatedRequestsPerMonth).toBeUndefined()
+    const quota = (plan: 'go' | 'go-plus' | 'go-teams'): number | null | undefined =>
+      buildCatalog({ goRoster, accountPlan: plan }).models
+        .find(entry => entry.id === 'tiered' && entry.plan === 'go')?.estimatedRequestsPerMonth
+    // 触发三条断言前先确认三档单调递增，具体值由官方算法给出。
+    const go = quota('go') as number
+    const plus = quota('go-plus') as number
+    const teams = quota('go-teams') as number
+    expect(go).toBeGreaterThan(0)
+    // 额度按档位线性缩放；量化到 3 位有效数字会带来 ±1% 的偏差。
+    expect(plus / go).toBeCloseTo(4, 1)
+    expect(teams / go).toBeCloseTo(1.5, 1)
   })
 })
+
 
 describe('applyCatalogView 组合新口径', () => {
   const models = [
     scopedModel('shared', 'console'),
     scopedModel('shared', 'go', { estimatedRequestsPerMonth: 500 }),
     scopedModel('zen-only', 'console'),
-    scopedModel('go-big', 'go', { estimatedRequestsPerMonth: 216_670 }),
+    scopedModel('go-big', 'go', { estimatedRequestsPerMonth: 4_330 }),
     scopedModel('go-none', 'go'),
   ]
 
   it('过滤 → 排序 → 端点三步都生效', () => {
     const view = applyCatalogView(models, {
       accountPlan: 'go',
-      estimates: OPENCODE_GO_ESTIMATES,
       endpointPlan: 'go',
     })
     expect(view.map(model => `${model.plan}:${model.id}`)).toEqual(['go:go-big', 'go:shared', 'go:go-none'])
@@ -862,16 +866,15 @@ describe('applyCatalogView 组合新口径', () => {
   it('unknown 套餐按 Go 口径过滤，accountPlan 优先于 ownedPlan', () => {
     const view = applyCatalogView(models, { accountPlan: 'unknown', ownedPlan: 'go' })
     const ids = view.map(model => `${model.plan}:${model.id}`)
-    // 整侧过滤：zen 侧条目（含单侧独有的 zen-only）全部消失。
+    // 整侧过滤：console 侧条目（含单侧独有的 zen-only）全部消失。
     expect(ids).not.toContain('console:zen-only')
     expect(ids).not.toContain('console:shared')
     expect(view.every(model => model.plan === 'go')).toBe(true)
   })
 
-  it('unknown 套餐用 Go 档估算表排序，不回落老口径', () => {
-    const table: OpenCodeEstimateTable = { 'go-big': 216_670 }
-    const view = applyCatalogView(models, { accountPlan: 'unknown', estimates: table })
-    // 额度降序：go-big(216,670) → shared(500) → go-none（无估算值，沉底）。
+  it('unknown 套餐用额度口径排序，不回落按量口径', () => {
+    const view = applyCatalogView(models, { accountPlan: 'unknown' })
+    // 额度降序：go-big(4,330) → shared(500) → go-none（无额度数据，沉底）。
     expect(view.map(model => model.id)).toEqual(['go-big', 'shared', 'go-none'])
   })
 
@@ -888,28 +891,19 @@ describe('applyCatalogView 组合新口径', () => {
     expect(view).toEqual(dedupeByPlan(models, 'go'))
   })
 
-  it('payg 套餐只留按量侧，且按老口径排序', () => {
+  it('payg 套餐只留按量侧，且按按量口径排序', () => {
     const view = applyCatalogView(models, { accountPlan: 'payg' })
     expect(view.every(model => model.plan === 'console')).toBe(true)
     expect(view.map(model => model.id)).toEqual(['shared', 'zen-only'])
   })
 
-  it('真实 roster 上 Go 账号视图只含 go 条目且按额度降序', async () => {
-    const catalog = await publicCatalog()
-    const withEstimates = await buildCatalog({
-      catalog: await fixture('catalog.json'),
+  it('真实 roster 上 Go 账号视图只含 go 条目且按额度倒序', async () => {
+    const catalog = await buildCatalog({
       consoleRoster: await fixture('zen-models.json'),
-      goRoster: await fixture('go-models.json'),
-      builtin,
-      estimates: OPENCODE_GO_ESTIMATES,
-      now: 1,
+      goRoster: await fixture('go-models-roster.json'),
     })
-    const view = applyCatalogView(withEstimates.models, {
-      accountPlan: 'go',
-      estimates: OPENCODE_GO_ESTIMATES,
-      endpointPlan: 'auto',
-    })
-    expect(catalog.models.length).toBeGreaterThan(0)
+    const view = applyCatalogView(catalog.models, { accountPlan: 'go', endpointPlan: 'auto' })
+    expect(view.length).toBeGreaterThan(0)
     expect(view.every(model => model.plan === 'go')).toBe(true)
     const usable = view.filter(model => model.disabled !== true && model.clientOnly !== true)
     const quotas = usable.map(model => model.estimatedRequestsPerMonth)
@@ -920,18 +914,19 @@ describe('applyCatalogView 组合新口径', () => {
   })
 })
 
-describe('估算表与条目脱节时的降级', () => {
-  it('传了表但条目上没有估算值：回到老口径而不是只按 id 排', () => {
+
+describe('额度数据缺失时的降级', () => {
+  it('条目上一个额度值都没有时回到按量口径，而不是只按 id 排', () => {
     const models = [
       scopedModel('go-paid-expensive', 'go', { cost: { input: 3, output: 9 } }),
       scopedModel('go-first', 'go', { free: true, releasedAt: '2026-09-10' }),
       scopedModel('go-paid-cheap', 'go', { cost: { input: 0.1, output: 0.2 } }),
     ]
-    const order = sortCatalogModels(models, OPENCODE_GO_ESTIMATES).map(model => model.id)
-    expect(order).toEqual(['go-first', 'go-paid-cheap', 'go-paid-expensive'])
-    expect(order).toEqual(sortCatalogModels(models).map(model => model.id))
+    expect(sortCatalogModels(models).map(model => model.id))
+      .toEqual(['go-first', 'go-paid-cheap', 'go-paid-expensive'])
   })
 })
+
 
 describe('活 roster 价格提取 modelCostFrom', () => {
   it('解析 roster 的分层 cost 形态并取基价', () => {
@@ -973,11 +968,11 @@ describe('活 roster 价格提取 modelCostFrom', () => {
   it('roster 价格排在兜底链尾，不覆盖公开目录', () => {
     const catalogEntry = { provider: { npm: '@ai-sdk/openai-compatible' }, cost: { input: 0.3, output: 1.2 } }
     const rosterCost = { input: 0.9, output: 3.6 }
-    const withBoth = buildCatalogEntry({ id: 'm', plan: 'go', catalogEntry, estimates: {}, rosterCost })
+    const withBoth = buildCatalogEntry({ id: 'm', plan: 'go', catalogEntry, rosterCost })
     expect(withBoth.ok && withBoth.model.cost).toEqual({ input: 0.3, output: 1.2 })
 
     // 公开目录没有该模型时才用 roster
-    const onlyRoster = buildCatalogEntry({ id: 'm', plan: 'go', estimates: {}, rosterCost })
+    const onlyRoster = buildCatalogEntry({ id: 'm', plan: 'go', rosterCost })
     expect(onlyRoster.ok && onlyRoster.model.cost).toEqual(rosterCost)
     expect(onlyRoster.ok && onlyRoster.model.free).toBe(false)
   })
@@ -987,11 +982,12 @@ describe('活 roster 价格提取 modelCostFrom', () => {
     const goRoster = {
       data: [{ id: 'brand-new-free', created: 2, cost: { text: { input: { price: 0 }, output: { price: 0 } } } }],
     }
-    const catalog = buildCatalog({ goRoster, estimates: {} })
+    const catalog = buildCatalog({ goRoster })
     const model = catalog.models.find(entry => entry.id === 'brand-new-free')
     expect(model?.cost).toEqual({ input: 0, output: 0 })
     expect(model?.free).toBe(true)
-    expect(model?.estimatedRequestsPerMonth).toBeNull()
+    // 清单没给 `go.monthly_usage`：不猜额度（与官方页面一致，留空）。
+    expect(model?.estimatedRequestsPerMonth).toBeUndefined()
   })
 })
 
@@ -1014,14 +1010,14 @@ describe('额度口径下免费标记不再优先', () => {
   }
 
   it('免费但额度低的模型不得排在付费高额度模型之前', () => {
-    const order = sortCatalogModels(reviewInput(), OPENCODE_GO_ESTIMATES).map(model => model.id)
-    // null 最前 → 数值降序 → undefined 沉底；免费只影响没有估算表时的旧口径。
+    const order = sortCatalogModels(reviewInput()).map(model => model.id)
+    // null 最前 → 数值降序 → undefined 沉底；免费不参与这一口径。
     expect(order).toEqual(['b', 'paid-high', 'free-low', 'c', 'disabled'])
     expect(order.indexOf('free-low')).toBeGreaterThan(order.indexOf('paid-high'))
   })
 
   it('禁用条目即使额度最高也沉底', () => {
-    const order = sortCatalogModels(reviewInput(), OPENCODE_GO_ESTIMATES).map(model => model.id)
+    const order = sortCatalogModels(reviewInput()).map(model => model.id)
     expect(order.at(-1)).toBe('disabled')
   })
 
@@ -1030,27 +1026,37 @@ describe('额度口径下免费标记不再优先', () => {
       goModel('client-only-high', 9999, { clientOnly: true, free: true }),
       goModel('normal', 100),
     ]
-    const order = sortCatalogModels(models, OPENCODE_GO_ESTIMATES).map(model => model.id)
+    const order = sortCatalogModels(models).map(model => model.id)
     expect(order).toEqual(['normal', 'client-only-high'])
   })
 
-  it('上游新上架的免费模型排在最前，不被当成额度未知沉底', () => {
-    // 线上现象：Go 额度表更新前新模型会追加到列表末尾。走 buildCatalog 全链路，
-    // 保证「免费 ⇒ 不限量」的推导在目录构建与排序两步之间不丢失。
+  it('官方标 ∞ 的免费模型置顶（清单里的 monthly_usage: null）', () => {
+    // 官方 limits 页把限时免费模型标为 ∞；清单用 `monthly_usage: null` 表达同一件事。
     const goRoster = {
       object: 'list',
       data: [
-        { id: 'known-paid', created: 1, cost: { text: { input: { price: 0.14 }, output: { price: 0.28 } } } },
-        { id: 'brand-new-free', created: 2, cost: { text: { input: { price: 0 }, output: { price: 0 } } } },
+        {
+          id: 'known-paid',
+          created: 1,
+          capabilities: { tools: { supported: true } },
+          cost: { text: { input: { price: 0.14 }, output: { price: 0.28 } } },
+          go: { monthly_usage: { go: 60, 'go-plus': 240, 'go-teams': 65 } },
+        },
+        {
+          id: 'brand-new-free',
+          created: 2,
+          capabilities: { tools: { supported: true } },
+          cost: { text: { input: { price: 0 }, output: { price: 0 } } },
+          go: { monthly_usage: null },
+        },
       ],
     }
-    const table: OpenCodeEstimateTable = { 'known-paid': 150_400 }
-    const catalog = buildCatalog({ goRoster, estimates: table })
+    const catalog = buildCatalog({ goRoster })
     const go = catalog.models.filter(model => model.plan === 'go')
     const newFree = go.find(model => model.id === 'brand-new-free')
     expect(newFree?.free).toBe(true)
     expect(newFree?.estimatedRequestsPerMonth).toBeNull()
-    expect(sortCatalogModels(go, table).map(model => model.id)).toEqual(['brand-new-free', 'known-paid'])
+    expect(sortCatalogModels(go).map(model => model.id)).toEqual(['brand-new-free', 'known-paid'])
   })
 
   it('免费高额度模型可以排在付费低额度模型之前（只看额度）', () => {
@@ -1058,9 +1064,10 @@ describe('额度口径下免费标记不再优先', () => {
       goModel('free-high', 900, { free: true }),
       goModel('paid-low', 100),
     ]
-    expect(sortCatalogModels(models, OPENCODE_GO_ESTIMATES).map(model => model.id)).toEqual(['free-high', 'paid-low'])
+    expect(sortCatalogModels(models).map(model => model.id)).toEqual(['free-high', 'paid-low'])
   })
 })
+
 
 /**
  * FNOS-051：账号清单（`/go/v1/models`）优先于静态目录与内置目录。
@@ -1143,5 +1150,187 @@ describe('FNOS-051 账号清单优先', () => {
     const kimi = models.find(model => model.id === 'kimi-k3.1-pro' && model.plan === 'go')
     // 目录说 262,144，清单说 1,048,576 —— 采信清单。
     expect(kimi?.contextWindow).toBe(1_048_576)
+  })
+})
+
+/**
+ * 官方 `console/go#limits` 口径（FNOS-063）。
+ *
+ * 页面按「月额度 × 5 小时占比 ÷ 典型请求成本」算预计请求数，本插件在同一套
+ * 输入上复算，因此这里的期望值与官方页面逐行对应。
+ */
+describe('官方 limits 口径 estimateFiveHourRequests', () => {
+  /** GLM-5.3 的官方价格与用量假设：最容易手算核对的一条。 */
+  const glmCost = { input: 1.4, output: 4.4, cacheRead: 0.26 }
+  const glmProfile = { input: 700, cached: 52_000, output: 150 }
+
+  it('5 小时占比是月额度的 20%', () => {
+    expect(OPENCODE_FIVE_HOUR_SHARE).toBe(0.2)
+  })
+
+  it('按 月额度 × 20% ÷ 每请求成本 计算并量化到 3 位有效数字', () => {
+    // 每请求成本 = (700×1.4 + 52000×0.26 + 150×4.4) / 1e6 = 0.015156
+    // 200 × 0.2 / 0.015156 = 2639.2… → 量化 3 位有效数字 = 2640
+    expect(estimateFiveHourRequests('glm-5.3', 200, glmCost, glmProfile)).toBe(2_640)
+  })
+
+  it('缺省用量假设用于没有专属档的模型', () => {
+    const cost = { input: 1, output: 1, cacheRead: 1 }
+    const withDefault = estimateFiveHourRequests('unknown-model', 10, cost)
+    const explicit = estimateFiveHourRequests('unknown-model', 10, cost, OPENCODE_DEFAULT_TOKEN_PROFILE)
+    expect(withDefault).toBe(explicit)
+    expect(withDefault).toBeGreaterThan(0)
+  })
+
+  it('三态：数字 / null（清单标 ∞）/ undefined（缺额度或缺价格）', () => {
+    expect(estimateFiveHourRequests('beam-free', 60, glmCost, glmProfile)).toBeGreaterThan(0)
+    // monthly_usage: null = 官方页面标 ∞
+    expect(estimateFiveHourRequests('beam-free', null, glmCost, glmProfile)).toBeNull()
+    // 清单没有该字段
+    expect(estimateFiveHourRequests('beam-free', undefined, glmCost, glmProfile)).toBeUndefined()
+    // 缺价格
+    expect(estimateFiveHourRequests('beam-free', 60, undefined, glmProfile)).toBeUndefined()
+  })
+
+  it('价格全 0 时按不限量处理（不产生 Infinity）', () => {
+    expect(estimateFiveHourRequests('free', 60, { input: 0, output: 0 })).toBeNull()
+  })
+
+  it('量化只保留 3 位有效数字', () => {
+    expect(quantizeToString(43_327.9)).toBe(43_300)
+    expect(quantizeToString(98.4)).toBe(98)
+    expect(quantizeToString(1_234)).toBe(1_230)
+  })
+})
+
+describe('模型清单的对话模型筛选与月额度读取', () => {
+  const roster = {
+    object: 'list',
+    data: [
+      { id: 'chat-model', type: 'chat', go: { monthly_usage: { go: 100, 'go-plus': 200, 'go-teams': 105 } } },
+      { id: 'free-model', type: 'chat', go: { monthly_usage: null } },
+      { id: 'decision-model', type: 'decision', go: { monthly_usage: { go: 10 } } },
+      { id: 'embedding-model', type: 'embedding', go: { monthly_usage: { go: 10 } } },
+      // 老清单没有 type：按对话模型处理
+      { id: 'legacy-model', go: { monthly_usage: { go: 5 } } },
+      // 没有 go.monthly_usage：不写入
+      { id: 'no-usage', type: 'chat' },
+    ],
+  }
+
+  it('只有 chat（或缺 type）算对话模型', () => {
+    expect(isChatModelRow({ id: 'a', type: 'chat' })).toBe(true)
+    expect(isChatModelRow({ id: 'b' })).toBe(true)
+    expect(isChatModelRow({ id: 'c', type: 'decision' })).toBe(false)
+    expect(isChatModelRow({ id: 'd', type: 'embedding' })).toBe(false)
+  })
+
+  it('按套餐档位读对应那一档额度，null 单独保留', () => {
+    expect(modelMonthlyUsageFrom(roster, 'go')).toEqual(new Map([
+      ['chat-model', 100],
+      ['free-model', null],
+      ['decision-model', 10],
+      ['embedding-model', 10],
+      ['legacy-model', 5],
+    ]))
+    expect(modelMonthlyUsageFrom(roster, 'go-plus').get('chat-model')).toBe(200)
+    expect(modelMonthlyUsageFrom(roster, 'go-teams').get('chat-model')).toBe(105)
+    // unknown 按 Go 档，与目录口径同源
+    expect(modelMonthlyUsageFrom(roster, 'unknown').get('chat-model')).toBe(100)
+    expect(modelMonthlyUsageFrom(roster, 'payg').get('chat-model')).toBe(100)
+  })
+
+  it('清单缺失或无该字段时返回空表', () => {
+    expect(modelMonthlyUsageFrom(undefined, 'go').size).toBe(0)
+    expect(modelMonthlyUsageFrom({ data: [{ id: 'x', type: 'chat' }] }, 'go').size).toBe(0)
+  })
+})
+
+/**
+ * 额度必须用清单价格算，不能用展示价。
+ *
+ * 线上实测：`gemini-4-argon` 的公开目录仍是折前价（input 4 / output 20），清单
+ * 是折后价（2 / 10）。若拿展示价当分母，预计请求数正好差一倍（283 vs 官方 566）。
+ */
+describe('额度用清单价格、展示仍用公开目录价格', () => {
+  const roster = {
+    object: 'list',
+    data: [{
+      id: 'discounted',
+      type: 'chat',
+      cost: { text: { input: { price: 2, cache: { read: 0.1 } }, output: { price: 10 } } },
+      go: { monthly_usage: { go: 30, 'go-plus': 120, 'go-teams': 35 } },
+    }],
+  }
+  const discountCatalog = {
+    'opencode-go': {
+      models: {
+        discounted: {
+          provider: { npm: '@ai-sdk/openai-compatible' },
+          // 公开目录滞后：仍是折前价
+          cost: { input: 4, output: 20, cache_read: 0.2 },
+          limit: { context: 1_048_576, output: 65_536 },
+        },
+      },
+    },
+  }
+
+  it('预计请求数按清单价计算（与官方 566 一致），展示价仍是公开目录价', () => {
+    const model = buildCatalog({ goRoster: roster, catalog: discountCatalog }).models
+      .find(entry => entry.id === 'discounted' && entry.plan === 'go')
+    expect(model?.estimatedRequestsPerMonth).toBe(566)
+    // 展示价不能被额度计算带着改：仍是公开目录那条
+    expect(model?.cost).toMatchObject({ input: 4, output: 20 })
+  })
+})
+
+/**
+ * 与官方 `console/go#limits` 表格逐行对照：31 个 chat 模型，按预计 5 小时
+ * 请求数倒序（即官方升序表的倒序）。官方升序表从 Kimi K3（98）到 ∞ 的免费模型。
+ */
+describe('官方 limits 表的完整倒序', () => {
+  it('31 个 chat 模型的顺序与官方倒序一致', async () => {
+    const catalog = await buildCatalog({
+      consoleRoster: await fixture('zen-models.json'),
+      goRoster: await fixture('go-models-roster.json'),
+    })
+    const view = applyCatalogView(catalog.models, { accountPlan: 'go' })
+    expect(view.map(model => model.id)).toEqual([
+      // ∞（官方列表末尾，倒序后在顶）
+      'iceman-contributor-free',
+      'hy4-flash-free',
+      'hungerg-free',
+      'beam-free',
+      // 45,300 → 11,400
+      'muse-spark-1.3-contributor',
+      'muse-spark-1.2-contributor',
+      'deepseek-v4.1-flash',
+      'mimo-v2.6-flash',
+      'longcat-2.5',
+      // 6,320 → 2,640
+      'glm-5.3-flash',
+      'qwen3.8-flash',
+      'qwen3.7-plus',
+      'hy3',
+      'gpt-6-luna',
+      'minimax-m3.1-flash',
+      'claude-haiku-5-5',
+      'mimo-v2.6-pro',
+      'minimax-m3',
+      'hy4',
+      'glm-5.3',
+      // 2,050 → 98
+      'gpt-5.6-luna',
+      'hy4-preview',
+      'deepseek-v4-pro',
+      'kimi-k2.7-code',
+      'kimi-k3.1-pro',
+      'gemini-4-argon',
+      'qwen4-max',
+      'step-5-preview',
+      'grok-4.7',
+      'qwen3.8-max',
+      'kimi-k3',
+    ])
   })
 })

@@ -31,7 +31,6 @@ import type {
   OpenCodeAccountPlan,
   OpenCodeCatalog,
 } from './contracts/catalog.ts'
-import { estimatesForPlan, type OpenCodeEstimateTable } from './contracts/estimates.ts'
 import { OpenCodeConsoleClient } from './host/console-client.ts'
 import { OpenCodeCredentialStore } from './host/credentials.ts'
 import { OpenCodeEntitlementService } from './host/entitlement.ts'
@@ -135,18 +134,18 @@ export function apply(ctx: Context): void {
   runtime.register(ctx)
 
   /**
-   * 构建目录时注入的估算表（按最近一次读到的套餐档位）。
+   * 最近一次读到的套餐档位。
    *
-   * 目录服务在 `buildCatalog` 时读它，`applyCatalog` 用同一个档位计算排序口径，
-   * 保证 `estimatedRequestsPerMonth` 与排序来自同一张表。档位变化时刷新流程会
-   * 重建快照，不会留下上一档的额度。
+   * 目录服务在 `buildCatalog` 时读它：清单里的 `go.monthly_usage` 按这一档取
+   * 月额度，算出的预计请求数与排序方向同源。档位变化时刷新流程会重建快照，
+   * 不会留下上一档的额度。
    */
-  let estimatesTable: OpenCodeEstimateTable | undefined
+  let accountPlan: OpenCodeAccountPlan = 'unknown'
 
   const catalog = new OpenCodeCatalogService({
     resolveAccount,
     builtin: () => builtinModels,
-    estimates: () => estimatesTable,
+    accountPlan: () => accountPlan,
   })
 
   const usage = new OpenCodeUsageService({ resolveToken: () => auth.accessToken() })
@@ -176,7 +175,6 @@ export function apply(ctx: Context): void {
     // 套餐未知也走整侧过滤（按 Go 口径），与详情页目录同一规则。
     const models = applyCatalogView(visible, {
       accountPlan: plan,
-      estimates: estimatesForPlan(plan),
       endpointPlan: endpoint,
     })
     runtime.update(models, {
@@ -191,10 +189,9 @@ export function apply(ctx: Context): void {
     // 定时刷新走套餐服务自己的 60 秒缓存，不再额外探测。
     if (force) entitlements.invalidate()
     const entitlement: OpenCodeAccountEntitlement = await entitlements.read()
-    const table = estimatesForPlan(entitlement.plan)
     // 档位变了：上一份快照里带的是旧档位的额度，必须重建而不是复用旧快照。
-    const planChanged = table !== estimatesTable
-    estimatesTable = table
+    const planChanged = entitlement.plan !== accountPlan
+    accountPlan = entitlement.plan
     const snapshot = force || planChanged
       ? await catalog.refresh()
       : await catalog.refreshIfStale()

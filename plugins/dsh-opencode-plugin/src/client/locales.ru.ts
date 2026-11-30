@@ -71,10 +71,10 @@ export const ru: { [Key in OpenCodeLocaleKey]: string } = {
 
   catalogTitle: 'Каталог моделей',
   catalogIntro: 'Модели, которые OpenCode публикует для этого аккаунта. Суффикс в названии показывает источник оплаты: go — подписка Go, console — оплата по факту в Console. Отключите модель, чтобы скрыть её из списка выбора.',
-  catalogEstimatedRequests: 'Ожидаемых запросов в месяц',
+  catalogEstimatedRequests: 'Ожид. запросов за 5 ч',
   catalogEstimatedUnlimited: 'Без ограничений',
-  catalogEstimatedSource: 'Ожидаемые запросы взяты из официальной таблицы OpenCode Go (снимок от {date}).',
-  catalogEstimatedSourceLink: 'Таблица квот OpenCode Go',
+  catalogEstimatedSource: 'Ожидаемые запросы за 5 часов рассчитаны по официальной странице limits OpenCode Go.',
+  catalogEstimatedSourceLink: 'OpenCode Go limits',
   catalogLoading: 'Загрузка каталога моделей…',
   catalogSourceConsole: 'Конфигурация аккаунта',
   catalogSourcePublic: 'Публичный каталог',

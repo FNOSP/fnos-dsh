@@ -151,7 +151,7 @@ interface CatalogPayload {
     endpointPlan: string
     scoped: boolean
     filteredModelCount?: number
-    estimates?: { fetchedAt: string, sourceUrl: string }
+    estimates?: { sourceUrl: string }
   }
 }
 
@@ -176,7 +176,7 @@ describe('目录路由的套餐口径', () => {
       endpointPlan: 'auto',
       filteredModelCount: 2,
     })
-    expect(payload.entitlement?.estimates?.sourceUrl).toBe('https://opencode.ai/v2/docs/console/go/')
+    expect(payload.entitlement?.estimates?.sourceUrl).toBe('https://opencode.ai/console/go#limits')
     // 夹具共 7 条，Go 侧 5 条（含跨侧同名 shared），被过滤的是 2 条 zen 独有/共享条目。
     expect(payload.entitlement?.filteredModelCount).toBe(2)
     const plans = new Set(payload.catalog?.models.map(entry => entry.plan))
@@ -214,8 +214,8 @@ describe('目录路由的套餐口径', () => {
     const payload = await invoke(routes, OPENCODE_ROUTES.catalog)
 
     expect(payload.entitlement).toMatchObject({ plan: 'unknown', source: 'none' })
-    // 未知按 Go 处理：估算表与 Go 档一致，条数为被去掉的 zen 侧条目数。
-    expect(payload.entitlement?.estimates?.fetchedAt).toBe('2026-11-05')
+    // 未知按 Go 处理：额度口径与 Go 档同源，条数为被去掉的 zen 侧条目数。
+    expect(payload.entitlement?.estimates?.sourceUrl).toBe('https://opencode.ai/console/go#limits')
     expect(payload.entitlement?.filteredModelCount).toBe(2)
     const keys = payload.catalog?.models.map(entry => `${entry.plan}:${entry.id}`)
     expect(keys).not.toContain('console:zen-only')
@@ -251,7 +251,7 @@ describe('目录路由的套餐口径', () => {
     const routes = harness({ entitlement: async () => entitlement('go-plus') })
     const payload = await invoke(routes, OPENCODE_ROUTES.catalog)
     expect(payload.entitlement?.plan).toBe('go-plus')
-    expect(payload.entitlement?.estimates?.fetchedAt).toBe('2026-11-05')
+    expect(payload.entitlement?.estimates?.sourceUrl).toBe('https://opencode.ai/console/go#limits')
     expect(new Set(payload.catalog?.models.map(entry => entry.plan))).toEqual(new Set(['go']))
   })
 

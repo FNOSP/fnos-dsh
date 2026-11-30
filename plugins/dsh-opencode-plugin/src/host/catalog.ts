@@ -38,7 +38,7 @@ import {
   type OpenCodeModelCost,
   type OpenCodeThinkingLevelMap,
 } from '../contracts/catalog.ts'
-import { estimateOf, type OpenCodeEstimateTable } from '../contracts/estimates.ts'
+import { estimateFiveHourRequests, monthlyUsageKey } from '../contracts/limits.ts'
 
 /** 上游没有给容量时的保守兜底（与 DSH 的默认值一致）。 */
 export const DEFAULT_CONTEXT_WINDOW = 262_144
@@ -279,6 +279,55 @@ export function modelLimitFrom(payload: unknown): Map<string, { context?: number
     })
   }
   return result
+}
+
+/**
+ * 从账号模型清单读「在当前套餐档位的月度额度」（美元）。
+ *
+ * 清单的 `go.monthly_usage` 是 `{ go, 'go-plus', 'go-teams' }` 三档的月额度：
+ * 官方页面按档位取对应那一档再折算成预计请求数，这里保持同一口径。
+ *
+ * `go.monthly_usage` 为 `null` 表示该模型当月不限量（官方页面标 ∞），必须与
+ * 「清单没提这个模型」区分开：前者写 `null`，后者不写入 Map。
+ *
+ * @param payload - 模型清单响应。
+ * @param plan - 当前套餐档位（`unknown` 按 Go 档）。
+ * @returns id → 月额度（美元）或 `null`（不限量）。
+ */
+export function modelMonthlyUsageFrom(
+  payload: unknown,
+  plan: OpenCodeAccountPlan,
+): Map<string, number | null> {
+  const result = new Map<string, number | null>()
+  const key = monthlyUsageKey(plan)
+  for (const [id, row] of rosterRows(payload)) {
+    const go = record(row.go)
+    if (go === undefined || !('monthly_usage' in go)) continue
+    const usage = go.monthly_usage
+    if (usage === null) {
+      result.set(id, null)
+      continue
+    }
+    const amount = finiteNonNegative(record(usage)?.[key])
+    if (amount === undefined) continue
+    result.set(id, amount)
+  }
+  return result
+}
+
+/**
+ * 判断清单条目是不是可直接对话的模型。
+ *
+ * 官方 `#limits` 表只列 `type` 为 `chat` 的模型；`decision`（结构化问答）与
+ * `embedding` 走各自独立的端点，DSH 的对话模型目录不承载它们。缺 `type` 的
+ * 条目按对话模型处理（老版本清单可能没有该字段）。
+ *
+ * @param row - 清单里的一条模型记录。
+ * @returns 可作为对话模型纳入目录时为 true。
+ */
+export function isChatModelRow(row: JsonRecord): boolean {
+  const type = nonEmptyString(row.type)
+  return type === undefined || type === 'chat'
 }
 
 /**
@@ -615,8 +664,13 @@ export interface CatalogEntryInput {
    * 把模型的 `reasoning` 判为 false。
    */
   readonly rosterReasoning?: OpenCodeThinkingLevelMap | null | undefined
-  /** 当前套餐档位的估算表；仅 `plan` 为 `go` 时写入预计请求数。 */
-  readonly estimates?: OpenCodeEstimateTable
+  /**
+   * 模型清单里 `go.monthly_usage` 在当前套餐档位的月额度（美元）。
+   *
+   * `null` = 该模型当月不限量（官方页面标 ∞）；`undefined` = 清单没说，
+   * 或不是 Go 侧模型。只有 `plan` 为 `go` 时才参与预计请求数。
+   */
+  readonly monthlyUsageUsd?: number | null
 }
 
 /** 构建结果：成功模型（可带降级说明），或跳过原因。 */
@@ -787,19 +841,18 @@ export function buildCatalogEntry(entry: CatalogEntryInput): CatalogEntryResult 
     ? consoleCaps.tools
     : catalogEntry?.tool_call !== false && fallbackCatalogEntry?.tool_call !== false
   const structuredOutput = catalogEntry?.structured_output === true || fallbackCatalogEntry?.structured_output === true
-  // 预计请求数只有 Go 档有口径：没传额度表（按量账号）时一律不带该字段。
-  // 表里没有该模型分两种情况：
-  // - 免费模型按不限量（`null`）处理。官方 Go 额度表里标 `Unlimited` 的恰好只有
-  //   免费模型，FAQ 也写明「达到 Go 限制后可以继续使用免费模型」，所以「Go 侧免费
-  //   ⇒ 不限量」是上游的确定规则而非推测；上游新上架的免费模型（如 2026-11-03 的
-  //   `crouton-alpha-free`）在内置快照更新前也能正确置顶，不会被当成「额度未知」沉底。
-  // - 付费模型保持 undefined（排序沉底）：没有数据就不编造额度。
-  const tableValue = estimateOf(entry.estimates, id)
-  const estimated = plan !== 'go' || entry.estimates === undefined
-    ? undefined
-    : tableValue === undefined
-      ? (free ? null : undefined)
-      : tableValue
+  // 预计请求数按官方 `console/go#limits` 的口径现算：月额度（清单的
+  // `go.monthly_usage` 对应当前套餐档）× 5 小时占比 ÷ 该模型的典型请求成本。
+  // 只有 Go 侧有这套口径；按量模型按 token 计费，不存在「每月预计请求数」。
+  //
+  // 成本必须用**模型清单自己的价格**，不能用上面那条展示价：公开目录会滞后于
+  // 清单，实测 `gemini-4-argon` 的公开目录仍是折前价（4/20），清单是折后价
+  // （2/10），混用会让预计请求数正好差一倍。
+  //
+  // 官方页面标 ∞ 的模型（限时免费）在清单里 `monthly_usage: null`，这里投影成
+  // `null`，排序时置顶；缺额度或缺价格的模型保持 undefined，不编造数值。
+  const quotaCost = rosterCost ?? cost
+  const estimated = plan !== 'go' ? undefined : estimateFiveHourRequests(id, entry.monthlyUsageUsd, quotaCost)
 
   return {
     ok: true,
@@ -852,12 +905,11 @@ export interface BuildCatalogInput {
    */
   readonly endpointPlan?: OpenCodePlan | 'auto'
   /**
-   * 当前套餐档位的每月预计请求数表；只写入 `plan` 为 `go` 的模型。
+   * 账号套餐档位：决定模型清单里 `go.monthly_usage` 取哪一档作为月额度。
    *
-   * 由调用方按套餐识别结果选表（见 `contracts/estimates.ts`）；缺省时不填该字段，
-   * 排序随之回到「免费优先、单价升序」的原口径。
+   * 缺省按 `unknown` 处理（= Go 档），与目录整侧过滤和端点口径一致。
    */
-  readonly estimates?: OpenCodeEstimateTable
+  readonly accountPlan?: OpenCodeAccountPlan
   readonly now?: number
 }
 
@@ -942,25 +994,23 @@ export function scopeToAccountPlan(
 /**
  * 目录排序。
  *
- * 两种口径：
+ * **Go 侧按官方 `console/go#limits` 的「预计 5 小时请求数」倒序**：额度大的
+ * 模型在前，`null`（官方标 ∞ 的限时免费模型）置顶，缺额度数据的模型沉底，
+ * 同值按 id 升序，刷新后不抖动。
  *
- * - **提供估算表**（Go 档）：只按该档位的每月预计请求数排。`null` 是上游标为
- *   Unlimited 的模型，置顶；有数值的降序；表里没有该模型（`undefined`）沉到
- *   末尾；同值按 id 升序。「免费」在这一口径下**不构成优先档**——免费模型若
- *   被标了较低额度，就应排在额度更高的付费模型之后。被禁用或仅官方客户端可用的
- *   条目仍然统一排在最后，且不受额度影响。
- * - **未提供估算表**：免费模型在最前（按时间降序），其次是可用的付费模型（按
- *   单价从低到高），禁用条目排最后。
+ * 这里刻意不复用官方页面的升序：官方那张表是「从最不经用的开始」讲额度代价，
+ * 而模型选择器要先看到最能用的。数值本身与官方逐行一致（同一套算法）。
+ *
+ * 非 Go 侧（按量模型）没有这套口径：按「免费优先（新的在前）→ 单价升序 →
+ * id」排列。被禁用或仅官方客户端可用的条目在两种口径下都沉底。
  *
  * 排序只影响展示顺序，不改变条目本身。
  *
  * @param models - 待排序的模型列表。
- * @param estimates - 可选：当前套餐档位的预计请求数表。
  * @returns 排序后的新列表。
  */
 export function sortCatalogModels(
   models: readonly OpenCodeModel[],
-  estimates?: OpenCodeEstimateTable,
 ): readonly OpenCodeModel[] {
   // 不可用（禁用或仅官方客户端可用）：两种口径下都沉底。
   const unavailable = (model: OpenCodeModel): boolean => model.disabled === true || model.clientOnly === true
@@ -968,18 +1018,16 @@ export function sortCatalogModels(
   const price = (model: OpenCodeModel): number =>
     (model.cost === undefined ? Number.POSITIVE_INFINITY : model.cost.input + model.cost.output)
   const time = (model: OpenCodeModel): string => model.releasedAt ?? ''
-  // 估算表只对 Go 档有意义：按量模型按 token 计费，没有「每月预计请求数」口径。
-  // 列表不是纯 Go 侧（例如 unknown 套餐下的合并列表）、或条目上还没带估算值时
-  // 一律回落到老口径，避免整列退化成「只按 id 排」。
-  const byEstimate = estimates !== undefined
+  // 预计请求数只对 Go 侧有意义；列表不是纯 Go 侧时回落到按量口径，避免整列
+  // 退化成「只按 id 排」。
+  const byEstimate = models.length > 0
     && models.every(model => model.plan === 'go')
     && models.some(model => model.estimatedRequestsPerMonth !== undefined)
-  // 额度档位：2 = null（不限量，最前），1 = 有数值（降序），0 = 表里没有（沉底）。
+  // 额度档位：2 = null（官方标 ∞，最前），1 = 有数值（降序），0 = 无数据（沉底）。
   const quotaRank = (model: OpenCodeModel): number =>
     model.estimatedRequestsPerMonth === null ? 2 : model.estimatedRequestsPerMonth === undefined ? 0 : 1
   return [...models].sort((left, right) => {
     if (byEstimate) {
-      // 只看「可用 / 不可用」两层：免费与付费在额度口径下同权，一起参与比较。
       const byUnavailable = Number(unavailable(left)) - Number(unavailable(right))
       if (byUnavailable !== 0) return byUnavailable
       if (!unavailable(left)) {
@@ -991,9 +1039,14 @@ export function sortCatalogModels(
           return rightQuota - leftQuota
         }
       }
-      return left.id.localeCompare(right.id)
+      // 有数值或 ∞ 的同额度项：官方页面按名称升序，整表倒序后即名称降序。
+      // 缺数据的条目保持 id 升序，避免排序结果依赖展示名。
+      if (left.estimatedRequestsPerMonth === undefined || right.estimatedRequestsPerMonth === undefined) {
+        return left.id.localeCompare(right.id)
+      }
+      return right.name.localeCompare(left.name, 'en', { numeric: true })
     }
-    // 老口径：免费 0 / 付费 1 / 不可用 2。
+    // 按量口径：免费 0 / 付费 1 / 不可用 2。
     const rank = (model: OpenCodeModel): number => (unavailable(model) ? 2 : model.free ? 0 : 1)
     const byRank = rank(left) - rank(right)
     if (byRank !== 0) return byRank
@@ -1023,8 +1076,6 @@ export interface CatalogViewOptions {
    * `ownedPlan` 的旧行为，保证不传该字段时行为完全不变。
    */
   readonly accountPlan?: OpenCodeAccountPlan | undefined
-  /** 当前套餐档位的预计请求数表；缺省时排序保持老口径。 */
-  readonly estimates?: OpenCodeEstimateTable | undefined
   /** 当前端点策略；缺省或 `auto` 时不改端点。 */
   readonly endpointPlan?: OpenCodePlan | 'auto' | undefined
 }
@@ -1036,7 +1087,7 @@ export interface CatalogViewOptions {
  * （一处显示 `· console` 条目、另一处已经把它去重掉）。
  *
  * @param models - 目录里的模型列表。
- * @param options - 套餐、估算表与端点策略；缺省时对应步骤跳过。
+ * @param options - 套餐与端点策略；缺省时对应步骤跳过。
  * @returns 处理并排好序的新列表。
  */
 export function applyCatalogView(
@@ -1048,7 +1099,7 @@ export function applyCatalogView(
   const scoped = options.accountPlan === undefined
     ? (options.ownedPlan === undefined ? models : dedupeByPlan(models, options.ownedPlan))
     : scopeToAccountPlan(models, options.accountPlan)
-  const ordered = sortCatalogModels(scoped, options.estimates)
+  const ordered = sortCatalogModels(scoped)
   if (options.endpointPlan === undefined || options.endpointPlan === 'auto') return ordered
   return applyEndpointPlan(ordered, options.endpointPlan)
 }
@@ -1062,6 +1113,7 @@ export function applyCatalogView(
  */
 export function buildCatalog(input: BuildCatalogInput): OpenCodeCatalog {
   const now = input.now ?? Date.now()
+  const accountPlan: OpenCodeAccountPlan = input.accountPlan ?? 'unknown'
   const consoleScopes = consoleScopesFromConsoleConfig(input.consoleConfig)
   const warnings: string[] = []
   const models: OpenCodeModel[] = []
@@ -1083,12 +1135,22 @@ export function buildCatalog(input: BuildCatalogInput): OpenCodeCatalog {
     // 全局静态目录与随包内置目录（实测公开目录漏掉 4 个模型、并低估 3 个上下文）。
     const rosterLimits = modelLimitFrom(rosters[plan])
     const rosterReasoning = modelReasoningFrom(rosters[plan])
+    // 当月额度：官方 limits 口径的唯一输入（详见 contracts/limits.ts）。
+    const rosterMonthly = modelMonthlyUsageFrom(rosters[plan], accountPlan)
+    // 只保留可直接对话的模型：decision / embedding 走各自端点，不进对话目录。
+    const rosterRowsById = new Map<string, JsonRecord>()
+    for (const [id, row] of rosterRows(rosters[plan])) rosterRowsById.set(id, row)
     const consoleEntries = new Map<string, JsonRecord>()
     for (const entry of scope?.models ?? []) consoleEntries.set(entry.id, entry.entry)
 
     const ids: string[] = []
     if (rosterIds.length > 0) {
-      ids.push(...rosterIds)
+      // 清单里会同时下发 chat / decision / embedding：后两类走独立端点，
+      // 官方 #limits 表也只列 chat，这里按同一口径只收对话模型。
+      for (const id of rosterIds) {
+        const row = rosterRowsById.get(id)
+        if (row === undefined || isChatModelRow(row)) ids.push(id)
+      }
     } else if (primary.models.size > 0) {
       // 没有活清单时退回目录，但要排除已标为 deprecated 的条目。
       for (const [id, entry] of primary.models) {
@@ -1125,7 +1187,7 @@ export function buildCatalog(input: BuildCatalogInput): OpenCodeCatalog {
         ...(rosterCosts.has(id) ? { rosterCost: rosterCosts.get(id) as OpenCodeModelCost } : {}),
         ...(rosterLimits.has(id) ? { rosterLimit: rosterLimits.get(id) as { context?: number; output?: number } } : {}),
         ...(rosterReasoning.has(id) ? { rosterReasoning: rosterReasoning.get(id) } : {}),
-        ...(input.estimates === undefined ? {} : { estimates: input.estimates }),
+        ...(rosterMonthly.has(id) ? { monthlyUsageUsd: rosterMonthly.get(id) as number | null } : {}),
       })
       if (result.ok) {
         models.push(result.model)
@@ -1255,8 +1317,12 @@ export interface CatalogServiceOptions {
   readonly fetchImpl?: typeof fetch
   readonly builtin?: () => { readonly console?: readonly Model<Api>[]; readonly go?: readonly Model<Api>[] }
   readonly urls?: CatalogUrls
-  /** 构建目录时注入的估算表（按当前套餐档位），每次构建时求值。 */
-  readonly estimates?: () => OpenCodeEstimateTable | undefined
+  /**
+   * 当前套餐档位：决定清单里 `go.monthly_usage` 取哪一档作为月额度。
+   *
+   * 预计请求数按官方 limits 口径现算，不再有随包内置的额度快照。
+   */
+  readonly accountPlan?: () => OpenCodeAccountPlan
   readonly now?: () => number
 }
 
@@ -1393,14 +1459,14 @@ export class OpenCodeCatalogService {
     await Promise.all(tasks)
     if (rosterStale) this.rosterAt = now
 
-    const estimates = this.options.estimates?.()
+    const accountPlan = this.options.accountPlan?.() ?? 'unknown'
     const next = buildCatalog({
       ...(consoleConfig === undefined ? {} : { consoleConfig }),
       ...(consoleRoster === undefined ? {} : { consoleRoster }),
       ...(goRoster === undefined ? {} : { goRoster }),
       ...(catalog === undefined ? {} : { catalog }),
       ...(this.options.builtin === undefined ? {} : { builtin: this.options.builtin() }),
-      ...(estimates === undefined ? {} : { estimates }),
+      accountPlan,
       now,
     })
     this.snapshot = next

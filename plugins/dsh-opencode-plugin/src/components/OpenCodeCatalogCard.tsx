@@ -406,7 +406,7 @@ export function OpenCodeCatalogCard({
           {/* 额度口径溯源：估算表是内置快照，注明抓取日期与官方表地址。 */}
           {entitlement?.estimates === undefined ? null : (
             <p className="dsh-opencode-muted">
-              {t('catalogEstimatedSource', { date: entitlement.estimates.fetchedAt })}
+              {t('catalogEstimatedSource')}
               {' '}
               <a
                 className="dsh-opencode-link"

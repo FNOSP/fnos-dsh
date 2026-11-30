@@ -16,11 +16,7 @@ import type {
   OpenCodeCatalog,
   OpenCodeCatalogEntitlement,
 } from '../contracts/catalog.ts'
-import {
-  estimatesForPlan,
-  OPENCODE_ESTIMATES_FETCHED_AT,
-  OPENCODE_ESTIMATES_SOURCE_URL,
-} from '../contracts/estimates.ts'
+import { OPENCODE_GO_LIMITS_SOURCE_URL } from '../contracts/limits.ts'
 import type { OpenCodePlan } from '../contracts/identity.ts'
 import { OPENCODE_ROUTES } from '../contracts/routes.ts'
 import type { OpenCodeAuthService } from './auth.ts'
@@ -226,9 +222,10 @@ export function registerOpenCodeRoutes(ctx: Context, options: OpenCodeRoutesOpti
       ...(entitlement.error === undefined ? {} : { error: entitlement.error }),
       endpointPlan,
       filteredModelCount,
-      ...(estimatesForPlan(entitlement.plan) === undefined
+      // 额度口径来自官方 limits 页：按量账号没有这个口径，因此只在 Go 侧下发。
+      ...(entitlement.plan === 'payg'
         ? {}
-        : { estimates: { fetchedAt: OPENCODE_ESTIMATES_FETCHED_AT, sourceUrl: OPENCODE_ESTIMATES_SOURCE_URL } }),
+        : { estimates: { sourceUrl: OPENCODE_GO_LIMITS_SOURCE_URL } }),
     })
 
     /**
@@ -244,11 +241,9 @@ export function registerOpenCodeRoutes(ctx: Context, options: OpenCodeRoutesOpti
       endpointPlan: OpenCodePlan | 'auto',
     ): Promise<CatalogViewResult> => {
       if (snapshot === undefined) return { catalog: snapshot, filteredModelCount: 0 }
-      const estimates = estimatesForPlan(entitlement.plan)
       const view: CatalogViewOptions = {
         // 未知套餐同样整侧过滤（按 Go 口径），与模型选择器共用一条规则。
         accountPlan: entitlement.plan,
-        ...(estimates === undefined ? {} : { estimates }),
         endpointPlan,
       }
       const models = applyCatalogView(snapshot.models, view)

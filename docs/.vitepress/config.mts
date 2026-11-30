@@ -464,6 +464,10 @@ const requirementsSidebar = [
         text: 'FNOS-062 OpenCode 模型目录精简提示与刷新入口',
         link: '/requirements/FNOS-062-opencode-catalog-actions-cleanup'
       },
+      {
+        text: 'FNOS-063 OpenCode Go 模型目录改用官方 limits 口径',
+        link: '/requirements/FNOS-063-opencode-go-limits-catalog'
+      },
       ]
   }
 ]
@@ -689,6 +693,10 @@ const plansSidebar = [
         text: 'PLAN-FNOS-062 OpenCode 模型目录精简提示与刷新入口',
         link: '/plans/PLAN-FNOS-062-opencode-catalog-actions-cleanup'
       },
+      {
+        text: 'PLAN-FNOS-063 OpenCode Go 模型目录改用官方 limits 口径',
+        link: '/plans/PLAN-FNOS-063-opencode-go-limits-catalog'
+      },
     ]
   }
 ]
@@ -878,6 +886,10 @@ const testsSidebar = [
       {
         text: 'FNOS-062 OpenCode 模型目录精简提示与刷新入口',
         link: '/tests/FNOS-062-opencode-catalog-actions-cleanup'
+      },
+      {
+        text: 'FNOS-063 OpenCode Go 模型目录改用官方 limits 口径',
+        link: '/tests/FNOS-063-opencode-go-limits-catalog'
       },
     ]
   }
