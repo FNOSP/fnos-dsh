@@ -32,6 +32,16 @@ import { reconcileInstallSlot, taskStore, useTaskSlot } from '../client/task-sto
 type Translate = (key: FnosLocaleKey) => string
 
 /** 拉日志的间隔（毫秒）。与弹框版一致。 */
+/**
+ * 取消请求的重试参数。
+ *
+ * `updateBundle` 先移除旧版本再安装新版本，`requestId` 只在「安装」阶段才在宿主
+ * 登记。移除阶段通常几秒，所以窗口留 10 秒；间隔 400ms 既能尽快抓住登记完成的
+ * 那一刻，又不会把宿主刷成十几条并发请求。
+ */
+const CANCEL_RETRY_INTERVAL_MS = 400
+const CANCEL_RETRY_WINDOW_MS = 10_000
+
 const LOG_POLL_MS = 800
 
 /** 组件参数。 */
@@ -217,27 +227,54 @@ export function PluginInstallInline({ name, isUpdate, t, onSettled, onDismiss }:
     if (id === undefined || cancelling) return
     setCancelling(true)
     try {
-      const result = await cancelPluginInstall(id)
-      if (result.status === 'too-late') {
-        logPanelStore.append('warn', t('installCancelTooLate'))
-        /* 改不动了：把按钮还回去，让用户知道这不是「已取消」。 */
-        setCancelling(false)
-      } else if (result.status === 'cancelled') {
+      /*
+        **宿主可能还没接管这次运行——要重试，不能让用户点第二次。**
+
+        `updateBundle` 在启用 HMR 时先 `removeBundle`（移除旧版本）**再**
+        `installBundle`，而 `requestId` 只在后者注册。于是在「移除」那几秒里
+        `cancelInstall` 查不到它，返回 `not-running`：用户点了取消、按钮复位、
+        日志没有任何反应，只能再点一次才有用。
+
+        官方 UI 用 `waitingForStart` 标记，并在宿主的 `installing` 事件到达时自动
+        重发（见 `manager-store` 的 `sendCancellation` 与 `installProgress`）。我们
+        没订阅那条事件流，所以改成主动轮询：只要任务还在跑就继续尝试，直到宿主
+        接管（`cancelled`）、进入收尾（`too-late`）或超时。
+      */
+      const deadline = Date.now() + CANCEL_RETRY_WINDOW_MS
+      for (;;) {
+        const result = await cancelPluginInstall(id)
+        if (result.status === 'cancelled') {
+          /*
+            **不在这里收尾。**
+
+            官方 `cancelInstall` 返回 `cancelled` 时，pnpm 已退出、profile 已还原，
+            但 `updateBundle` 的 promise 还要再走一段才 resolve（我们据此写
+            「已取消」与最终状态）。这期间按钮必须保持禁用态——它在等宿主，不是
+            在等这个请求。
+
+            `cancelling` 由「任务结束」收尾（见下面 effect 里的 `setCancelling(false)`）。
+          */
+          cancelRequestedRef.current = true
+          logPanelStore.append('info', t('installCancelled'))
+          return
+        }
+        if (result.status === 'too-late') {
+          /* 进入收尾，改不动了：把按钮还回去，让用户知道这不是「已取消」。 */
+          logPanelStore.append('warn', t('installCancelTooLate'))
+          setCancelling(false)
+          return
+        }
         /*
-          **不在这里收尾。**
-
-          官方 `cancelInstall` 返回 `cancelled` 时，pnpm 已退出、profile 已还原，
-          但 `updateBundle` 的 promise 还要再走一段才 resolve（我们据此写
-          「已取消」与最终状态）。这期间按钮必须保持禁用态——它在等宿主，不是
-          在等这个请求。
-
-          `cancelling` 由「任务结束」收尾（见下面 effect 里的 `setCancelling(false)`）。
+          `not-running`：宿主还没开始（移除阶段）——只要任务仍在跑就再试。
+          任务已经停下、或窗口用尽时收手，避免按钮永远转圈。
         */
-        cancelRequestedRef.current = true
-        logPanelStore.append('info', t('installCancelled'))
-      } else {
-        /* `not-running`：已经结束了，没什么可取消的。 */
-        setCancelling(false)
+        const stillRunning = taskStore.getSnapshot().slots['plugin-install'].running
+        if (!stillRunning || Date.now() >= deadline) {
+          logPanelStore.append('warn', t('installCancelTooLate'))
+          setCancelling(false)
+          return
+        }
+        await new Promise(resolve => setTimeout(resolve, CANCEL_RETRY_INTERVAL_MS))
       }
     } catch (cause) {
       logPanelStore.append('error', cause instanceof Error ? cause.message : String(cause))

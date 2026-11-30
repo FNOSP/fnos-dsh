@@ -266,9 +266,9 @@ describe('取消更新：三处修复', () => {
     const INLINE = readFileSync(new URL('../../src/components/PluginInstallInline.tsx', import.meta.url), 'utf8')
     expect(INLINE).toContain('cancelRequestedRef')
     // 取消成功分支**不**立即复位。
-    /* 取「cancelled 分支主体」——从标记行到下一个分支，跳过注释。 */
+    /* 取「cancelled 分支主体」——从标记行到该分支的 `return`。 */
     const start = INLINE.indexOf('cancelRequestedRef.current = true')
-    const cancelledBranch = INLINE.slice(start, INLINE.indexOf("} else {", start))
+    const cancelledBranch = INLINE.slice(start, INLINE.indexOf('return', start))
     expect(cancelledBranch).toContain("logPanelStore.append('info', t('installCancelled'))")
     // 该分支里不得复位 cancelling。
     expect(cancelledBranch.replace(/\/\*[\s\S]*?\*\//gu, '')).not.toContain('setCancelling(false)')
@@ -329,5 +329,32 @@ describe('日志来源标签区分安装与升级', () => {
 
     const INLINE = readFileSync(new URL('../../src/components/PluginInstallInline.tsx', import.meta.url), 'utf8')
     expect(INLINE).toContain("feature: isUpdate ? 'upgrade' : 'install'")
+  })
+})
+
+describe('取消只需点一次', () => {
+  it('宿主还没接管时自动重试，不把这一步留给用户', () => {
+    /*
+      真机现象：取消按钮要**点两次**才生效。
+
+      根因在宿主的更新编排——`updateBundle` 在启用 HMR 时先 `removeBundle`
+      （移除旧版本）**再** `installBundle`，而 `requestId` 只在后者登记。于是在
+      「移除」那几秒里 `cancelInstall` 查不到它，返回 `not-running`，按钮复位、
+      日志没反应，用户只能再点一次。
+
+      官方 UI 的做法是标记 `waitingForStart`，等宿主的 `installing` 事件到达时自动
+      重发（见 `manager-store` 的 `sendCancellation` / `installProgress`）。我们没
+      订阅那条事件流，改成主动轮询。
+    */
+    const INLINE = readFileSync(new URL('../../src/components/PluginInstallInline.tsx', import.meta.url), 'utf8')
+    expect(INLINE).toContain('CANCEL_RETRY_INTERVAL_MS')
+    expect(INLINE).toContain('CANCEL_RETRY_WINDOW_MS')
+    // 循环里重复调用，直到宿主接管。
+    expect(INLINE).toContain('for (;;)')
+    const loop = INLINE.slice(INLINE.indexOf('for (;;)'), INLINE.indexOf('await new Promise(resolve => setTimeout'))
+    expect(loop).toContain('cancelPluginInstall(id)')
+    // 任务已停或窗口用尽就收手，避免按钮永远转圈。
+    expect(INLINE).toContain("slots['plugin-install'].running")
+    expect(INLINE).toContain('Date.now() >= deadline')
   })
 })
