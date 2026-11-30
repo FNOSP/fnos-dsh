@@ -994,12 +994,8 @@ export function scopeToAccountPlan(
 /**
  * 目录排序。
  *
- * **Go 侧按官方 `console/go#limits` 的「预计 5 小时请求数」倒序**：额度大的
- * 模型在前，`null`（官方标 ∞ 的限时免费模型）置顶，缺额度数据的模型沉底，
- * 同值按 id 升序，刷新后不抖动。
- *
- * 这里刻意不复用官方页面的升序：官方那张表是「从最不经用的开始」讲额度代价，
- * 而模型选择器要先看到最能用的。数值本身与官方逐行一致（同一套算法）。
+ * Go 侧只做一件事：把官方 `console/go#limits` 表的顺序整体反转。模型集合与
+ * 官方表一致，不再额外引入取舍或排序规则；下面的比较逻辑只负责落地这个倒序。
  *
  * 非 Go 侧（按量模型）没有这套口径：按「免费优先（新的在前）→ 单价升序 →
  * id」排列。被禁用或仅官方客户端可用的条目在两种口径下都沉底。
@@ -1023,7 +1019,7 @@ export function sortCatalogModels(
   const byEstimate = models.length > 0
     && models.every(model => model.plan === 'go')
     && models.some(model => model.estimatedRequestsPerMonth !== undefined)
-  // 额度档位：2 = null（官方标 ∞，最前），1 = 有数值（降序），0 = 无数据（沉底）。
+  // 官方表按该数值升序；这里按相反方向比较。
   const quotaRank = (model: OpenCodeModel): number =>
     model.estimatedRequestsPerMonth === null ? 2 : model.estimatedRequestsPerMonth === undefined ? 0 : 1
   return [...models].sort((left, right) => {

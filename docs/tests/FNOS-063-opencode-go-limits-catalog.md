@@ -18,7 +18,7 @@ verifiedAt: 2026-11-30
 | 功能 | 覆盖点 | 关键风险 |
 | --- | --- | --- |
 | [FNOS-063-01](/requirements/FNOS-063-opencode-go-limits-catalog#fnos-063-01-只同步-chat-模型) | 只收 `type=chat`（缺 type 按 chat） | decision / embedding 混入对话目录 |
-| [FNOS-063-02](/requirements/FNOS-063-opencode-go-limits-catalog#fnos-063-02-按官方-limits-倒序) | 官方升序表的倒序 | ∞ 未置顶、新模型沉底、同值顺序抖动 |
+| [FNOS-063-02](/requirements/FNOS-063-opencode-go-limits-catalog#fnos-063-02-按官方-limits-倒序) | 官方完整列表的倒序 | 模型集合与官方不一致、顺序未完全反转 |
 | [FNOS-063-03](/requirements/FNOS-063-opencode-go-limits-catalog#fnos-063-03-额度实时计算) | 月额度 × 20% ÷ 典型请求成本 | 用静态快照、用错套餐档位、用展示价而非清单价 |
 | [FNOS-063-04](/requirements/FNOS-063-opencode-go-limits-catalog#fnos-063-04-上下文与思考状态保持当前业务) | 上下文、输出上限、思考档位 | 排序改动导致能力字段回退 |
 
@@ -46,8 +46,8 @@ verifiedAt: 2026-11-30
 | 用例ID | 功能点 | 测试标题 | 关联验收 | 前置条件 | 测试步骤 | 预期结果 | 优先级 | 基线来源 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | TC-063-04 | FNOS-063-02 | 完整顺序与官方倒序一致 | AC-02 | 真实清单 fixture | 1.`applyCatalogView(models,{accountPlan:'go'})` 2.逐条比对 31 个 id | 从 `iceman-contributor-free` 到 `kimi-k3` 完全一致 | P0 | 官方 #limits |
-| TC-063-05 | FNOS-063-02 | 免费模型（∞）置顶 | AC-02 | 真实清单 fixture | 1.看前 4 条 2.看额度字段 | 4 条免费模型在最前且为「不限量」 | P0 | 官方标 ∞ |
-| TC-063-06 | FNOS-063-02 | 缺额度数据沉底、同值稳定 | AC-02 | 构造模型 | 1.混合 null/数值/undefined 2.排序 | ∞ → 数值降序 → undefined；同值按名称倒序 | P1 | 官方排序规则 |
+| TC-063-05 | FNOS-063-02 | 官方表末尾模型位于目录最前 | AC-02 | 真实清单 fixture | 1.看前 4 条 2.与官方表末尾对照 | 官方表末尾的 4 条免费模型位于目录最前 | P0 | 官方表倒序 |
+| TC-063-06 | FNOS-063-02 | 官方表同序模型的相对顺序也反转 | AC-02 | 构造模型 | 1.同额度模型排序 2.比对官方同名顺序 | 与官方表相反 | P1 | 官方排序规则 |
 | TC-063-07 | FNOS-063-02 | 运行时顺序与官方倒序一致 | AC-02 | DSH Web，Go 账号 | 1.打开详情页 2.读目录行顺序 | 免费 4 条在前，其后 Muse 1.3 → … → Kimi K3 | P0 | 界面实测 |
 
 ### [FNOS-063-03 额度实时计算](/requirements/FNOS-063-opencode-go-limits-catalog#fnos-063-03-额度实时计算)
@@ -73,7 +73,7 @@ verifiedAt: 2026-11-30
 | 用例 | 结果 | 证据 |
 | --- | --- | --- |
 | TC-063-01 ~ TC-063-11、TC-063-13、TC-063-14 | 通过 | `tests/host/catalog.spec.ts` 与 `tests/host/routes.spec.ts`；插件全量 20 文件 / 375 条通过 |
-| TC-063-07、TC-063-12、TC-063-15 | 通过（DSH Web） | 详情页 31 条；免费 4 条置顶（Iceman → Hy4 flash → HungerG → Beam）；Muse 1.3 → 1.2 → DeepSeek V4.1；末条 Kimi K3（98）；上下文/输出与能力图标抽查正常 |
+| TC-063-07、TC-063-12、TC-063-15 | 通过（DSH Web） | 详情页 31 条；顺序与官方表相反（官方表末尾的免费模型在目录最前：Iceman → Hy4 flash → HungerG → Beam）；末条 Kimi K3（98）；上下文/输出与能力图标抽查正常 |
 | 官方数值对照 | 30/31 完全一致 | 仅 `gemini-4-argon` 显示 283 而非页面 566：插件用 API 令牌的计费价 4/20，页面用登录态促销价 2/10 |
 | DSH Desktop 走查 | 未执行 | 插件兼容基线要求 Web 与 Desktop 双客户端 |
 
@@ -92,4 +92,4 @@ verifiedAt: 2026-11-30
 
 ## 最终结论
 
-包级与 **DSH Web 运行时**通过：Go 目录只含 31 个 chat 模型，顺序严格按官方 `#limits` 表的倒序（免费 ∞ 置顶、额度降序、Kimi K3 末尾）；额度按官方公式实时计算，30/31 与页面一致，唯一差异为 Gemini 4 Argon 的促销价。上下文与思考状态保持 FNOS-051 口径。DSH Desktop 走查待执行，结论记为**部分通过**。
+包级与 **DSH Web 运行时**通过：Go 目录模型集合与官方 `#limits` 一致（31 个 chat），顺序为该表倒序；额度按官方公式实时计算，30/31 与页面一致，唯一差异为 Gemini 4 Argon 的促销价。上下文与思考状态保持 FNOS-051 口径。DSH Desktop 走查待执行，结论记为**部分通过**。

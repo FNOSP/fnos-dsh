@@ -1,7 +1,7 @@
 ---
 id: PLAN-FNOS-063
 title: PLAN-FNOS-063 OpenCode Go 模型目录改用官方 limits 口径
-description: 以 /inference/go/v1/models 为唯一 Go 清单来源，过滤非 chat 模型，用官方 limits 公式实时计算预计 5 小时请求数并按倒序排列；删除内置额度快照。
+description: 以 /inference/go/v1/models 为唯一 Go 清单来源，模型集合与官方 console/go#limits 完整列表一致，顺序取该表倒序；删除内置额度快照。
 status: in-progress
 owner: tnnevol
 planDate: 2026-11-30
@@ -22,7 +22,7 @@ lastVerified: 2026-11-30
 
 1. 新增官方 limits 口径模块：`estimateFiveHourRequests`（月额度 × 20% ÷ 典型请求成本，量化到 3 位有效数字）、逐模型 token 用量假设、套餐档位到 `go.monthly_usage` 键的映射。
 2. `buildCatalog` 只接收清单里的 chat 模型；从清单读取当前档位的月额度，实时算出 `estimatedRequestsPerMonth`。
-3. `sortCatalogModels` 的 Go 分支按预计请求数倒序：∞ 置顶、数值降序、缺数据沉底、同值按官方名称顺序倒序。
+3. `sortCatalogModels` 的 Go 分支只按官方 `#limits` 表顺序的倒序排列，不额外引入排序规则。
 4. 删除 `contracts/estimates.ts` 静态快照与所有注入点；界面来源改为官方 `console/go#limits`。
 5. 补包级用例与 DSH Web 实测，确保上下文、思考状态不回归。
 
@@ -32,7 +32,7 @@ lastVerified: 2026-11-30
 | --- | --- | --- | --- |
 | 模型全集 | `/inference/go/v1/models` 的 id 列表（含 decision / embedding） | 同样接口，但只收 `type=chat`（缺 type 按 chat） | 目录从 37 条变为 31 条 |
 | 额度来源 | 三份随包静态快照（按文档 Estimated requests 表） | 清单 `go.monthly_usage[当前档位]`，实时计算 | 上游改额度无需发版 |
-| 排序 | 静态额度降序 | 官方 limits 倒序（∞ → 数值降序 → 缺数据） | 新模型按真实额度就位 |
+| 排序 | 静态额度降序 | 官方 limits 表倒序 | 模型集合与官方一致，顺序相反 |
 | 上下文 | 清单 `limit` 优先 | 不变 | 无回归 |
 | 思考状态 | 清单 `capabilities.reasoning` 优先 | 不变 | 无回归 |
 | 文案 | 「预计请求数/月」+ 快照日期 | 「预计请求数 / 5 小时」+ 官方 limits 链接 | 九语言同步 |
@@ -53,7 +53,7 @@ lastVerified: 2026-11-30
 | --- | --- | --- | --- | --- |
 | T01 | FNOS-063-03 / AC-03 | 新增 `contracts/limits.ts`：官方公式、token 用量假设、档位映射、量化 | 官方脚本/页面数据已核实 | 纯函数单测 |
 | T02 | FNOS-063-01、03 / AC-01、03 | `buildCatalog` 过滤非 chat；从清单读月额度并计算预计请求数 | T01 | 夹具断言 |
-| T03 | FNOS-063-02 / AC-02 | `sortCatalogModels` 改为 limits 倒序；同值按官方名称倒序 | T02 | 顺序断言 |
+| T03 | FNOS-063-02 / AC-02 | `sortCatalogModels` 改为官方 limits 表倒序 | T02 | 顺序断言 |
 | T04 | FNOS-063-03 / AC-03 | 删除 `contracts/estimates.ts` 与 routes/index/service 注入；`entitlement.estimates` 只留来源地址 | T02 | typecheck + 路由用例 |
 | T05 | FNOS-063-03 / AC-03 | 卡片文案改为「预计请求数 / 5 小时」，九语言同步，来源链接指向官方 limits | T04 | 文案完整性用例 |
 | T06 | AC-01~04 | 包级全量、构建与产物检查 | T01–T05 | `vitest run`、`tsdown` |
@@ -62,7 +62,7 @@ lastVerified: 2026-11-30
 
 ## 交互和行为设计
 
-- 目录顺序：免费模型（官方 ∞）置顶；其后按预计 5 小时请求数从大到小；缺额度数据的条目排最后。
+- 目录顺序：与官方 `#limits` 表完全相反；模型集合与官方完整列表一致。
 - 行内展示：上下文、最大输出、`预计请求数 / 5 小时`（官方口径）。
 - 底部来源：`预计 5 小时请求数按 OpenCode Go 官方 limits 口径计算。` + 官方链接。
 - 按量侧、模型显隐开关、搜索、刷新行为不变。
@@ -70,7 +70,7 @@ lastVerified: 2026-11-30
 ## 数据、权限和错误处理
 
 - 不新增持久化字段、不新增请求；沿用清单与 Console 配置。
-- 清单缺 `go.monthly_usage` 时不给额度、排序沉底；清单缺 cost 时同样不给数值。
+- 清单缺 `go.monthly_usage` 或 cost 时不生造额度数值，模型集合仍以官方表为准。
 - 清单不可用时仍回退公开目录/内置目录，目录不为空。
 - 不触碰凭据；`go.monthly_usage` 是公开计费元数据。
 
@@ -106,7 +106,7 @@ lastVerified: 2026-11-30
 | 阶段 | 状态 |
 | --- | --- |
 | T01–T06 | 已完成 |
-| T07（DSH Web） | 已完成（31 条 chat；免费 ∞ 置顶；Kimi K3 末尾；额度与上下文抽查正常） |
+| T07（DSH Web） | 已完成（31 条 chat；顺序为官方表倒序；额度与上下文抽查正常） |
 | T08（文档与版本） | 已完成（文档与索引回填；`chore: release v8.3.30` 已提交，tag `v8.3.30` 仅留本地） |
 
 ## 变更记录
