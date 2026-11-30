@@ -3525,11 +3525,7 @@ body[data-dsh-semi-theme] .semi-select-option-icon svg,
   animation: dsh-fnos-spin 900ms linear infinite;
 }
 
-@keyframes dsh-fnos-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
+
 
 @media (prefers-reduced-motion: reduce) {
   .dsh-fnos-install-inline--running .dsh-fnos-install-inline-icon {
@@ -3609,14 +3605,9 @@ body[data-dsh-semi-theme] .semi-select-option-icon svg,
 /* 转圈：与卡片上「正在更新」用同一枚 loader，靠动画表达进行中。 */
 .dsh-fnos-install-inline-spin {
   display: inline-flex;
-  animation: dsh-fnos-install-spin 1s linear infinite;
+  animation: dsh-fnos-spin 1s linear infinite;
 }
 
-@keyframes dsh-fnos-install-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
 
 .dsh-fnos-install-inline-error {
   margin: 0;

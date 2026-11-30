@@ -597,3 +597,25 @@ describe('工具箱三块共用同一个外壳', () => {
     expect(SECTION).toContain('aria-busy="true"')
   })
 })
+
+describe('刷新中图标要转动', () => {
+  it('刷新按钮带 data-spinning，与样式里的选择器对上', () => {
+    /*
+      真机现象：点刷新后按钮只是变灰，图标静止——看起来像「没反应」。
+
+      样式其实早就写好了（`.dsh-fnos-icon-button[data-spinning='true'] svg`），
+      但按钮一直没传这个属性。这类「样式在、属性没接」的漏接只能靠用例顶住。
+    */
+    const SCSS = readFileSync(new URL('../../src/styles/index.scss', import.meta.url), 'utf8')
+    expect(SCSS).toContain(".dsh-fnos-icon-button[data-spinning='true'] svg")
+
+    const PANEL = readFileSync(new URL('../../src/components/InstalledPluginsPanel.tsx', import.meta.url), 'utf8')
+    expect(PANEL).toContain('data-spinning={refreshing')
+    // 只转图标，不把列表换成骨架：刷新时已看到的内容不该闪一下消失。
+    expect(PANEL).not.toContain('dsh-fnos-installed-skeleton')
+
+    // 动画只定义一份，避免同一段 keyframes 散成多份。
+    const defs = (SCSS.match(/@keyframes dsh-fnos-spin/gu) ?? []).length
+    expect(defs).toBe(1)
+  })
+})

@@ -393,6 +393,15 @@ export function InstalledPluginsPanel({ t }: InstalledPluginsPanelProps): React.
             type="button"
             className="dsh-fnos-icon-button"
             aria-label={t('refresh')}
+            /*
+              **刷新中让图标转起来。**
+
+              样式早就写好了（`.dsh-fnos-icon-button[data-spinning='true'] svg`），
+              但按钮一直没传这个属性——于是刷新时按钮只是变灰，图标静止，看起来像
+              「没反应」。只转图标、不动列表：把列表换成骨架会让已看到的内容闪一下
+              消失再回来，那是首次加载该有的反馈，不是刷新。
+            */
+            data-spinning={refreshing ? 'true' : 'false'}
             disabled={refreshing}
             onClick={() => { void refresh() }}
           >
