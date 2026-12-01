@@ -11,6 +11,8 @@ verifiedAt: 2026-11-30
 
 # FNOS-063 测试用例
 
+> 关联计划：[PLAN-FNOS-063 OpenCode Go 模型目录改用官方 limits 口径](/plans/PLAN-FNOS-063-opencode-go-limits-catalog)
+
 ## 测试范围与需求分析
 
 被测对象是 OpenCode Go 侧目录：模型全集是否只含 chat、排序是否按官方 `#limits` 倒序、预计请求数是否按官方公式实时计算、上下文与思考状态是否保持原业务。Console 按量侧、显隐开关、搜索与刷新按回归处理。
