@@ -62,15 +62,41 @@ minimumReleaseAgeExclude:
     expect(await readFile(path, 'utf8')).toContain('pkg@1.9.0 || 1.10.0')
   })
 
-  it('scope 包名与已是目标格式的条目不被打乱', async () => {
+  it('scope 包名合并后仍然带引号', async () => {
+    /*
+      **YAML 的 `@` 是保留指示符**，裸标量不能以它开头：`- @scope/pkg@1.2.3`
+      不是合法 YAML，必须写成 `- '@scope/pkg@1.2.3'`。pnpm 自己用 YAML 序列化器
+      写，天然加引号；这里是手工拼字符串，所以得自己判断。
+
+      这条断言必须比对**整行（含引号）**。原先写成
+      `toContain('@tnnevol/dsh-foo@0.9.0 || 1.0.0 || 2.0.0')`——带引号的版本也包含
+      这个子串，于是「丢了引号」这个 bug 一直没能被这条用例发现。
+    */
     const path = await workspaceWith(`minimumReleaseAgeExclude:
   - '@tnnevol/dsh-foo@1.0.0 || 2.0.0'
   - '@tnnevol/dsh-foo@0.9.0'
+  - dshmarket@1.0.0
+  - dshmarket@1.0.1
 `)
     await mergeReleaseAgeExclusions(path)
     const text = await readFile(path, 'utf8')
     // 最后一个 @ 才是分隔符，scope 里那个不算。
-    expect(text).toContain('@tnnevol/dsh-foo@0.9.0 || 1.0.0 || 2.0.0')
+    expect(text).toContain("  - '@tnnevol/dsh-foo@0.9.0 || 1.0.0 || 2.0.0'")
+    // 非 scope 包不加引号（与 pnpm 写出的形状一致）。
+    expect(text).toContain('  - dshmarket@1.0.0 || 1.0.1')
+  })
+
+  it('裸 scope 包名也带引号', async () => {
+    /* 整包豁免写成裸包名时同样以 `@` 开头，同样需要引号。 */
+    const path = await workspaceWith(`minimumReleaseAgeExclude:
+  - '@tnnevol/dsh-bar@1.0.0'
+  - '@tnnevol/dsh-bar'
+`)
+    await mergeReleaseAgeExclusions(path)
+    const text = await readFile(path, 'utf8')
+    // 裸名表达「整包豁免」，不能被版本列表替代。
+    expect(text).toContain("  - '@tnnevol/dsh-bar'")
+    expect(text).not.toContain("'@tnnevol/dsh-bar@1.0.0'")
   })
 
   it('裸包名保留整包豁免语义，不被版本列表替代', async () => {

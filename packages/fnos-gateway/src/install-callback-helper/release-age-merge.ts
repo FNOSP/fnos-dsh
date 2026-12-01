@@ -36,6 +36,23 @@ import { readFile, writeFile } from 'node:fs/promises'
 const SECTION = 'minimumReleaseAgeExclude:'
 
 /**
+ * 把一条条目写成 YAML 列表项，按需加引号。
+ *
+ * YAML 的 `@` 是**保留指示符**，裸标量不能以它开头——`- @scope/pkg@1.2.3` 不是
+ * 合法 YAML，必须写成 `- '@scope/pkg@1.2.3'`。pnpm 自己用 YAML 序列化器写，
+ * 天然加引号；这里是手工拼字符串，所以得自己判断。
+ *
+ * 只包单引号：包名与版本号里都不会出现 `'`，不需要转义处理。
+ *
+ * @param indent - 该行的缩进。
+ * @param entry - 条目正文（`pkg` 或 `pkg@1.2.3` 或 `pkg@1.0.0 || 1.0.1`）。
+ * @returns 完整的 YAML 列表行。
+ */
+function yamlListItem(indent: string, entry: string): string {
+  return entry.startsWith('@') ? `${indent}- '${entry}'` : `${indent}- ${entry}`
+}
+
+/**
  * 解析一条条目为「包名 + 版本列表」。
  *
  * 形如 `@scope/pkg@1.2.3`、`pkg@1.2.3 || 1.2.4`、裸包名（无版本）。
@@ -139,12 +156,12 @@ export async function mergeReleaseAgeExclusions(workspaceFile: string): Promise<
     const info = byName.get(name)
     if (info === undefined) continue
     if (info.bareNames.has(name) || info.versions.size === 0) {
-      rebuilt.push(`${info.indent}- ${name}`)
+      rebuilt.push(yamlListItem(info.indent, name))
       continue
     }
     const versions = [...info.versions].sort(compareVersion)
     /* 单版本也写成 `name@version`：与 pnpm 自己写出来的形状一致。 */
-    rebuilt.push(`${info.indent}- ${name}@${versions.join(' || ')}`)
+    rebuilt.push(yamlListItem(info.indent, `${name}@${versions.join(' || ')}`))
   }
 
   const next = [...lines.slice(0, start + 1), ...rebuilt, ...lines.slice(end)]
