@@ -18,6 +18,6 @@ export default {
   dts: false,
   clean: false,
   plugins: [bridgeSourcePlugin()],
-  noExternal: ['commander', 'connect', 'http-proxy-middleware'],
+  noExternal: ['commander', 'connect', 'http-proxy-middleware', 'semver'],
   outExtension: () => ({ js: '.mjs' }),
 } satisfies UserConfig

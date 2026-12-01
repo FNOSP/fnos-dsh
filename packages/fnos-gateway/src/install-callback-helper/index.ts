@@ -17,6 +17,7 @@ import {
   removeProfileBuildArtifacts,
 } from './common.ts'
 import { patchDshAttachmentLocal } from './attachment-patch.ts'
+import { satisfiesPnpmVersion } from './pnpm-version.ts'
 import { formatTrustedHostIssues, validateTrustedHosts } from './trusted-hosts.ts'
 import { migrateCwdPromptVariable } from './cwd-migration.ts'
 import { createLogger, InstallHelperError } from './logger.ts'
@@ -54,6 +55,25 @@ export function createProgram(): Command {
     .description('Read a package.json version')
     .argument('<package-path>')
     .action(path => packageField(path, 'version'))
+
+  /*
+    pnpm 是否满足安装要求。
+
+    用 `semver` 而不是字符串相等或 `sort -V`：`engines` 表达的是**范围**语义
+    （`>=11.16.0`），而手写比较在预发布版本（`11.16.0-rc.1`）、前导零、
+    多段位长度不齐时都会判错。`semver` 是 pnpm/npm 自己用的同一套实现。
+
+    退出码即结论：0 满足、1 不满足；版本字符串无法解析时按不满足处理——
+    宁可多装一次已知版本，也不要放行一个来路不明的版本。
+  */
+  program
+    .command('version-satisfies')
+    .description('Exit 0 when a version satisfies a semver range')
+    .argument('<version>')
+    .argument('<range>')
+    .action((version: string, range: string) => {
+      process.exitCode = satisfiesPnpmVersion(version, range) ? 0 : 1
+    })
 
   program
     .command('find-package')

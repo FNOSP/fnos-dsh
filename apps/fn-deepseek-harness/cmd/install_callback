@@ -16,7 +16,17 @@ DSH_VERSION="0.2.2-rc.5"
 # 不校验会把失败推到启动阶段，表现为「装完起不来」。该值须与基线一致，
 # 由构建工具的基线守卫对照已安装 dsh 的 engines.node 断言。
 DSH_MIN_NODE_VERSION="24.9.0"
-PNPM_VERSION="11.7.0"
+# 要装的确切版本，与 `package.json` 的 `packageManager` 对齐。
+PNPM_VERSION="11.16.0"
+# 已装版本满足这个范围就跳过安装——**范围语义**，不是相等。
+#
+# 不能再用 `[ "$(pnpm --version)" = "${PNPM_VERSION}" ]`：那会把用户手动装的
+# 11.20.0 判成「不满足」并降级回来，也会把 11.16.0-rc.1 当成满足。
+# 比较交给 helper 里的 `semver`（pnpm/npm 自己用的同一套实现）。
+#
+# 11.16.0 这个下界不是随手取的：11.7.0 的 `evaluateVersionPolicy` 是
+# First-Match-Wins，同一包写成多行时第二行永远不生效；11.16.0 改成遍历合并。
+PNPM_MIN_VERSION=">=11.16.0"
 PNPM_BIN="${NPM_CONFIG_PREFIX}/bin/pnpm"
 DSH_INSTALL_CALLBACK_HELPER="${APP_DEST}/scripts/install-callback-helper.mjs"
 DSH_PUBLISHED_PLUGIN_MANIFEST="${APP_DEST}/published-dsh-plugins.json"
@@ -63,8 +73,19 @@ installed_pnpm_version() {
     "${PNPM_BIN}" --version 2>/dev/null || true
 }
 
+# 已装 pnpm 是否满足下限。
+#
+# 判定交给 helper 的 `version-satisfies`（内部是 `semver`），不在这里手写比较：
+# 版本比较有范围语义、预发布语义、多段位长度不齐这几类坑，手写迟早判错。
+#
+# helper 取不到时按**不满足**处理：它是本 FPK 自带的脚本，缺失说明打包不完整，
+# 此时安装失败反而是对的——比放行一个未知版本去承接全部插件安装安全。
 has_required_pnpm() {
-    [ "$(installed_pnpm_version)" = "${PNPM_VERSION}" ]
+    local current
+    current="$(installed_pnpm_version)"
+    [ -n "${current}" ] || return 1
+    "${NODE_BIN}/node" "${DSH_INSTALL_CALLBACK_HELPER}" version-satisfies \
+        "${current}" "${PNPM_MIN_VERSION}" >/dev/null 2>&1
 }
 
 global_package_root() {
@@ -516,15 +537,16 @@ main() {
     fi
     persist_npm_registry
 
+    CURRENT_PNPM_VERSION="$(installed_pnpm_version)"
     if has_required_pnpm; then
-        log_info "Using locally installed pnpm@${PNPM_VERSION}; installation skipped."
+        log_info "Using locally installed pnpm@${CURRENT_PNPM_VERSION} (satisfies ${PNPM_MIN_VERSION}); installation skipped."
     else
-        log_info "Installing pnpm@${PNPM_VERSION} globally for DSH plugin management."
+        log_info "Installing pnpm@${PNPM_VERSION} globally for DSH plugin management (installed: ${CURRENT_PNPM_VERSION:-none}, required: ${PNPM_MIN_VERSION})."
         "${NPM_BIN}" install "pnpm@${PNPM_VERSION}" -g --ignore-scripts ||
             fail_install "Unable to install pnpm@${PNPM_VERSION} from ${NPM_REGISTRY}; choose another npm mirror in the wizard and retry"
     fi
-    [ "$(installed_pnpm_version)" = "${PNPM_VERSION}" ] ||
-        fail_install "Installed pnpm version does not match ${PNPM_VERSION}"
+    has_required_pnpm ||
+        fail_install "Installed pnpm ${CURRENT_PNPM_VERSION:-none} does not satisfy ${PNPM_MIN_VERSION}"
 
     validate_install_configuration
     merge_release_age_exclusions

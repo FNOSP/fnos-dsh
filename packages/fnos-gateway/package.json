@@ -43,11 +43,13 @@
   "dependencies": {
     "commander": "catalog:",
     "connect": "catalog:",
-    "http-proxy-middleware": "catalog:"
+    "http-proxy-middleware": "catalog:",
+    "semver": "catalog:"
   },
   "devDependencies": {
     "@types/connect": "catalog:",
     "@types/node": "catalog:",
+    "@types/semver": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
