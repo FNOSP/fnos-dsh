@@ -26,7 +26,7 @@ export function FnosSettingsDocumentAction({ t }: SettingsDocumentActionProps) {
       const path = await requestSettingsDocumentPath()
       const sdk = createTrimApp()
       await sdk.ready()
-      if (!sdk.isWeb || sdk.isStandaloneWeb) throw new Error('fnOS iframe SDK did not initialize its web carrier')
+      if (!sdk.isWeb || sdk.isStandaloneWeb) throw new Error('Fygo iframe SDK did not initialize its web carrier')
       await sdk.openFile(path)
     } catch {
       setError(true)

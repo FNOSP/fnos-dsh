@@ -880,7 +880,7 @@ describe('fnOS 配置弹框', () => {
 
   it('两种语言都有四个新文案键', () => {
     // 标题与入口统一叫「设置」：弹框标题就是入口点开后的落点，两处不一致会让人疑惑。
-    expect(LOCALES).toContain("configDialogTitle: 'fnOS settings'")
+    expect(LOCALES).toContain("configDialogTitle: 'Fygo settings'")
     expect(LOCALES).toContain("configDialogTitle: '飞牛设置'")
     expect(LOCALES).toContain("configSectionDirectories: '授权目录'")
     // 导航分组名与卡片标题统一到「插件安装」语境，不再叫「依赖修复」——
@@ -888,6 +888,29 @@ describe('fnOS 配置弹框', () => {
     expect(LOCALES).toContain("configSectionRepair: '插件安装修复'")
     expect(LOCALES).toContain("dependencyRepairTitle: '修复插件安装异常'")
     expect(LOCALES).toContain("dependencyRepairRun: '修复'")
+  })
+
+  it('非中文语言包统一用 Fygo，不出现 fnOS / 飞牛', () => {
+    /*
+      飞牛在国内叫「飞牛 / fnOS」，海外发行版叫 **Fygo**。规则很简单：**只要不是中文，
+      就用 Fygo**——不按系统探测，按语言。
+
+      这条守卫按语言包逐个检查：`locales.ts` 只查中文段之前的部分（中文段本来就要保留
+      「飞牛 / fnOS」），其余语言文件整份检查。
+    */
+    const enSection = LOCALES.slice(0, LOCALES.indexOf('export const zh'))
+    expect(enSection.length).toBeGreaterThan(0)
+    expect(enSection).not.toMatch(/fnOS|飞牛/u)
+
+    for (const locale of ['de', 'es', 'fr', 'it', 'ja', 'ko', 'ru']) {
+      const text = readFileSync(new URL(`../../src/client/locales.${locale}.ts`, import.meta.url), 'utf8')
+      expect(text, `locales.${locale}.ts 不应出现 fnOS/飞牛`).not.toMatch(/fnOS|飞牛/u)
+      expect(text).toContain('Fygo')
+    }
+
+    // 中文保持原样：两处品牌都要在。
+    const zhSection = LOCALES.slice(LOCALES.indexOf('export const zh'))
+    expect(zhSection).toMatch(/飞牛/u)
   })
 })
 
