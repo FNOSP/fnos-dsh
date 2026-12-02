@@ -504,7 +504,7 @@ main() {
         fail_install "The install callback helper is not available at ${DSH_INSTALL_CALLBACK_HELPER}"
 
     "${NODE_BIN}/node" "${DSH_INSTALL_CALLBACK_HELPER}" check-node "${DSH_MIN_NODE_VERSION}" ||
-        fail_install "nodejs_v24 is below the DSH runtime floor (>= ${DSH_MIN_NODE_VERSION}); upgrade the nodejs_v24 package in the fnOS app center and retry"
+        fail_install "nodejs_v24 is below the DSH runtime floor (>= ${DSH_MIN_NODE_VERSION}); upgrade the nodejs_v24 package in the Fygo app center and retry"
 
     remove_legacy_pnpm_store_config
     select_npm
