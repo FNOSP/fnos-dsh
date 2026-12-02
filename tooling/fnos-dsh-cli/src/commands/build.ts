@@ -19,7 +19,27 @@ import { askBuildSelection, askBundleDshPlugins, askFpkApps, askFpkPlatforms, as
 
 const DSH_PUBLISHED_PLUGIN_MANIFEST = 'app/published-dsh-plugins.json'
 const DSH_BUNDLED_PLUGIN_DIRECTORY = 'app/bundled-dsh-plugins'
-const PNPM_VERSION = '11.7.0'
+
+/**
+ * 构建要求 install_callback 使用的 pnpm 版本。
+ *
+ * **不在校验代码里重复写版本号**：`package.json` 的 `packageManager` 已经是这个
+ * 事实的单一来源（`pnpm@11.16.0`），此前这里另存一份 `'11.7.0'`，改一边必然漂移——
+ * 实际就漂了：运行时装的是 11.7.0，而项目一直声明 `>=11.16.0`。
+ *
+ * @returns 形如 `11.16.0` 的版本号。
+ */
+async function declaredPnpmVersion(): Promise<string> {
+  const manifest = JSON.parse(await readFile(join(repositoryRoot, 'package.json'), 'utf8')) as {
+    packageManager?: string
+  }
+  const declared = manifest.packageManager ?? ''
+  const match = /^pnpm@(\d+\.\d+\.\d+)/u.exec(declared)
+  if (match === null) {
+    throw new Error(`package.json 的 packageManager 未声明具体的 pnpm 版本：${declared || '<empty>'}`)
+  }
+  return match[1]!
+}
 /** 三方插件在清单里的固定标识；版本本身由清单持有，不在校验代码里重复书写。 */
 /**
  * The runtime plugins the FPK bundles.
@@ -211,8 +231,9 @@ async function validateDshReleaseInputs(app: FpkApp): Promise<void> {
   */
   const callback = await readFile(join(repositoryRoot, 'apps', app.name, 'cmd/install_callback'), 'utf8')
   const dshVersion = requireDshBaseline()
-  if (!callback.includes(`DSH_VERSION="${dshVersion}"`) || !callback.includes(`PNPM_VERSION="${PNPM_VERSION}"`)) {
-    throw new Error(`install_callback is not aligned with DSH ${dshVersion} and pnpm ${PNPM_VERSION}`)
+  const pnpmVersion = await declaredPnpmVersion()
+  if (!callback.includes(`DSH_VERSION="${dshVersion}"`) || !callback.includes(`PNPM_VERSION="${pnpmVersion}"`)) {
+    throw new Error(`install_callback is not aligned with DSH ${dshVersion} and pnpm ${pnpmVersion}`)
   }
   const shellVariable = (name: string) => '$' + '{' + name + '}'
   const main = await readFile(join(repositoryRoot, 'apps', app.name, 'cmd/main'), 'utf8')
