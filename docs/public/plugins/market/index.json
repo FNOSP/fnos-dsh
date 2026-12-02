@@ -17,11 +17,11 @@
     {
       "name": "@tnnevol/dsh-fnos",
       "title": {
-        "en": "fnOS",
+        "en": "Fygo",
         "zh": "fnOS"
       },
       "description": {
-        "en": "fnOS-specific integrations for DeepSeek Harness: theme following, authorized directories, NAS file access, and session log export.",
+        "en": "Fygo-specific integrations for DeepSeek Harness: theme following, authorized directories, NAS file access, and session log export.",
         "zh": "在飞牛 fnOS 中提供主题跟随、授权目录管理、NAS 文件访问与会话日志导出。"
       },
       "icon": "icons/d144bd284556bca0.png",
@@ -46,6 +46,16 @@
         }
       },
       "versions": [
+        {
+          "version": "8.3.34",
+          "publishTimestamp": 1796203188,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": "0.2.2-rc.5"
+          }
+        },
         {
           "version": "8.3.32",
           "publishTimestamp": 1796107490,
@@ -470,6 +480,16 @@
         }
       },
       "versions": [
+        {
+          "version": "8.3.34",
+          "publishTimestamp": 1796203134,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": "0.2.2-rc.5"
+          }
+        },
         {
           "version": "8.3.32",
           "publishTimestamp": 1796107296,
@@ -965,6 +985,16 @@
       },
       "versions": [
         {
+          "version": "8.3.34",
+          "publishTimestamp": 1796203065,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": "0.2.2-rc.5"
+          }
+        },
+        {
           "version": "8.3.32",
           "publishTimestamp": 1796107326,
           "source": {
@@ -1278,6 +1308,16 @@
       },
       "versions": [
         {
+          "version": "8.3.34",
+          "publishTimestamp": 1796203084,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": "0.2.2-rc.5"
+          }
+        },
+        {
           "version": "8.3.32",
           "publishTimestamp": 1796107325,
           "source": {
@@ -1559,6 +1599,16 @@
         }
       },
       "versions": [
+        {
+          "version": "8.3.34",
+          "publishTimestamp": 1796203188,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": "0.2.2-rc.5"
+          }
+        },
         {
           "version": "8.3.32",
           "publishTimestamp": 1796107362,
@@ -1924,6 +1974,16 @@
       },
       "versions": [
         {
+          "version": "8.3.34",
+          "publishTimestamp": 1796203115,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": "0.2.2-rc.5"
+          }
+        },
+        {
           "version": "8.3.32",
           "publishTimestamp": 1796107506,
           "source": {
@@ -2119,6 +2179,16 @@
         }
       },
       "versions": [
+        {
+          "version": "8.3.34",
+          "publishTimestamp": 1796203200,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": "0.2.2-rc.5"
+          }
+        },
         {
           "version": "8.3.32",
           "publishTimestamp": 1796107466,
