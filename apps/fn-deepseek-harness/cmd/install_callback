@@ -243,15 +243,6 @@ force_install_bundled_plugin() {
 # 较新的 pnpm 写入时会自己合并成 `name@v1 || v2`，但设备上是 11.7.0（逐条追加）。
 # 这里只做**格式规范化**：不判断冷静期、不增减条目，只把同包多版本按 semver 排序
 # 后连成一行——与 pnpm 新版本写出的形状一致。
-merge_release_age_exclusions() {
-    local workspace="${DSH_HOME}/profiles/web/pnpm-workspace.yaml"
-    [ -f "${workspace}" ] || return 0
-    local outcome
-    outcome="$("${NODE_BIN}/node" "${DSH_INSTALL_CALLBACK_HELPER}" merge-release-age-exclusions "${workspace}" 2>/dev/null)" || return 0
-    if [ "${outcome}" = "merged" ]; then
-        log_info "Merged same-package minimumReleaseAgeExclude entries so pnpm can match them."
-    fi
-}
 
 install_dsh_plugin() {
     local action="$1"
@@ -549,7 +540,6 @@ main() {
         fail_install "Installed pnpm ${CURRENT_PNPM_VERSION:-none} does not satisfy ${PNPM_MIN_VERSION}"
 
     validate_install_configuration
-    merge_release_age_exclusions
 
     NPM_GLOBAL_ROOT="$(global_package_root)"
     if [ -z "${NPM_GLOBAL_ROOT}" ]; then
