@@ -16,6 +16,7 @@
  */
 
 import { execFile } from 'node:child_process'
+import { NPM_OFFICIAL_REGISTRY } from './npm-registry.js'
 
 /**
  * 以指定 CLI 查询当前登录用户。
@@ -29,7 +30,7 @@ async function whoami(command: string): Promise<string | undefined> {
     // `execFile` 的自定义实现，测试里替换 `execFile` 后 promisify 仍指向原函数，
     // 于是桩返回的 Promise 永不回调、用例静默挂到超时（本仓库已踩过一次）。
     const stdout = await new Promise<string>((resolve, reject) => {
-      execFile(command, ['whoami'], { timeout: 30_000 }, (error, output) => {
+      execFile(command, ['whoami', '--registry', NPM_OFFICIAL_REGISTRY], { timeout: 30_000 }, (error, output) => {
         if (error !== null) reject(error)
         else resolve(output)
       })

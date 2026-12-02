@@ -167,7 +167,7 @@ describe('publish：--all 一次性发布全部插件', () => {
     // 过问的情况下把它顺带推上去。要发就用 --plugin 显式指定，或在交互多选里选。
     await runPublish(['--all'])
 
-    const published = mocks.runCommand.mock.calls.filter(call => call[0] === 'npm')
+    const published = mocks.runCommand.mock.calls.filter(call => call[0] === 'pnpm')
     expect(published).toHaveLength(1)
     expect(String(published[0]?.[2])).toContain('dsh-codex-auth-plugin')
     expect(mocks.askPublishPlugins).not.toHaveBeenCalled()
@@ -176,7 +176,7 @@ describe('publish：--all 一次性发布全部插件', () => {
   it('--plugin 能显式发布只在本机维护的插件', async () => {
     await runPublish(['--plugin', 'alpha'])
 
-    const published = mocks.runCommand.mock.calls.filter(call => call[0] === 'npm')
+    const published = mocks.runCommand.mock.calls.filter(call => call[0] === 'pnpm')
     expect(published).toHaveLength(1)
     expect(String(published[0]?.[2])).toContain('dsh-codebuddy-plugin')
   })

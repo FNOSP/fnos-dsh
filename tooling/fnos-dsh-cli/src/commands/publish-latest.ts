@@ -1,3 +1,4 @@
+import { NPM_OFFICIAL_REGISTRY } from '../core/npm-registry.js'
 import { runCommand } from '../core/process.js'
 
 /**
@@ -23,7 +24,7 @@ export async function npmDistTag(packageName: string, tag: string): Promise<stri
     // `runCommand` 继承 stdio（不回传输出），这里要读值，因此直接用 execFile。
     const { execFile } = await import('node:child_process')
     const { promisify } = await import('node:util')
-    const { stdout } = await promisify(execFile)('npm', ['view', packageName, `dist-tags.${tag}`, '--json'])
+    const { stdout } = await promisify(execFile)('npm', ['view', packageName, `dist-tags.${tag}`, '--json', '--registry', NPM_OFFICIAL_REGISTRY])
     const value: unknown = JSON.parse(stdout.trim() === '' ? 'null' : stdout)
     return typeof value === 'string' && value !== '' ? value : undefined
   } catch {
@@ -36,7 +37,7 @@ export async function npmVersions(packageName: string): Promise<string[]> {
   try {
     const { execFile } = await import('node:child_process')
     const { promisify } = await import('node:util')
-    const { stdout } = await promisify(execFile)('npm', ['view', packageName, 'versions', '--json'])
+    const { stdout } = await promisify(execFile)('npm', ['view', packageName, 'versions', '--json', '--registry', NPM_OFFICIAL_REGISTRY])
     const parsed: unknown = JSON.parse(stdout)
     return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : []
   } catch {
@@ -131,7 +132,7 @@ export async function maintainLatestTag(
   const target = previous?.next ?? previous?.rc
   if (target !== undefined) {
     const source = previous?.next === undefined ? 'rc' : 'next'
-    await runCommand('npm', ['dist-tag', 'add', `${packageName}@${target}`, 'latest'], process.cwd())
+    await runCommand('npm', ['dist-tag', 'add', `${packageName}@${target}`, 'latest', '--registry', NPM_OFFICIAL_REGISTRY], process.cwd())
     console.log(`  latest: ${target} (发布前的 ${source})`)
     return
   }
@@ -152,6 +153,6 @@ export async function maintainLatestTag(
     console.log(`  latest: skip — no previous generation of ${packageName} exists yet`)
     return
   }
-  await runCommand('npm', ['dist-tag', 'add', `${packageName}@${fallback}`, 'latest'], process.cwd())
+  await runCommand('npm', ['dist-tag', 'add', `${packageName}@${fallback}`, 'latest', '--registry', NPM_OFFICIAL_REGISTRY], process.cwd())
   console.log(`  latest: ${fallback} (previous-generation stable, generation rule)`)
 }

@@ -36,36 +36,31 @@ pnpm run publish -- --all --skip-market-index   # 跳过收尾的索引同步
 
 `--all` 与 `--plugin` 同时给出会**直接报错**，不会静默取其一——静默选择会让人以为「只发了指定的那个」而实际发了全部，这类误发无法撤回。
 
-选定后逐个**串行**发布（不并发：同时启动会让 npm 在每个包上各弹一次授权，而首个凭据尚未落盘）。每个包先 `pnpm pack` 出产物并校验 `catalog:` 已解析，再交给 `npm publish`——`npm publish <tgz>` 用 npm 自己的凭据，不受 pnpm 侧凭据问题影响。共享的 `dsh-semi-ui` 包不参与发布。
+选定后逐个**串行**发布（不并发：同时启动会让 `pnpm` 在每个包上各弹一次授权，而首个凭据尚未落盘）。每个包先 `pnpm pack` 出产物并校验 `catalog:` 已解析，再交给 **`pnpm publish`** 上传这份产物。共享的 `dsh-semi-ui` 包不参与发布。
 
-### `pnpm login` 不等于 `npm` 已登录（发布前自检）
+### 发布只认 pnpm 凭据，且只打官方源
 
-发布命令用 **`npm publish`**：只有 pnpm 会解析 `catalog:`，所以包由 `pnpm pack` 打、
-由 `npm` 上传。这意味着**两个工具各自的凭据都要能对上**，而它们读的配置文件不同：
+发布用的是 **`pnpm publish`**：`catalog:` 是 pnpm 的工作区协议，**只有 pnpm 的打包器会
+把它换成真实版本号**，所以打包与上传都由 pnpm 完成，凭据也只需要 pnpm 这一份。
 
-| 工具 | macOS 上的配置位置 |
-| --- | --- |
-| `pnpm` | `~/Library/Preferences/pnpm/config.yaml` |
-| `npm` | `~/.npmrc` |
+历史上曾出现「包由 `pnpm pack` 打、由 `npm publish` 上传」的做法，那要求两个工具各自
+都登录，而它们读的配置文件不同（macOS 上 pnpm 在
+`~/Library/Preferences/pnpm/config.yaml`，npm 在 `~/.npmrc`）。`pnpm login` 只写前者，
+于是 `npm publish` 以 **E404 Not Found** 失败（npm 对无权限的 PUT 不返回 401），文案是
+「could not be found or you do not have permission」——看起来像包不存在。现在不再有这种
+分裂：**发布前只自检 pnpm**，未登录时一个包都不发并给出登录指引。
 
-`pnpm login` 只写 pnpm 那边。此时 `pnpm whoami` 正常、`npm whoami` 返回 401，而
-`npm publish` 的报错是 **E404 Not Found**（npm 对无权限的 PUT 不返回 401），文案是
-「could not be found or you do not have permission」——看起来像包不存在。
+**registry 一律钉死官方源**。发布链路上的 `publish`、`view`、`dist-tag`、`whoami` 都显式
+带 `--registry https://registry.npmjs.org/`，不读当前目录的 `.npmrc`：
 
-发布命令因此加了前置自检：`npm` 未登录时**一个包都不发**并直接给出同步命令。手工修复：
-
-```sh
-npm config set //registry.npmjs.org/:_authToken "$(pnpm config get //registry.npmjs.org/:_authToken)"
-npm whoami # 应打印用户名；仍 401 说明 token 已失效，需要重新签发
-```
-
-若 token 确实失效（`curl -H "Authorization: Bearer <token>" https://registry.npmjs.org/-/whoami`
-返回 401），只能去 npm 网站重新签发——同步命令解决的是「位置不对」，不是「凭据过期」。
+- 镜像是只读缓存，`publish` 打过去会失败；
+- 即便发布成功，若读 dist-tag 走镜像、写 dist-tag 走官方，`latest` 的判定会基于两份
+  不同步的数据，表现为「刚发布却认为 latest 还是旧版」。
 
 ### 插件市场索引由发布命令自动同步
 
 插件市场索引（`docs/public/plugins/market/index.json`）由上游生成器读取 **npm 上已发布版本**的
-tarball 产出，不随源码或 `npm publish` 自动变化。发布命令在全部插件发完后自动重新生成，
+tarball 产出，不随源码或 `pnpm publish` 自动变化。发布命令在全部插件发完后自动重新生成，
 因此不需要手动记这一步。
 
 - 生成器不在本仓库内，位于上游检出。定位顺序：`DSH_DESKTOP_APP_DIR` → 工作区内的
@@ -154,7 +149,7 @@ tarball 里却没有，只有线上消费者会受影响。**以 tarball 为准�
 
 ### 发布前必须重新构建产物（强制性）
 
-`pnpm run publish` 只做 `pnpm pack` + `npm publish`，**不会执行 `pnpm build`**。
+`pnpm run publish` 只做 `pnpm pack` + `pnpm publish`，**不会执行 `pnpm build`**。
 `lib/` 是磁盘上的构建产物，不随源码或 git 提交自动变化——**源码已修不等于线上
 产物已修**。
 
@@ -179,7 +174,7 @@ tar -xzf tnnevol-dsh-<插件>-<版本>.tgz
 症状不变。已发布版本无法撤回，只能补发新版本。
 
 机械保障（另行评估）：给插件加 `prepack` 脚本执行构建，让 `pnpm pack` /
-`npm publish` 不可能发出陈旧产物。
+`pnpm publish` 不可能发出陈旧产物。
 
 ## 发布前必须确认清单里的插件版本已发布到 npm（强制性）
 

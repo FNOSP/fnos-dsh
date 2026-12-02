@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { NPM_OFFICIAL_REGISTRY } from '../src/core/npm-registry.js'
 
 const mocks = vi.hoisted(() => ({
   runCommand: vi.fn(),
@@ -79,7 +80,7 @@ describe('maintainLatestTag：无上一代时优雅跳过', () => {
 
     expect(mocks.runCommand).toHaveBeenCalledWith(
       'npm',
-      ['dist-tag', 'add', '@tnnevol/dsh-codebuddy@0.1.7-rc.2.2', 'latest'],
+      ['dist-tag', 'add', '@tnnevol/dsh-codebuddy@0.1.7-rc.2.2', 'latest', '--registry', NPM_OFFICIAL_REGISTRY],
       expect.anything(),
     )
     log.mockRestore()

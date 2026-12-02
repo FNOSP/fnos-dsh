@@ -5,6 +5,7 @@ import { program } from '../program.js'
 import { repositoryRoot } from '../config/paths.js'
 import { findPluginTarget, pluginTargets, type PluginTarget } from '../config/targets.js'
 import { optionValue } from '../core/args.js'
+import { NPM_OFFICIAL_REGISTRY } from '../core/npm-registry.js'
 import { runCommand } from '../core/process.js'
 import { addBooleanArgs, addOptionalValueArg } from '../core/command-args.js'
 import { maintainLatestTag, npmDistTag } from './publish-latest.js'
@@ -146,16 +147,27 @@ export async function runPublish(args: string[]): Promise<void> {
   for (const target of targets) {
     const packageDirectory = join(repositoryRoot, dirname(target.path))
     console.log(`\nPublishing npm package: ${target.label}`)
-    // 先 pack（解析 catalog: 并校验），再交给 npm 发布——`npm publish <tgz>` 用的是 npm
-    // 自己的凭据，因此不受 pnpm 侧凭据问题影响（实测 `pnpm whoami` 401 而 `npm whoami` 正常）。
-    // **发布前**捕获 next/rc：`npm publish --tag next` 一旦成功，next 就指向新版本，
-    // 事后读到的不是「发布前的 next」。这两个值决定 latest 的落点。
+    // 先 pack（解析 catalog: 并校验），再用 pnpm 发布那个 tarball。
+    //
+    // `catalog:` 是 pnpm 的工作区协议，**只有 pnpm 的打包器会把它换成真实版本**；
+    // npm 的打包器不认识它。这里先 `pnpm pack` 出产物，`pnpm publish <tarball>` 直接
+    // 上传这份产物——两者都由 pnpm 处理，不存在协议泄漏。
+    //
+    // **发布前**捕获 next/rc：一旦发布成功，next 就指向新版本，事后读到的不是
+    // 「发布前的 next」。这两个值决定 latest 的落点。
+    //
+    // **显式指定官方源**：本机常配了镜像，发布必须打到官方 registry（见
+    // `core/npm-registry.ts`）。
     const before = {
       next: await npmDistTag(target.name, 'next'),
       rc: await npmDistTag(target.name, 'rc'),
     }
     const tarball = await packForPublish(packageDirectory)
-    await runCommand('npm', ['publish', tarball, '--tag', 'next', '--access', 'public'], packageDirectory)
+    await runCommand(
+      'pnpm',
+      ['publish', tarball, '--no-git-checks', '--tag', 'next', '--access', 'public', '--registry', NPM_OFFICIAL_REGISTRY],
+      packageDirectory,
+    )
     // 发布后按代际规则维护 `latest`——新代际首版指向上一代最新稳定版，同代际迭代不动（FNOS-012-04）。
     //
     // 维护**失败不得中断整批发布**：`dist-tag` 需要写权限，而 `npm publish` 有浏览器

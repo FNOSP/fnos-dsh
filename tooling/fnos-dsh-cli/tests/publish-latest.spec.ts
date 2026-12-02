@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { generationOf, maintainLatestTag, previousGenerationStable, revisionOf } from '../src/commands/publish-latest.js'
+import { NPM_OFFICIAL_REGISTRY } from '../src/core/npm-registry.js'
 
 /**
  * `latest` 代际维护规则（FNOS-012-04）。
@@ -107,7 +108,7 @@ describe('maintainLatestTag（latest 跟随发布前的 next/rc）', () => {
     distTagCalls.length = 0
     await maintainLatestTag('@tnnevol/dsh-x', '0.2.0-rc.2.6', { next: '0.2.0-rc.2.5' })
     expect(distTagCalls).toEqual([
-      ['dist-tag', 'add', '@tnnevol/dsh-x@0.2.0-rc.2.5', 'latest'],
+      ['dist-tag', 'add', '@tnnevol/dsh-x@0.2.0-rc.2.5', 'latest', '--registry', NPM_OFFICIAL_REGISTRY],
     ])
   })
 
@@ -115,7 +116,7 @@ describe('maintainLatestTag（latest 跟随发布前的 next/rc）', () => {
     distTagCalls.length = 0
     await maintainLatestTag('@tnnevol/dsh-x', '0.2.0-rc.2.6', { rc: '0.2.0-rc.2.4' })
     expect(distTagCalls).toEqual([
-      ['dist-tag', 'add', '@tnnevol/dsh-x@0.2.0-rc.2.4', 'latest'],
+      ['dist-tag', 'add', '@tnnevol/dsh-x@0.2.0-rc.2.4', 'latest', '--registry', NPM_OFFICIAL_REGISTRY],
     ])
   })
 
@@ -126,7 +127,7 @@ describe('maintainLatestTag（latest 跟随发布前的 next/rc）', () => {
       rc: '0.2.0-rc.2.4',
     })
     expect(distTagCalls).toEqual([
-      ['dist-tag', 'add', '@tnnevol/dsh-x@0.2.0-rc.2.5', 'latest'],
+      ['dist-tag', 'add', '@tnnevol/dsh-x@0.2.0-rc.2.5', 'latest', '--registry', NPM_OFFICIAL_REGISTRY],
     ])
   })
 })
