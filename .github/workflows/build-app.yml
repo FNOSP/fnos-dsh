@@ -22,6 +22,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
+      # fnpack 版本集中在这里：缓存 key 与下载 URL 都读它，改一处即可整体切换。
+      FNPACK_VERSION: '1.2.1'
       RELEASE_TAG: ${{ inputs.release_tag }}
       RELEASE_ID: ${{ inputs.release_id }}
       REPOSITORY: ${{ github.repository }}
@@ -40,11 +42,28 @@ jobs:
       - name: Install repository build dependencies
         run: pnpm install --filter @tnnevol/fnos-gateway... --filter @tnnevol/fnos-dsh-cli --frozen-lockfile
 
-      - name: Install fnpack
+      # fnpack 只下载一次：命中缓存就跳过下载（4.9 MB），未命中才拉取并写回缓存。
+      # 缓存的 key 带版本号，升级 fnpack 时改 `FNPACK_VERSION` 即可让旧缓存自然失效。
+      - name: Restore fnpack
+        id: fnpack-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/fnpack-bin/fnpack
+          key: fnpack-${{ runner.os }}-amd64-${{ env.FNPACK_VERSION }}
+
+      - name: Download fnpack
+        if: steps.fnpack-cache.outputs.cache-hit != 'true'
         run: |
-          curl -fsSL https://static2.fnnas.com/fnpack/fnpack-1.2.1-linux-amd64 -o fnpack
-          chmod +x fnpack
-          sudo mv fnpack /usr/local/bin/fnpack
+          mkdir -p ~/.cache/fnpack-bin
+          curl -fsSL "https://static2.fnnas.com/fnpack/fnpack-${FNPACK_VERSION}-linux-amd64" \
+            -o ~/.cache/fnpack-bin/fnpack
+          chmod +x ~/.cache/fnpack-bin/fnpack
+
+      # 每次 runner 都是新环境，`/usr/local/bin` 必须重新链接；这是本地文件操作，微秒级。
+      - name: Expose fnpack
+        run: |
+          chmod +x ~/.cache/fnpack-bin/fnpack
+          sudo ln -sf ~/.cache/fnpack-bin/fnpack /usr/local/bin/fnpack
           fnpack --help
 
       # 只编译 DSH 应用本身，不把仓库内的 DSH 插件打进 FPK。插件由用户在应用内
