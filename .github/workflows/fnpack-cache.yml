@@ -15,7 +15,7 @@ on:
       version:
         description: 'fnpack 版本（如 1.2.1、1.3.3）'
         required: true
-        default: '1.2.1'
+        default: '1.3.3'
 
 permissions:
   contents: read
