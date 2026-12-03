@@ -133,13 +133,9 @@ describe('FPK 产物命名与 CI workflow 一致', () => {
     // 断言必须锁住 runCommand 这一行本身：只写 `, artifactDirectory)` 会被同一函数里
     // 的 `finalizeFpkArtifactInDirectory(app, artifact, artifactDirectory)` 满足，
     // 于是「cwd 改回 dist/」这种回归照样全绿（变异验证实测）。
-    /*
-      调用已改为多行（新增了 `--nosign` 透传），因此断言锁「三要素」而不是整行文本：
-      `fnpack build --directory <stage>` 且 cwd 是产物目录。
-    */
-    expect(BUILD).toMatch(/runCommand\(\s*'fnpack'/u)
-    expect(BUILD).toMatch(/'build',\s*'--directory',\s*stageDirectory/u)
-    expect(BUILD).toMatch(/artifactDirectory,\s*\n\s*\)/u)
+    expect(BUILD).toMatch(
+      /await runCommand\('fnpack', \['build', '--directory', stageDirectory\], artifactDirectory\)/u,
+    )
     expect(BUILD).not.toMatch(/'fnpack', \['build', '--directory', stageDirectory\], appDir\)/u)
     expect(BUILD).not.toMatch(/'fnpack', \['build', '--directory', stageDirectory\], distDirectory\)/u)
   })
