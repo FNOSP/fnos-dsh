@@ -441,6 +441,8 @@ async function buildFpkAppForPlatforms(app: FpkApp, requested?: FpkPlatform[]): 
       await runCommand('fnpack', ['build', '--directory', stageDirectory], artifactDirectory)
     })
     await finalizeFpkArtifactInDirectory(app, artifact, artifactDirectory)
+    // 签名校验放在落名之后：校验的就是最终会交付的那份文件。
+    await assertFpkSigned(join(artifactDirectory, artifact.target))
   }
 
   // 迁移前遗留的历史产物不删（删除不是构建的职权），但要说清它们已不在产物路径上，
@@ -472,6 +474,31 @@ async function buildFpkAppForPlatforms(app: FpkApp, requested?: FpkPlatform[]): 
  * 不能扫目录里「第一个 .fpk」：残留的旧包会排在前面被选中，导致旧包被落成新名字、
  * 新包留在原名，产物名字与内容对不上。
  */
+/**
+ * 断言 FPK 带签名。
+ *
+ * `fnpack` 1.3.x 在缺证书时 `build` 会直接失败，正常不会产出未签名包；但构建链路
+ * 允许换 fnpack 版本（`FNPACK_VERSION`），旧版或某些参数会绕过签名。这里独立校验
+ * 产物本身：必须同时包含 `META-INF/signature.json` 与 `META-INF/developer.crt`，
+ * 缺一即失败——**签名不是可选项**。
+ *
+ * 用 tar 清单而不是 `fnpack` 自己的接口：它没有「只验证不构建」的入口，而归档
+ * 清单就是产物的事实。
+ *
+ * @param fpkPath - 已落名的 FPK 绝对路径。
+ */
+export async function assertFpkSigned(fpkPath: string): Promise<void> {
+  const listing = await captureCommandOutput('tar', ['-tzf', fpkPath], repositoryRoot)
+  if (listing === undefined) {
+    throw new Error(`无法读取 FPK 内容以校验签名：${fpkPath}`)
+  }
+  const entries = new Set(listing.split('\n').map(line => line.trim()).filter(Boolean))
+  const missing = ['META-INF/signature.json', 'META-INF/developer.crt'].filter(entry => !entries.has(entry))
+  if (missing.length > 0) {
+    throw new Error(`FPK 未签名（缺少 ${missing.join('、')}）：${fpkPath}。构建必须产出带签名的包。`)
+  }
+}
+
 async function finalizeFpkArtifactInDirectory(
   app: FpkApp,
   artifact: { base: string; target: string },
