@@ -42,7 +42,7 @@
           "session-log"
         ],
         "sortKeys": {
-          "npm_weekly_downloads": 4359
+          "npm_weekly_downloads": 4905
         }
       },
       "versions": [
@@ -476,7 +476,7 @@
           "usage"
         ],
         "sortKeys": {
-          "npm_weekly_downloads": 1090
+          "npm_weekly_downloads": 1291
         }
       },
       "versions": [
@@ -980,7 +980,7 @@
           "fallback"
         ],
         "sortKeys": {
-          "npm_weekly_downloads": 954
+          "npm_weekly_downloads": 1100
         }
       },
       "versions": [
@@ -1303,7 +1303,7 @@
           "openai-compatible"
         ],
         "sortKeys": {
-          "npm_weekly_downloads": 327
+          "npm_weekly_downloads": 692
         }
       },
       "versions": [
@@ -1595,7 +1595,7 @@
           "design-system"
         ],
         "sortKeys": {
-          "npm_weekly_downloads": 315
+          "npm_weekly_downloads": 678
         }
       },
       "versions": [
@@ -1969,7 +1969,7 @@
           "models"
         ],
         "sortKeys": {
-          "npm_weekly_downloads": 110
+          "npm_weekly_downloads": 502
         }
       },
       "versions": [
@@ -2175,7 +2175,7 @@
           "models"
         ],
         "sortKeys": {
-          "npm_weekly_downloads": 90
+          "npm_weekly_downloads": 469
         }
       },
       "versions": [
