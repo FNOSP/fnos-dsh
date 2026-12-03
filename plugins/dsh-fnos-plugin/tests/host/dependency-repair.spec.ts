@@ -8,6 +8,7 @@ import {
   findStaleExclusions,
   isRebuildableArtifact,
   parseExclusions,
+  quoteUnquotedScopedExclusions,
   rangeAdmitsVersion,
   removeExclusionLines,
   resolveRepairEnvironment,
@@ -447,5 +448,85 @@ describe('修复只管三步：清空豁免、clean、install', () => {
     // 修复路径里不再读发布清单（诊断函数本身除外）。
     const repairFn = HOST.slice(HOST.indexOf('export async function runDependencyRepair'))
     expect(repairFn).not.toContain('manifestPath')
+  })
+})
+
+describe('scope 条目引号修复（8.3.32 遗留的非法 YAML）', () => {
+  /*
+    8.3.32 及更早的合并实现按裸字符串拼接，写出：
+        - @tnnevol/dsh-fnos@8.3.34
+    `@` 是 YAML 保留指示符，整份 pnpm-workspace.yaml 因此不合法，后续
+    `pnpm add` 报 `bad indentation of a sequence entry`。
+  */
+  const workspace = async (body: string): Promise<string> => {
+    const dir = await mkdtemp(join(tmpdir(), 'dsh-fnos-quote-'))
+    const path = join(dir, 'pnpm-workspace.yaml')
+    await writeFile(path, body, 'utf8')
+    return path
+  }
+
+  it('给缺引号的 scope 条目补单引号', async () => {
+    const path = await workspace(`packages:
+  - .
+
+minimumReleaseAgeExclude:
+  - @tnnevol/dsh-fnos@8.3.34
+`)
+    expect(await quoteUnquotedScopedExclusions(path)).toBe(true)
+    const text = await readFile(path, 'utf8')
+    expect(text).toContain("  - '@tnnevol/dsh-fnos@8.3.34'")
+    // 非 scope 条目不加引号。
+    expect(text).toContain('  - .')
+    await rm(join(path, '..'), { recursive: true, force: true })
+  })
+
+  it('已经带引号的条目不重复加引号', async () => {
+    const path = await workspace(`minimumReleaseAgeExclude:
+  - '@tnnevol/dsh-fnos@8.3.34'
+`)
+    expect(await quoteUnquotedScopedExclusions(path)).toBe(false)
+    const text = await readFile(path, 'utf8')
+    expect(text).toContain("'@tnnevol/dsh-fnos@8.3.34'")
+    expect(text).not.toContain("''@")
+    await rm(join(path, '..'), { recursive: true, force: true })
+  })
+
+  it('非 scope 包保持原样', async () => {
+    const path = await workspace(`minimumReleaseAgeExclude:
+  - dshmarket@1.84.0 || 1.84.1
+`)
+    expect(await quoteUnquotedScopedExclusions(path)).toBe(false)
+    const text = await readFile(path, 'utf8')
+    expect(text).toContain('  - dshmarket@1.84.0 || 1.84.1')
+    await rm(join(path, '..'), { recursive: true, force: true })
+  })
+
+  it('同时修多行并保留其余内容', async () => {
+    const path = await workspace(`packages:
+  - .
+
+minimumReleaseAgeExclude:
+  - @tnnevol/a@1.0.0
+  - '@tnnevol/b@2.0.0'
+  - dshmarket@1.84.0
+  - @tnnevol/c@3.0.0
+
+nodeLinker: hoisted
+`)
+    expect(await quoteUnquotedScopedExclusions(path)).toBe(true)
+    const text = await readFile(path, 'utf8')
+    expect(text).toContain("  - '@tnnevol/a@1.0.0'")
+    expect(text).toContain("  - '@tnnevol/b@2.0.0'")
+    expect(text).toContain('  - dshmarket@1.84.0')
+    expect(text).toContain("  - '@tnnevol/c@3.0.0'")
+    expect(text).toContain('nodeLinker: hoisted')
+    await rm(join(path, '..'), { recursive: true, force: true })
+  })
+
+  it('没有该段或文件缺失时安全返回', async () => {
+    const path = await workspace('packages:\n  - .\n')
+    expect(await quoteUnquotedScopedExclusions(path)).toBe(false)
+    expect(await quoteUnquotedScopedExclusions('/nonexistent/pnpm-workspace.yaml')).toBe(false)
+    await rm(join(path, '..'), { recursive: true, force: true })
   })
 })

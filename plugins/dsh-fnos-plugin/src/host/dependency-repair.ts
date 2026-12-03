@@ -21,7 +21,7 @@
  */
 
 import { execFile } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import type {
   DependencyRepairDiagnosis,
@@ -154,6 +154,64 @@ export function parseExclusions(text: string): ParsedExclusion[] {
  * @param version - 目标版本。
  * @returns 放行时为 true。
  */
+/**
+ * 给 `minimumReleaseAgeExclude` 里未加引号的 scope 包条目补单引号。
+ *
+ * 旧版合并实现（8.3.32 及更早）按裸字符串拼接，产出的是：
+ *
+ * ```yaml
+ *   - @tnnevol/dsh-fnos@8.3.34
+ * ```
+ *
+ * `@` 是 YAML 的保留指示符，裸标量不能以它开头，这一行不是合法 YAML。后续任何
+ * `pnpm add` 解析整个 `pnpm-workspace.yaml` 时都会直接失败：
+ *
+ * ```
+ * [ERROR] bad indentation of a sequence entry (10:5)
+ * ```
+ *
+ * 8.3.34 起已删除那份合并实现、改由 pnpm 自己写（它用序列化器，天然带引号），
+ * 但用户设备上可能还留着旧版本写坏的条目。这里只做**格式修复**：只给缺引号的
+ * scope 条目补单引号，不增删条目、不判断冷静期——那仍是 pnpm 的职责。
+ *
+ * @param workspacePath - profile 的 pnpm-workspace.yaml。
+ * @returns 是否发生了改动。
+ */
+export async function quoteUnquotedScopedExclusions(workspacePath: string): Promise<boolean> {
+  let text: string
+  try {
+    text = await readFile(workspacePath, 'utf8')
+  } catch {
+    return false
+  }
+  const newline = text.includes('\r\n') ? '\r\n' : '\n'
+  const lines = text.split(/\r?\n/u)
+  let inSection = false
+  let changed = false
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index]!
+    if (/^minimumReleaseAgeExclude:\s*$/u.test(line)) {
+      inSection = true
+      continue
+    }
+    if (!inSection) continue
+    /* 段结束：列零的非列表行。 */
+    if (/^[^\s#-]/u.test(line)) break
+    /*
+      只匹配「以 `- ` 开头、紧接着 `@`、且没有引号」的条目。
+      已经写成 `- '@scope/pkg@1.0.0'` 的不会命中。
+    */
+    const match = /^(\s*-\s+)(@[^'"].*)$/u.exec(line)
+    if (match !== null) {
+      lines[index] = `${match[1]}'${match[2]}'`
+      changed = true
+    }
+  }
+  if (!changed) return false
+  await writeFile(workspacePath, lines.join(newline), 'utf8')
+  return true
+}
+
 export function rangeAdmitsVersion(range: string, version: string): boolean {
   return range.split('||').some(branch => {
     const pinned = branch.trim()
@@ -462,6 +520,22 @@ export async function runDependencyRepair(
     解析；冷静期的判定与豁免交给 pnpm。
   */
   const removed: readonly DependencyRepairEntry[] = []
+
+  /*
+    **先修 `minimumReleaseAgeExclude` 的 YAML 格式。**
+
+    旧版合并实现（8.3.32 及更早）会产出未加引号的 scope 条目
+    `- @tnnevol/dsh-fnos@8.3.34`，整份 `pnpm-workspace.yaml` 因此不合法，
+    后面任何 `pnpm add` / `pnpm install` 都报
+    `bad indentation of a sequence entry`。这里在重建之前先把引号补齐，
+    否则后面的命令只会重复同一个解析错误。
+
+    只改格式，不碰条目内容与冷静期判定。
+  */
+  const workspaceFile = join(environment.profileDirectory, 'pnpm-workspace.yaml')
+  if (await quoteUnquotedScopedExclusions(workspaceFile)) {
+    log('repair: 已为 minimumReleaseAgeExclude 中缺引号的 scope 条目补上单引号')
+  }
 
   const pnpmBin = environment.pnpmBin
   if (pnpmBin === undefined) {
