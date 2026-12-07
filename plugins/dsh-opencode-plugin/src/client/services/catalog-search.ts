@@ -105,6 +105,27 @@ export function filterCatalogModels(
   return models.filter(model => modelMatchesTerms(model, terms))
 }
 
+/** 模型状态筛选：全部 / 启用 / 禁用。 */
+export type OpenCodeStatusFilter = 'all' | 'enabled' | 'disabled'
+
+/**
+ * 按启用状态过滤目录。
+ *
+ * 「禁用」沿用目录里的展示口径：上游停用与仅官方客户端可用的条目都算禁用，
+ * 它们的开关本来就不可操作。筛选不改动顺序。
+ * @param models - 目录条目。
+ * @param status - 目标状态；`all` 原样返回。
+ * @returns 命中该状态的条目。
+ */
+export function filterModelsByStatus(
+  models: readonly OpenCodeModel[],
+  status: OpenCodeStatusFilter,
+): readonly OpenCodeModel[] {
+  if (status === 'all') return models
+  const disabled = (model: OpenCodeModel): boolean => model.disabled === true || model.clientOnly === true
+  return models.filter(model => disabled(model) === (status === 'disabled'))
+}
+
 /** 模型能力：条目上用图标表达、气泡里逐项列出的五个特性。 */
 export type OpenCodeFeatureId = 'reasoning' | 'tools' | 'image' | 'text' | 'free'
 

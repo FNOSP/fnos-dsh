@@ -367,6 +367,17 @@
   min-width: 160px;
 }
 
+/* 模型状态筛选：全部 / 启用 / 禁用。 */
+.dsh-opencode-status-filter {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-2);
+}
+
 /* 「全部启用」开关：28px 高，固定在右侧（原刷新按钮的位置）。 */
 .dsh-opencode-toggle-all {
   display: inline-flex;
