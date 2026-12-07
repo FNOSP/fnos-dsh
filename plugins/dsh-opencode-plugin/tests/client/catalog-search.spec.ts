@@ -6,6 +6,7 @@ import {
   featureLabelKey,
   filterCatalogModels,
   filterModelsByStatus,
+  isModelEnabled,
   formatTokenCount,
   modelFeatures,
   modelMatchesTerms,
@@ -218,6 +219,19 @@ describe('模型状态筛选', () => {
 
   it('筛选不改动顺序', () => {
     expect(filterModelsByStatus([...entries].reverse(), 'disabled').map(m => m.id)).toEqual(['client-only', 'disabled-go'])
+  })
+
+  it('用户自己关掉的模型归入禁用，并从启用列表移除', () => {
+    const hidden = ['console:active-go']
+    expect(filterModelsByStatus(entries, 'enabled', hidden).map(m => m.id)).toEqual([])
+    expect(filterModelsByStatus(entries, 'disabled', hidden).map(m => m.id)).toEqual(['active-go', 'disabled-go', 'client-only'])
+  })
+
+  it('isModelEnabled 与筛选口径一致', () => {
+    expect(isModelEnabled(entries[0] as OpenCodeModel, [])).toBe(true)
+    expect(isModelEnabled(entries[0] as OpenCodeModel, ['console:active-go'])).toBe(false)
+    expect(isModelEnabled(entries[1] as OpenCodeModel, [])).toBe(false)
+    expect(isModelEnabled(entries[2] as OpenCodeModel, [])).toBe(false)
   })
 })
 

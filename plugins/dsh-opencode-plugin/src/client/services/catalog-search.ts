@@ -5,6 +5,7 @@
  */
 
 import { OPENCODE_REASONING_LEVELS } from '../../contracts/catalog.ts'
+import { modelKey } from '../../contracts/identity.ts'
 import type { OpenCodeApiKind, OpenCodeModel, OpenCodeReasoningLevel } from '../../contracts/catalog.ts'
 import type { OpenCodeLocaleKey } from '../locales.ts'
 
@@ -109,21 +110,40 @@ export function filterCatalogModels(
 export type OpenCodeStatusFilter = 'all' | 'enabled' | 'disabled'
 
 /**
+ * 模型在当前偏好下是否处于启用状态。
+ *
+ * 上游停用、仅官方客户端可用、以及用户自己关掉的模型都算禁用。目录行的
+ * 开关与状态筛选共用这一条判断，避免「开关关着却还在启用列表里」。
+ * @param model - 目录条目。
+ * @param hiddenModels - 用户隐藏的模型键（`plan:id`）。
+ * @returns 启用时为 true。
+ */
+export function isModelEnabled(
+  model: OpenCodeModel,
+  hiddenModels: readonly string[],
+): boolean {
+  return model.disabled !== true
+    && model.clientOnly !== true
+    && !hiddenModels.includes(modelKey(model.plan, model.id))
+}
+
+/**
  * 按启用状态过滤目录。
  *
- * 「禁用」沿用目录里的展示口径：上游停用与仅官方客户端可用的条目都算禁用，
- * 它们的开关本来就不可操作。筛选不改动顺序。
+ * 「禁用」包含上游停用、仅官方客户端可用与用户自己关掉的模型。筛选不改动
+ * 顺序。
  * @param models - 目录条目。
  * @param status - 目标状态；`all` 原样返回。
+ * @param hiddenModels - 用户隐藏的模型键；缺省按空列表处理。
  * @returns 命中该状态的条目。
  */
 export function filterModelsByStatus(
   models: readonly OpenCodeModel[],
   status: OpenCodeStatusFilter,
+  hiddenModels: readonly string[] = [],
 ): readonly OpenCodeModel[] {
   if (status === 'all') return models
-  const disabled = (model: OpenCodeModel): boolean => model.disabled === true || model.clientOnly === true
-  return models.filter(model => disabled(model) === (status === 'disabled'))
+  return models.filter(model => isModelEnabled(model, hiddenModels) === (status === 'enabled'))
 }
 
 /** 模型能力：条目上用图标表达、气泡里逐项列出的五个特性。 */
