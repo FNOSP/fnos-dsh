@@ -77,8 +77,12 @@ export function catalogViewFromError(
   }
 }
 
-/** 一次读取的入口：`force` 会打到上游，`silent` 表示轮询触发的后台刷新。 */
-export type CatalogLoader = (force: boolean, silent: boolean) => void
+/**
+ * 一次读取的入口：`force` 会打到上游，`silent` 表示轮询触发的后台刷新。
+ *
+ * @returns 本次读取是否成功；手动刷新据此决定是否弹出成功提示。
+ */
+export type CatalogLoader = (force: boolean, silent: boolean) => Promise<boolean>
 
 /** 目录读取的依赖。 */
 export interface OpenCodeCatalogSnapshotOptions {
@@ -110,21 +114,23 @@ export function useCatalogSnapshot(options: OpenCodeCatalogSnapshotOptions): {
   const load = useCallback<CatalogLoader>((force, silent) => {
     // 异步函数体内的 setState 不触发 lint 的「effect 内同步 setState」告警，
     // 与原有目录卡的写法一致。
-    const run = async (): Promise<void> => {
+    const run = async (): Promise<boolean> => {
       const seq = ++sequenceRef.current
       if (!silent) {
         setView(current => ({ ...current, status: 'loading', refreshing: force }))
       }
       try {
         const next = force ? await refreshCatalog() : await readCatalog()
-        if (seq !== sequenceRef.current) return
+        if (seq !== sequenceRef.current) return false
         setView(catalogViewFromResponse(next, fallbackRef.current))
+        return true
       } catch (error) {
-        if (seq !== sequenceRef.current) return
+        if (seq !== sequenceRef.current) return false
         setView(current => catalogViewFromError(current, errorMessage(error, fallbackRef.current)))
+        return false
       }
     }
-    void run()
+    return run()
   }, [])
 
   useEffect(() => {

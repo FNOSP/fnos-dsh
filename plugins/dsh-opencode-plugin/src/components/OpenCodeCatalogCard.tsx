@@ -13,6 +13,7 @@ import {
   DshSpin,
   DshSwitch,
   DshTag,
+  DshToast,
   DshTooltip,
 } from '@tnnevol/dsh-semi-ui'
 import type { OpenCodeModel } from '../contracts/catalog.ts'
@@ -221,6 +222,12 @@ export function OpenCodeCatalogCard({
     }
   }
 
+  /** 手动刷新：成功后用 toast 告知，页面不再出现多余的加载文案。 */
+  const handleRefresh = async (): Promise<void> => {
+    const ok = await load(true, false)
+    if (ok) DshToast.success({ content: t('catalogRefreshSucceeded') })
+  }
+
   return (
     <section className="dsh-opencode-card" aria-labelledby="dsh-opencode-catalog-title">
       <header className="dsh-opencode-card-header">
@@ -257,7 +264,7 @@ export function OpenCodeCatalogCard({
         </div>
       )}
 
-      {view.status === 'loading' ? (
+      {view.status === 'loading' && catalog === undefined ? (
         <div className="dsh-opencode-status-row" role="status">
           <DshSpin size="small" />
           <span>{t('catalogLoading')}</span>
@@ -274,7 +281,7 @@ export function OpenCodeCatalogCard({
             size="small"
             icon={<DshIconRefresh />}
             loading={view.refreshing}
-            onClick={() => { load(true, false) }}
+            onClick={() => { void handleRefresh() }}
           >
             {t('catalogRetry')}
           </DshButton>
@@ -325,7 +332,7 @@ export function OpenCodeCatalogCard({
                 icon={<DshIconRefresh aria-hidden="true" />}
                 loading={view.refreshing}
                 aria-label={t('catalogRefresh')}
-                onClick={() => { load(true, false) }}
+                onClick={() => { void handleRefresh() }}
               />
             </DshTooltip>
             <DshInput

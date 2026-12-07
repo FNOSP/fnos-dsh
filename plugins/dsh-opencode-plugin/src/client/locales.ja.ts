@@ -85,6 +85,7 @@ export const ja: { [Key in OpenCodeLocaleKey]: string } = {
   catalogRefresh: '更新',
   catalogRetry: '再試行',
   catalogRefreshing: '更新しています…',
+  catalogRefreshSucceeded: 'モデルカタログを更新しました',
   catalogUpdatedAt: '{time} に更新',
   catalogEmpty: '現在利用できる OpenCode モデルはありません。',
   catalogLoadFailed: 'モデルカタログを読み込めませんでした。',
