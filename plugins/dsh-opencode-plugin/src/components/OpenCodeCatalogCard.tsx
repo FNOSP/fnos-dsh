@@ -27,6 +27,7 @@ import {
   modelFeatures,
   reasoningLevelLabelKey,
   supportedFeatureIds,
+  withAllModelsVisibility,
   withModelVisibility,
 } from '../client/services/catalog-search.ts'
 import { modelsWithToolLimit } from '../client/services/model-limits.ts'
@@ -181,6 +182,11 @@ export function OpenCodeCatalogCard({
   const hiddenSet = new Set(hiddenModels)
   const models = catalog?.models ?? []
   const filtered = filterCatalogModels(models, query)
+  // 「全部启用」只覆盖可切换的模型：停用与仅官方客户端可用的条目本来就不能选。
+  const selectableKeys = models
+    .filter(model => model.disabled !== true && model.clientOnly !== true)
+    .map(model => modelKey(model.plan, model.id))
+  const allModelsEnabled = selectableKeys.length > 0 && selectableKeys.every(key => !hiddenSet.has(key))
   // 上游有工具数量上限的模型：不裁剪，只在设置页提示可能的 400 原因。
   const toolLimited = modelsWithToolLimit(models)
   const updatedAt = formatTimestamp(catalog?.fetchedAt)
@@ -193,6 +199,20 @@ export function OpenCodeCatalogCard({
     try {
       await preferences.save({
         hiddenModels: withModelVisibility(hiddenModels, modelKey(model.plan, model.id), visible),
+      })
+    } catch (error) {
+      setVisibilityError(errorMessage(error, t('catalogSaveFailed')))
+    } finally {
+      setSavingVisibility(false)
+    }
+  }
+
+  const toggleAllModels = async (enabled: boolean): Promise<void> => {
+    setVisibilityError(undefined)
+    setSavingVisibility(true)
+    try {
+      await preferences.save({
+        hiddenModels: withAllModelsVisibility(hiddenModels, selectableKeys, enabled),
       })
     } catch (error) {
       setVisibilityError(errorMessage(error, t('catalogSaveFailed')))
@@ -295,17 +315,8 @@ export function OpenCodeCatalogCard({
               </span>
             </div>
           )}
-          {/* 搜索与刷新固定在列表上方，列表内部滚动时它们不跟着走。 */}
+          {/* 刷新、搜索与「全部启用」固定在列表上方，列表内部滚动时它们不跟着走。 */}
           <div className="dsh-opencode-catalog-controls">
-            <DshInput
-              className="dsh-opencode-search"
-              value={query}
-              placeholder={t('catalogSearch')}
-              aria-label={t('catalogSearch')}
-              prefix={<DshIconSearch />}
-              showClear
-              onChange={(value: string) => { setQuery(value) }}
-            />
             <DshTooltip content={t('catalogRefresh')}>
               <DshIconButton
                 size="small"
@@ -317,6 +328,25 @@ export function OpenCodeCatalogCard({
                 onClick={() => { load(true, false) }}
               />
             </DshTooltip>
+            <DshInput
+              className="dsh-opencode-search"
+              value={query}
+              placeholder={t('catalogSearch')}
+              aria-label={t('catalogSearch')}
+              prefix={<DshIconSearch />}
+              showClear
+              onChange={(value: string) => { setQuery(value) }}
+            />
+            <label className="dsh-opencode-toggle-all">
+              <span>{t('catalogToggleAllModels')}</span>
+              <DshSwitch
+                size="small"
+                checked={allModelsEnabled}
+                disabled={!preferencesLoaded || selectableKeys.length === 0 || savingVisibility}
+                aria-label={t('catalogToggleAllModels')}
+                onChange={(next: boolean) => { void toggleAllModels(next) }}
+              />
+            </label>
           </div>
 
           {visibilityError === undefined ? null : <p className="dsh-opencode-error" role="alert">{visibilityError}</p>}

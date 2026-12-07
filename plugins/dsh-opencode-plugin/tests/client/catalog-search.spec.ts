@@ -13,6 +13,7 @@ import {
   searchTerms,
   supportedFeatureIds,
   supportsImageInput,
+  withAllModelsVisibility,
   withModelVisibility,
 } from '../../src/client/services/catalog-search.ts'
 import type { OpenCodeFeatureId } from '../../src/client/services/catalog-search.ts'
@@ -203,6 +204,19 @@ describe('模型显隐写入', () => {
 
   it('重复隐藏不产生重复项', () => {
     expect(withModelVisibility(['gpt-5'], 'gpt-5', false)).toEqual(['gpt-5'])
+  })
+
+  it('一键全部禁用：追加全部可切换键且不产生重复', () => {
+    expect(withAllModelsVisibility(['old'], ['go:a', 'console:b'], false)).toEqual(['old', 'go:a', 'console:b'])
+    expect(withAllModelsVisibility(['go:a'], ['go:a', 'go:b'], false)).toEqual(['go:a', 'go:b'])
+  })
+
+  it('一键全部启用：只移除本次传入的键，保留其余历史键', () => {
+    expect(withAllModelsVisibility(['go:a', 'go:b', 'console:c'], ['go:a', 'go:b'], true)).toEqual(['console:c'])
+  })
+
+  it('一键全部启用不改动空列表', () => {
+    expect(withAllModelsVisibility([], ['go:a'], true)).toEqual([])
   })
 })
 

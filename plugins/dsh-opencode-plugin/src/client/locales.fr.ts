@@ -89,6 +89,7 @@ export const fr: { [Key in OpenCodeLocaleKey]: string } = {
   catalogSearchEmpty: 'Aucun modèle ne correspond à cette recherche.',
   catalogConsoleError: "Le catalogue Console n'a pas pu être lu, le catalogue public est donc utilisé : {message}",
   catalogVisibleSwitch: 'Afficher dans le sélecteur de modèles',
+  catalogToggleAllModels: 'Activer tous les modèles',
   catalogDisabledTag: 'Désactivé',
   catalogDeprecatedTag: 'Obsolète',
   catalogFeatureReasoning: 'Raisonnement',
