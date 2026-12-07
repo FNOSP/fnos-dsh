@@ -74,10 +74,10 @@ export const ko: { [Key in OpenCodeLocaleKey]: string } = {
   unitMinute: '분',
 
   catalogTitle: '모델 카탈로그',
-  catalogIntro: 'OpenCode가 이 계정에 제공하는 모델입니다. 이름 뒤의 접미사는 과금 출처를 나타냅니다(go는 Go 구독, console은 Console 종량제). 스위치를 끄면 모델 선택기에서 숨겨집니다.',
+  catalogIntro: '접미사는 과금 출처를 나타냅니다(go는 Go 구독, console은 Console 종량제). 스위치로 모델 선택기 표시 여부를 전환합니다.',
   catalogEstimatedRequests: '5시간당 예상 요청 수',
   catalogEstimatedUnlimited: '무제한',
-  catalogEstimatedSource: '5시간당 예상 요청 수는 OpenCode Go 공식 limits 페이지 기준입니다.',
+  catalogEstimatedSource: '예상 요청 수는 공식 limits 기준입니다.',
   catalogEstimatedSourceLink: 'OpenCode Go limits',
   catalogLoading: '모델 카탈로그를 불러오는 중…',
   catalogSourceConsole: '계정 설정',

@@ -74,10 +74,10 @@ export const ja: { [Key in OpenCodeLocaleKey]: string } = {
   unitMinute: '分',
 
   catalogTitle: 'モデルカタログ',
-  catalogIntro: 'OpenCode がこのアカウント向けに公開しているモデルです。名前の後ろの接尾辞は課金元を示します（go は Go サブスクリプション、console は Console の従量課金）。スイッチを切るとモデル選択画面に表示されなくなります。',
+  catalogIntro: '接尾辞は課金元を示します（go は Go サブスクリプション、console は Console の従量課金）。スイッチでモデル選択画面への表示を切り替えます。',
   catalogEstimatedRequests: '推定リクエスト数 / 5 時間',
   catalogEstimatedUnlimited: '無制限',
-  catalogEstimatedSource: '5 時間あたりの推定リクエスト数は OpenCode Go 公式の limits ページに準拠します。',
+  catalogEstimatedSource: '推定リクエスト数は公式 limits に準拠します。',
   catalogEstimatedSourceLink: 'OpenCode Go の limits',
   catalogLoading: 'モデルカタログを読み込んでいます…',
   catalogSourceConsole: 'アカウント設定',

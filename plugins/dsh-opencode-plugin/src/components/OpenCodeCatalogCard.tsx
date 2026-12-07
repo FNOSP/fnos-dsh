@@ -240,7 +240,24 @@ export function OpenCodeCatalogCard({
       <header className="dsh-opencode-card-header">
         <div className="dsh-opencode-card-heading">
           <h3 id="dsh-opencode-catalog-title" className="dsh-opencode-card-title">{t('catalogTitle')}</h3>
-          <p className="dsh-opencode-card-desc">{t('catalogIntro')}</p>
+          <p className="dsh-opencode-card-desc">
+            {t('catalogIntro')}
+            {entitlement?.estimates === undefined ? null : (
+              <>
+                {' '}
+                {t('catalogEstimatedSource')}
+                {' '}
+                <a
+                  className="dsh-opencode-link"
+                  href={entitlement.estimates.sourceUrl}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                >
+                  {t('catalogEstimatedSourceLink')}
+                </a>
+              </>
+            )}
+          </p>
         </div>
         <div className="dsh-opencode-card-actions">
           {catalog === undefined ? null : (
@@ -480,21 +497,6 @@ export function OpenCodeCatalogCard({
                 })}
               </ul>
             </div>
-          )}
-          {/* 额度口径溯源：估算表是内置快照，注明抓取日期与官方表地址。 */}
-          {entitlement?.estimates === undefined ? null : (
-            <p className="dsh-opencode-muted">
-              {t('catalogEstimatedSource')}
-              {' '}
-              <a
-                className="dsh-opencode-link"
-                href={entitlement.estimates.sourceUrl}
-                target="_blank"
-                rel="noreferrer noopener"
-              >
-                {t('catalogEstimatedSourceLink')}
-              </a>
-            </p>
           )}
         </>
       )}

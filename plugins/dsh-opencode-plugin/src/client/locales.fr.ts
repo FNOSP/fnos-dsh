@@ -71,10 +71,10 @@ export const fr: { [Key in OpenCodeLocaleKey]: string } = {
   unitMinute: ' min',
 
   catalogTitle: 'Catalogue de modèles',
-  catalogIntro: "Modèles publiés par OpenCode pour ce compte. Le suffixe indique la source de facturation : go pour l'abonnement Go, console pour le paiement à l'usage de Console. Désactivez un modèle pour le masquer du sélecteur.",
+  catalogIntro: "Le suffixe indique la source de facturation : go pour l’abonnement Go, console pour le paiement à l’usage de Console. L’interrupteur contrôle l’affichage dans le sélecteur.",
   catalogEstimatedRequests: 'Requêtes est. / 5 h',
   catalogEstimatedUnlimited: 'Illimitées',
-  catalogEstimatedSource: "Les requêtes estimées sur 5 h suivent la page officielle des limites d'OpenCode Go.",
+  catalogEstimatedSource: "Les requêtes estimées suivent les limites officielles.",
   catalogEstimatedSourceLink: 'Limites OpenCode Go',
   catalogLoading: 'Chargement du catalogue de modèles…',
   catalogSourceConsole: 'Configuration du compte',
