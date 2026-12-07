@@ -17,7 +17,7 @@ dsh plugin --profile web add @tnnevol/dsh-opencode@8.3.36
 ## 登录
 
 1. 在 DSH 左侧打开「插件」，进入 `OpenCode` 详情页。
-2. 账号卡片点「设备码登录」，页面会显示一次性代码、复制按钮与验证地址。
+2. 账号卡片点「登录 OpenCode」，默认走设备码流程，页面会显示一次性代码、复制按钮与验证地址。
 3. 在浏览器打开验证地址，输入一次性代码并确认；授权完成后返回 DSH，账号卡片变为已登录，显示账号与组织。
 4. 设备码不可用时，可在同一卡片改用 **Console 服务账号 API Key** 登录。
 
@@ -27,13 +27,13 @@ flowchart TD
   B --> C[复制一次性代码]
   C --> D[在浏览器验证页输入代码并确认]
   D --> E[返回 DSH：账号卡片显示已登录]
-  E --> F[模型选择器出现一个 OpenCode 供应商]
+  E --> F[模型选择器出现一个 OpenCode Console 供应商]
   F --> G[插件读取账号套餐：Go / Go Plus / Go Teams / 仅按量]
   G --> H[只展示属于该套餐的模型，Go 侧按官方 limits 表倒序]
   H --> I[选择模型开始对话]
 ```
 
-同一时间只保留一个 Console 账号；账号卡片提供「退出登录」，退出后 `OpenCode` 供应商不再出现在模型选择器。**已登录时账号卡片不再显示「使用 API Key 登录」入口**，需要切换登录方式时先退出登录。
+同一时间只保留一个 Console 账号；账号卡片提供「退出登录」，退出后 `OpenCode Console` 供应商不再出现在模型选择器。**已登录时账号卡片不再显示「使用 API Key 登录」入口**，需要切换登录方式时先退出登录。
 
 ## 模型
 
@@ -41,7 +41,7 @@ flowchart TD
 
 | 供应商 | 路由 | 模型来源 | 计费与限制 |
 | --- | --- | --- | --- |
-| `OpenCode` | `dsh-opencode` | 按量侧来自 `https://opencode.ai/inference/v1/models` 与公开目录 `opencode` 段，套餐侧来自 `https://opencode.ai/inference/go/v1/models` 与公开目录 `opencode-go` 段；2026-11-05 实测合计 109 个（按量 80 / Go 29） | **只展示当前账号套餐所属的一侧**：有 Go 订阅（Go / Go Plus / Go Teams）时只出现 `· go` 模型，仅按量的账号只出现 `· console` 模型。`· console` 按 token 计费需 Console 余额；`· go` 受套餐额度约束，OAuth 与 API Key 均可调用 |
+| `OpenCode Console` | `dsh-opencode` | 按量侧来自 `https://opencode.ai/inference/v1/models` 与公开目录 `opencode` 段，套餐侧来自 `https://opencode.ai/inference/go/v1/models` 与公开目录 `opencode-go` 段；2026-12-07 实测 chat 模型按量 83 个、Go 32 个，其中 15 个同名 | **只展示当前账号套餐所属的一侧**：有 Go 订阅（Go / Go Plus / Go Teams）时只出现 `· go` 模型，仅按量的账号只出现 `· console` 模型。`· console` 按 token 计费需 Console 余额；`· go` 受套餐额度约束，OAuth 与 API Key 均可调用 |
 
 两类来源分别以自己的**实时模型清单（活 roster）**为全集；清单不可用时回退公开目录对应段，再失败时使用内置目录或保留上一份可用目录。详情页会说明当前目录来源。
 
@@ -67,7 +67,7 @@ flowchart TD
 
 Go 侧模型集合与官方 [Go limits 表](https://opencode.ai/console/go#limits)**一模一样**，顺序只取该表的**倒序**：官方表有多少模型，目录就展示多少；官方表是什么顺序，目录就按相反顺序排列。
 
-- 官方 `#limits` 表当前列 31 个 `type=chat` 模型；`decision` / `embedding` 走独立端点，不进入 DSH 对话目录。
+- 官方 `#limits` 表当前列 32 个 `type=chat` 模型（2026-12-07 实测）；`decision` / `embedding` 走独立端点，不进入 DSH 对话目录。
 - 不额外引入模型取舍或排序规则：官方表里的模型全部保留，官方表的顺序整体反转。
 - 预计请求数仍按官方页面同一套算法展示，用于说明各行额度；它不另行改写排序规则。
 - 表按套餐档位区分：Go（$10/月）、Go Plus（$40/月）、Go Teams（$20/成员/月），插件按账号实际档位取对应的 `go.monthly_usage` 那一档。
@@ -122,11 +122,11 @@ Go 侧模型集合与官方 [Go limits 表](https://opencode.ai/console/go#limit
 | `· console` | `/inference/openai/v1` | `/inference/openai/v1` | `/inference/anthropic` | `/inference/google/v1beta` |
 | `· go` | `/inference/go/openai/v1` | `/inference/go/openai/v1` | `/inference/go/anthropic` | `/inference/go/google/v1beta` |
 
-这套映射已与官方 `opencode` 1.19.4 命令行逐模型核对：两个来源共 110 个可对照模型，协议族与端点全部一致。
+这套映射在 2026-11-05 与官方 `opencode` 1.19.4 命令行逐模型核对过：当时两个来源共 110 个可对照模型，协议族与端点全部一致。
 
 ### 端点策略
 
-同名模型在两类来源里都存在时（当前 21 个），请求走哪一组端点由**推理端点**设置决定：
+同名模型在两类来源里都存在时（2026-12-07 实测 15 个），请求走哪一组端点由**推理端点**设置决定：
 
 | 取值 | 行为 |
 | --- | --- |
@@ -134,7 +134,7 @@ Go 侧模型集合与官方 [Go limits 表](https://opencode.ai/console/go#limit
 | `go` | 共用模型统一打 Go 端点，消耗套餐额度 |
 | `console` | 共用模型统一打按量端点，消耗 Console 余额（保持该历史取值，等价于「Console 按量端点」） |
 
-只切换**目标端点也存在**的模型：只出现在单一来源的模型（如按量侧的 `big-pickle`、Go 侧的 `beam-free`）保持原生端点。强行改到另一端点上游会直接返回 `Model is unavailable.`，实测确认。
+只切换**目标端点也存在**的模型：只出现在单一来源的模型（如按量侧的 `big-pickle`、Go 侧的 `beam-contributor`）保持原生端点。强行改到另一端点上游会直接返回 `Model is unavailable.`，实测确认。
 
 同一模型在两个来源的协议不同时（如 `minimax-m3`）也不切换——端点按协议族固定，换过去就是错端点。
 
@@ -149,15 +149,16 @@ Go 侧模型集合与官方 [Go limits 表](https://opencode.ai/console/go#limit
 
 - **固定高度、内部滚动**：只有模型列表区滚动，搜索框与刷新按钮固定在工具栏，长目录不会把整页撑高。
 - **来源标识**：每行模型名带 `· console` 或 `· go` 后缀。
-- **整侧归属过滤**：只保留账号套餐所属的一侧（详见上文「套餐识别与归属过滤」）。Go 侧只收 `type=chat` 的模型（官方 `#limits` 表口径，2026-11-27 实测 31 条），`decision` / `embedding` 不进入对话目录；仅按量侧仍按原口径展示。模型选择器与详情页目录卡片口径一致。
+- **整侧归属过滤**：只保留账号套餐所属的一侧（详见上文「套餐识别与归属过滤」）。Go 侧只收 `type=chat` 的模型（官方 `#limits` 表口径，2026-12-07 实测 32 条），`decision` / `embedding` 不进入对话目录；仅按量侧仍按原口径展示。模型选择器与详情页目录卡片口径一致。
 - **额度标注**：Go 侧每行显示该模型在本档套餐下的预计 5 小时请求数（官方标为 ∞ 的显示「不限量」）。账号清单未返回的停用模型，额度与价格按公开清单补齐，因此排序与启用状态无关。
 - **排序**：Go 侧模型集合与官方 `#limits` 表一致，顺序为该表的倒序；仅按量侧仍为「免费优先、上架时间降序 → 付费按单价升序」。启用/停用状态不参与排序，关闭某个模型不会改变它在列表中的位置。模型选择器与目录卡片顺序一致，刷新后不抖动。
 - **搜索**：按模型名称、标识、家族、描述或协议族过滤，结果即时更新。
 - **隐藏**：逐个模型开关，按 `plan:id` 记录，隐藏后该模型不再出现在模型选择器；重新打开后恢复。
-- **仅官方客户端可用的免费模型按停用展示**：Console 按量侧的免费模型（`big-pickle`、`*-free` 等）只能由官方 OpenCode 客户端调用，插件在目录里保留条目并标记「已停用 + 仅 OpenCode 客户端可用」，开关不可操作，也**不进入模型选择器**；卡片顶部有统一提示说明原因。Go 套餐内含的免费模型（`beam-free · go`）不受影响，正常可选。
-- **工具数量上限只提示、不裁剪**：`beam-free` 限制单次请求最多 128 个工具，启用较多插件或 MCP 后请求会超限并返回 HTTP 400（`Invalid value for 'tools': maximum number of items is 128`）。插件不对工具做裁剪——裁剪会让模型在不知情的情况下少看见能力，排错更难；目录卡片顶部会给出这条提示，需要时可减少启用的插件/MCP 或改用其它模型。
-- **地区受限模型不禁用**：如 `beam-free`、`cat-jam-free` 在部分地区不可用，插件照常列出，选中后按上游返回的地区错误提示。
-- **刷新**：搜索框右侧的图标按钮会立即重新读取两类来源的目录与账号套餐，并显示获取时间；悬浮图标可看到「刷新」提示。
+- **全部启用 / 禁用**：工具栏右侧的开关可以一次打开或关闭全部可切换模型；停用与仅官方客户端可用的条目不参与，已有的隐藏记录不会被误删。
+- **仅官方客户端可用的免费模型按停用展示**：Console 按量侧的免费模型（`big-pickle`、`*-free` 等）只能由官方 OpenCode 客户端调用，插件在目录里保留条目并标记「已停用 + 仅 OpenCode 客户端可用」，开关不可操作，也**不进入模型选择器**；卡片顶部有统一提示说明原因。Go 套餐内含的免费模型（`beam-contributor · go`）不受影响，正常可选。
+- **工具数量上限只提示、不裁剪**：`beam-contributor`（原 `beam-free`）限制单次请求最多 128 个工具，启用较多插件或 MCP 后请求会超限并返回 HTTP 400（`Invalid value for 'tools': maximum number of items is 128`）。插件不对工具做裁剪——裁剪会让模型在不知情的情况下少看见能力，排错更难；目录卡片顶部会给出这条提示，需要时可减少启用的插件/MCP 或改用其它模型。
+- **地区受限模型不禁用**：如 `beam-contributor`、`muse-spark-1.2-contributor`、`muse-spark-1.3-contributor` 在部分地区不可用，插件照常列出，选中后按上游返回的地区错误提示。
+- **刷新**：工具栏左侧的图标按钮会立即重新读取两类来源的目录与账号套餐，并显示获取时间；悬浮图标可看到「刷新」提示，成功后弹出「模型目录已刷新」提示。
 
 目录刷新失败时保留上一份可用目录，不把已经能用的模型清空；某类来源失败不影响另一类。
 
@@ -200,18 +201,18 @@ Go 侧模型集合与官方 [Go limits 表](https://opencode.ai/console/go#limit
 | 用量胶囊 | 输入区右侧胶囊的显隐策略；`auto` 在选中任意 `OpenCode` 模型（`· go` 或 `· console`）时生效 | `auto` / `always` / `off` | `auto` |
 | 推理端点 | 共用模型使用哪一组上游端点：`auto` 跟随账号套餐（有 Go 订阅用 Go 端点、仅按量用按量端点、未知按 Go 端点），也可固定为 Go 或按量端点 | `auto` / `go` / `console` | `auto` |
 | 自动刷新间隔 | 目录与额度的后台刷新周期（分钟）；`0` 表示关闭自动刷新 | 0–240 | 15 |
-| 隐藏的模型 | 在模型选择器中隐藏的模型，按 `plan:id` 记录（如 `console:big-pickle`、`go:mimo-v2.6-flash`）。记录格式不随套餐切换改变：退订/续订后同一模型的隐藏设置仍然有效 | 逐模型开关 | 空 |
+| 隐藏的模型 | 在模型选择器中隐藏的模型，按 `plan:id` 记录（如 `console:big-pickle`、`go:mimo-v2.6-flash`）。记录格式不随套餐切换改变：退订/续订后同一模型的隐藏设置仍然有效。目录工具栏右侧的总开关可一次全部显示或隐藏 | 逐模型开关、全部启用/禁用 | 空 |
 
 ## 已知约束
 
 - **需要能直连 `opencode.ai`**：登录、模型目录、套餐额度与模型调用都发往该域名（公开目录在 `models.opencode.ai`）。运行环境无法访问时，登录与目录会给出连接失败提示。
 - **Console 按量模型需要余额**：余额不足时上游返回 402 `Insufficient account funds`，模型目录仍可读取，但对话无法完成；插件不自动重试，充值后重试即可。
-- **Console 免费模型只允许在 OpenCode 客户端使用**：`big-pickle`、`*-free` 等按量免费模型的上游调用返回 403 `FreeTierError`，因此插件在目录卡片中把它们按「已停用 + 仅 OpenCode 客户端可用」展示，并**不放进模型选择器**；卡片顶部有统一提示说明原因。Go 套餐内含的免费模型不受此限制（`beam-free · go` 可正常选择）。
-- **地区受限模型按上游限制处理**：如 `beam-free`、`cat-jam-free` 在部分地区返回 403 `RegionError`。插件不在后台禁用这类模型，选中后按上游返回的错误提示用户。
+- **Console 免费模型只允许在 OpenCode 客户端使用**：`big-pickle`、`*-free` 等按量免费模型的上游调用返回 403 `FreeTierError`，因此插件在目录卡片中把它们按「已停用 + 仅 OpenCode 客户端可用」展示，并**不放进模型选择器**；卡片顶部有统一提示说明原因。Go 套餐内含的免费模型不受此限制（`beam-contributor · go` 可正常选择）。
+- **地区受限模型按上游限制处理**：如 `beam-contributor`、`muse-spark-1.2-contributor`、`muse-spark-1.3-contributor` 在部分地区返回 403 `RegionError`。插件不在后台禁用这类模型，选中后按上游返回的错误提示用户。
 - **OpenCode Go 套餐按模型月度上限计算额度**：额度由 OpenCode 按套餐与模型的月度上限计算，插件只做展示，不参与计费或换算金额；OAuth 与 Console 服务账号 API Key 均可调用 Go 模型。
 - **路由使用 `dsh-` 前缀**：插件只注册 `dsh-opencode`，与手工配置的 `opencode` / `opencode-go` 并存；不要为同一用途再手工创建同名 `dsh-opencode` 路由。
 - **图片生成、视频生成模型不参与对话**：它们与 DSH 对话所需的文本输入协议不同，不在本插件范围内。
-- **部分模型受地区限制**：`gpt-6-luna`、`muse-spark-*`、`beam-free` 等模型在部分国家/地区返回 403（`unsupported_country_region_territory` / `RegionError`）；目录仍会展示，调用失败时按上游错误提示，插件不提供绕过方式。
+- **部分模型受地区限制**：`muse-spark-1.2-contributor`、`muse-spark-1.3-contributor`、`beam-contributor` 在部分国家/地区返回 403（`unsupported_country_region_territory` / `RegionError`）；目录仍会展示，调用失败时按上游错误提示，插件不提供绕过方式。
 - **Google Generative AI 需要工作空间隐私设置**：Gemini 模型要求 Console 工作空间允许「会用于训练的付费端点」，否则上游返回 400；这是工作空间级设置，插件无法代为开启。
 
 ## 常见问题
@@ -240,7 +241,7 @@ Go 侧模型集合与官方 [Go limits 表](https://opencode.ai/console/go#limit
 
 - **402 `Insufficient account funds`**：Console 余额不足，需要在 OpenCode Console 充值后重试。
 - **403 `FreeTierError`**：只出现在按量免费模型上，只允许在 OpenCode 客户端内使用，DSH 无法调用。这类模型已在目录卡片中按「已停用」展示且不进入选择器，正常流程下不会触发；若通过历史会话残留选择到它，改用付费按量模型或 `· go` 模型即可。
-- **403 `RegionError`**：该模型不在当前地区可用（如 `beam-free`、`cat-jam-free`），换用其它模型即可。
+- **403 `RegionError`**：该模型不在当前地区可用（如 `beam-contributor`、`muse-spark-*`），换用其它模型即可。
 
 这些都是上游策略，不是插件缺陷；插件不会自动重试或绕过限制。
 
