@@ -13,7 +13,7 @@
 ## 安装
 
 ```sh
-dsh plugin --profile web add @tnnevol/dsh-zcode@8.3.35
+dsh plugin --profile web add @tnnevol/dsh-zcode@8.3.36
 ```
 
 安装后重启 DSH Web profile。插件版本信息见[插件总览](/plugins/)。
