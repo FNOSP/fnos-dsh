@@ -296,10 +296,14 @@ export function OpenCodeAccountCard({ t, timer, entitlement }: OpenCodeAccountCa
           <p className="dsh-opencode-card-desc">{t('accountIntro')}</p>
         </div>
         <div className="dsh-opencode-card-actions">
-          <span className="dsh-opencode-status" role="status">
-            <span aria-hidden="true" className={`dsh-opencode-status-dot dsh-opencode-status-dot--${state.status}`} />
-            <span>{statusLabel(state, t)}</span>
-          </span>
+          {/* 登录与未登录是稳定态，按钮本身已说明身份，左侧不再重复状态点与文案；
+              等待授权、读取中与失败等过渡态仍保留状态提示。 */}
+          {state.status === 'signed-in' || state.status === 'signed-out' ? null : (
+            <span className="dsh-opencode-status" role="status">
+              <span aria-hidden="true" className={`dsh-opencode-status-dot dsh-opencode-status-dot--${state.status}`} />
+              <span>{statusLabel(state, t)}</span>
+            </span>
+          )}
           {action}
         </div>
       </header>
