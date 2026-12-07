@@ -23,4 +23,27 @@ describe('Codex auth request boundary', () => {
   it('does not let a local proxy bypass a mismatched browser origin', () => {
     expect(trustedRequest(request({ host: 'nas.example.test', origin: 'https://evil.example' }, '127.0.0.1'))).toBe(false)
   })
+
+  /**
+   * fnOS 网关把 host 与 origin 一起改写成回环权威，平台反代另行注入
+   * `x-forwarded-host`。判定必须按改写后的 host，否则远程访问下恒 403。
+   */
+  it('allows gateway-rewritten same-origin requests that still carry x-forwarded-*', () => {
+    expect(trustedRequest(request({
+      host: '127.0.0.1:8787',
+      origin: 'http://127.0.0.1:8787',
+      'x-forwarded-host': 'nas-abc123.fnos.net',
+      'x-forwarded-proto': 'https',
+      'sec-fetch-site': 'same-origin',
+    }))).toBe(true)
+  })
+
+  it('does not let x-forwarded-* launder an external origin', () => {
+    expect(trustedRequest(request({
+      host: '127.0.0.1:8787',
+      origin: 'https://evil.example',
+      'x-forwarded-host': '127.0.0.1:8787',
+      'x-forwarded-proto': 'https',
+    }))).toBe(false)
+  })
 })

@@ -30,13 +30,34 @@ describe('同源信任边界', () => {
     expect(trustedRequest(request({ headers: { origin: 'https://evil.example' } }))).toBe(false)
   })
 
-  it('经网关代理时按 x-forwarded-* 判定同源', () => {
+  /**
+   * fnOS 网关把 `host` 与 `origin` 一起改写成回环权威，平台反代另行注入的
+   * `x-forwarded-host` 仍指向公网域名。判定必须以改写后的 `host` 为准，
+   * 否则经远程域名访问时每个写请求都 403。
+   */
+  it('经网关代理时按改写后的 host 判定同源，忽略 x-forwarded-*', () => {
     expect(trustedRequest(request({
       headers: {
         'x-forwarded-host': 'dsm.example.com',
         'x-forwarded-proto': 'https',
-        origin: 'https://dsm.example.com',
+        origin: 'http://127.0.0.1:8080',
       },
+    }))).toBe(true)
+  })
+
+  it('转发头不能把外部 Origin 洗成同源', () => {
+    expect(trustedRequest(request({
+      headers: {
+        'x-forwarded-host': '127.0.0.1:8080',
+        origin: 'https://evil.example',
+      },
+    }))).toBe(false)
+  })
+
+  it('直接以公网域名访问（host 未被改写）时同源仍放行', () => {
+    expect(trustedRequest(request({
+      headers: { host: 'dsm.example.com', origin: 'https://dsm.example.com' },
+      remoteAddress: '10.0.0.5',
     }))).toBe(true)
   })
 

@@ -35,27 +35,22 @@ function header(req: IncomingMessage, name: string): string | undefined {
   return Array.isArray(value) ? value[0] : value
 }
 
-function firstForwarded(value: string | undefined): string | undefined {
-  return value?.split(',')[0]?.trim() || undefined
-}
-
+/**
+ * 请求实际被投递到的权威。
+ *
+ * 只读 `host`，**刻意忽略 `x-forwarded-host`**：fnOS 网关会把 `host` 与 `origin`
+ * 一起改写成回环权威，而平台反代另行注入的 `x-forwarded-host` 仍指向公网域名。
+ * 两者来源不同、永远不相等，拿转发头参与比较会让经远程域名访问的每个写请求
+ * 都 403（`remote-web-origin-not-trusted`）。回环直连时 scheme 取 socket 自身。
+ */
 function requestOrigin(req: IncomingMessage): string | undefined {
-  const host = firstForwarded(header(req, 'x-forwarded-host')) ?? header(req, 'host')
+  const host = header(req, 'host')
   if (host === undefined) return undefined
-  const proto = firstForwarded(header(req, 'x-forwarded-proto'))
-    ?? ((req.socket as IncomingMessage['socket'] & { encrypted?: boolean }).encrypted === true
-      ? 'https'
-      : 'http')
+  const proto = (req.socket as IncomingMessage['socket'] & { encrypted?: boolean }).encrypted === true
+    ? 'https'
+    : 'http'
   try {
     return new URL(`${proto}://${host}`).origin
-  } catch {
-    return undefined
-  }
-}
-
-function normalizeOrigin(raw: string): string | undefined {
-  try {
-    return new URL(raw).origin
   } catch {
     return undefined
   }
@@ -66,12 +61,39 @@ function localPeer(req: IncomingMessage): boolean {
   return remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1'
 }
 
+/**
+ * 比较 Origin 与请求实际的 Host。
+ *
+ * 按 Origin 自身的协议解析 Host 的默认端口：网关到 DSH 这一跳是明文回环，
+ * 浏览器看到的是 https 公网域名，两边 `host` 文本相同（网关已改写），但
+ * scheme 不同，因此只比较权威、不比较 scheme。转发头不参与判定。
+ */
+function sameAuthority(origin: string, req: IncomingMessage): boolean {
+  let originUrl: URL
+  try {
+    originUrl = new URL(origin)
+  } catch {
+    return false
+  }
+  // 只接受 http(s)：opaque 的 `null` 与其它协议都不能命名本监听器。
+  if (originUrl.protocol !== 'https:' && originUrl.protocol !== 'http:') return false
+  const host = header(req, 'host')
+  if (host === undefined) return false
+  try {
+    // 按 Origin 的协议解析 Host 默认端口，再只比权威：网关到 DSH 是明文回环，
+    // 浏览器看到的是 https 公网域名，两边 host 文本相同而 scheme 不同。
+    return new URL(`${originUrl.protocol}//${host}`).host === originUrl.host
+  } catch {
+    return false
+  }
+}
+
 /** 允许同源页面与 fnOS 网关的回环代理；跨站请求一律拒绝。 */
 export function trustedRequest(req: IncomingMessage): boolean {
   const fetchSite = header(req, 'sec-fetch-site')?.trim().toLowerCase()
   if (fetchSite === 'cross-site') return false
   const origin = header(req, 'origin')
-  if (origin !== undefined) return requestOrigin(req) === normalizeOrigin(origin)
+  if (origin !== undefined) return sameAuthority(origin, req)
   return localPeer(req)
 }
 
