@@ -133,6 +133,12 @@ describe('插件 UI 规范', () => {
     expect(withoutComments).toContain('var(--dsw-radius-xl)')
   })
 
+  it('模型列表保持固定高度内部滚动', async () => {
+    const style = await readSource('styles/index.scss')
+    expect(style).toMatch(/\.dsh-opencode-models-scroll\s*\{[^}]*max-height:\s*400px/u)
+    expect(style).toMatch(/\.dsh-opencode-models-scroll\s*\{[^}]*overflow-y:\s*auto/u)
+  })
+
   it('浮层背景与毛玻璃交给共享主题的父容器，不在子元素重复叠加', async () => {
     const style = await readSource('styles/index.scss')
     // 契约写在注释里：真实规则由 @tnnevol/dsh-semi-ui 作用于 .semi-popover-wrapper。
