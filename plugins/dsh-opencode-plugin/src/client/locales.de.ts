@@ -71,10 +71,10 @@ export const de: { [Key in OpenCodeLocaleKey]: string } = {
   unitMinute: ' Min',
 
   catalogTitle: 'Modellkatalog',
-  catalogIntro: 'Modelle, die OpenCode für dieses Konto bereitstellt. Das Suffix zeigt die Abrechnungsquelle: go ist das Go-Abonnement, console ist Console Pay-as-you-go. Ein Modell ausschalten, um es aus der Modellauswahl auszublenden.',
+  catalogIntro: 'Das Suffix zeigt die Abrechnungsquelle: go ist das Go-Abonnement, console ist Console Pay-as-you-go. Der Schalter steuert, ob ein Modell in der Auswahl erscheint.',
   catalogEstimatedRequests: 'Erw. Anfragen / 5 Std.',
   catalogEstimatedUnlimited: 'Unbegrenzt',
-  catalogEstimatedSource: 'Die erwarteten Anfragen pro 5 Stunden folgen der offiziellen OpenCode-Go-limits-Seite.',
+  catalogEstimatedSource: 'Die geschätzten Anfragen folgen den offiziellen limits.',
   catalogEstimatedSourceLink: 'OpenCode-Go-limits',
   catalogLoading: 'Modellkatalog wird geladen…',
   catalogSourceConsole: 'Kontokonfiguration',
