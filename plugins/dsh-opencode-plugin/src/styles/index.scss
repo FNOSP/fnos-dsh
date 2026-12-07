@@ -367,6 +367,16 @@
   min-width: 160px;
 }
 
+/* 目录空状态：用 Empty 承载插画与说明，不再是一行灰字。 */
+.dsh-opencode-empty {
+  padding: 20px 0 8px;
+}
+
+.dsh-opencode-empty-illustration {
+  width: 120px;
+  height: auto;
+}
+
 /* 模型状态筛选：全部 / 启用 / 禁用。 */
 .dsh-opencode-status-filter {
   display: inline-flex;
