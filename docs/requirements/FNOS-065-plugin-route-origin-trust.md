@@ -1,11 +1,11 @@
 ---
 id: FNOS-065
 title: FNOS-065 插件路由同源判定误拒修复
-description: 修复经 fnOS 远程域名访问时 OpenCode / ZCode 插件写路由（退出登录、登录、目录刷新）返回 403 remote-web-origin-not-trusted 的问题：信任判定把外部可注入的 x-forwarded-* 头当作权威来源，与网关改写后的 origin 必然比对失败；改为只按网关改写后的 host 比较权威，并且不放松跨站拒绝。
+description: 修复经 fnOS 远程域名访问时 OpenCode / ZCode / Codex Auth 插件写路由（退出登录、登录、目录刷新）返回 403 remote-web-origin-not-trusted 的问题：信任判定把外部可注入的 x-forwarded-* 头当作权威来源，与网关改写后的 origin 必然比对失败；改为只按网关改写后的 host 比较权威，并且不放松跨站拒绝。
 status: in-progress
 owner: tnnevol
 targetVersion: 8.3.36
-lastVerified: 2026-12-04
+lastVerified: 2026-12-07
 ---
 
 # FNOS-065 插件路由同源判定误拒修复
@@ -14,14 +14,14 @@ lastVerified: 2026-12-04
 | --- | --- |
 | 需求编号 | FNOS-065 |
 | 提出日期 | 2026-12-04 |
-| 需求状态 | 待验收（包级 384 / 171 条通过、typecheck 与 lint 通过、`lib/` 已重建；真实 fnOS 远程域名待验证） |
+| 需求状态 | 待验收（包级 384 / 171 / 139 条通过、typecheck 与 lint 通过、`lib/` 已重建；本地实例以网关形态调用 `POST /auth/logout` 返回 200；随 8.3.36 发布；真实 fnOS 远程域名待验证） |
 | 关联需求 | [FNOS-017](/requirements/FNOS-017-fnos-route-403)（同形缺陷，已修 `@tnnevol/dsh-fnos`） |
 | 影响插件 | `@tnnevol/dsh-opencode`、`@tnnevol/dsh-zcode`、`@tnnevol/dsh-codex-auth` |
 | 适用范围 | 三个账号插件的同源 HTTP 路由信任边界 |
 
 ## 问题
 
-经 fnOS 远程域名（如 `https://newblue.5ddd.com`）访问 DSH Web 时，OpenCode 详情页的**「退出登录」按钮点了没有反应**，页面上常驻红字「当前浏览器来源未被 DSH Web 服务信任」。同一页面上的只读内容（账号状态、模型目录）看起来正常，因此容易被误判成界面问题。
+经 fnOS 远程域名（如 `https://newblue.5ddd.com`）访问 DSH Web 时，OpenCode 详情页的**「退出登录」按钮点了没有反应**，页面上常驻红字「当前浏览器来源未被 DSH Web 服务信任」。同一页面上的只读内容（账号状态、模型目录）看起来正常，因此容易被误判成界面问题。ZCode 与 Codex Auth 插件使用同一份判定代码，存在同样问题。
 
 ## 根因
 
