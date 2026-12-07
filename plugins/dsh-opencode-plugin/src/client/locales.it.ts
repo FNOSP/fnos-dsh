@@ -81,6 +81,7 @@ export const it: { [Key in OpenCodeLocaleKey]: string } = {
   catalogRefresh: 'Aggiorna',
   catalogRetry: 'Riprova',
   catalogRefreshing: 'Aggiornamento…',
+  catalogRefreshSucceeded: 'Catalogo modelli aggiornato',
   catalogUpdatedAt: 'Aggiornato {time}',
   catalogEmpty: 'Al momento non è disponibile alcun modello OpenCode.',
   catalogLoadFailed: 'Impossibile caricare il catalogo dei modelli.',

@@ -81,6 +81,7 @@ export const ru: { [Key in OpenCodeLocaleKey]: string } = {
   catalogRefresh: 'Обновить',
   catalogRetry: 'Повторить',
   catalogRefreshing: 'Обновление…',
+  catalogRefreshSucceeded: 'Каталог моделей обновлён',
   catalogUpdatedAt: 'Обновлено {time}',
   catalogEmpty: 'Сейчас модели OpenCode недоступны.',
   catalogLoadFailed: 'Не удалось загрузить каталог моделей.',

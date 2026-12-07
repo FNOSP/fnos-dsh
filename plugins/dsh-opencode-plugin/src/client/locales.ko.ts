@@ -85,6 +85,7 @@ export const ko: { [Key in OpenCodeLocaleKey]: string } = {
   catalogRefresh: '새로고침',
   catalogRetry: '다시 시도',
   catalogRefreshing: '새로고침 중…',
+  catalogRefreshSucceeded: '모델 목록을 새로고침했습니다',
   catalogUpdatedAt: '{time}에 업데이트',
   catalogEmpty: '지금은 사용할 수 있는 OpenCode 모델이 없습니다.',
   catalogLoadFailed: '모델 카탈로그를 불러오지 못했습니다.',
