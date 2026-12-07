@@ -16,7 +16,9 @@ import { planOfModelKey } from '../../contracts/identity.ts'
 
 /** 已知的工具数量上限；未列出的模型不限制（或上限未知）。 */
 export const OPENCODE_TOOL_LIMITS: Readonly<Record<string, number>> = {
+  // 上游把 beam-free 改名为 beam-contributor，两个 id 指同一模型。
   'beam-free': 128,
+  'beam-contributor': 128,
 }
 
 /**
