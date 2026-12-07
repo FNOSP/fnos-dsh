@@ -92,6 +92,7 @@ export const ja: { [Key in OpenCodeLocaleKey]: string } = {
   catalogSearchEmpty: '検索に一致するモデルがありません。',
   catalogConsoleError: 'Console カタログを読み込めなかったため、公開カタログを使用しています：{message}',
   catalogVisibleSwitch: 'モデル選択画面に表示',
+  catalogToggleAllModels: 'すべてのモデルを有効化',
   catalogDisabledTag: '無効',
   catalogDeprecatedTag: '非推奨',
   catalogFeatureReasoning: '推論',

@@ -367,6 +367,18 @@
   min-width: 160px;
 }
 
+/* 「全部启用」：与搜索框同一行，固定在右侧（原刷新按钮的位置）。 */
+.dsh-opencode-toggle-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
 /* 固定高度内部滚动：搜索栏与计数留在滚动区外，滚动条跟随 DSH 主题。 */
 .dsh-opencode-models-scroll {
   max-height: 400px;

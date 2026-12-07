@@ -205,3 +205,25 @@ export function withModelVisibility(hiddenModels: readonly string[], id: string,
   if (visible) return hiddenModels.filter(item => item !== id)
   return hiddenModels.includes(id) ? [...hiddenModels] : [...hiddenModels, id]
 }
+
+/**
+ * 一键设置一组模型的显隐（「全部启用 / 全部禁用」开关）。
+ *
+ * 只处理传入的键（调用方应只传可切换的模型：停用与仅官方客户端可用的条目
+ * 不参与），其余历史键原样保留，避免误删不在当前目录里的隐藏记录。
+ * @param hiddenModels - 当前隐藏列表。
+ * @param keys - 本次要统一设置的模型键（`plan:id`）。
+ * @param visible - true 表示全部显示，false 表示全部隐藏。
+ * @returns 新的隐藏列表。
+ */
+export function withAllModelsVisibility(
+  hiddenModels: readonly string[],
+  keys: readonly string[],
+  visible: boolean,
+): readonly string[] {
+  if (visible) {
+    const removing = new Set(keys)
+    return hiddenModels.filter(item => !removing.has(item))
+  }
+  return [...new Set([...hiddenModels, ...keys])]
+}
