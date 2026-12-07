@@ -410,7 +410,8 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 8px;
+  /* 左右 15px：名称与开关不贴住行边缘，长目录扫读时有稳定留白。 */
+  padding: 8px 15px;
   /* 横向负边距让 hover 背景铺满；圆角在这里会被滚动容器裁掉，故不设置。 */
   margin: 0 -8px;
   border-bottom: 1px solid var(--dsw-alias-border-l2);
