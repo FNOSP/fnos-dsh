@@ -508,6 +508,21 @@ describe('目录统一口径 applyCatalogView', () => {
     expect(view.map(m => `${m.plan}:${m.id}`)).toEqual(['go:shared'])
   })
 
+  it('整侧过滤后仍按端点策略改写共享模型，单侧模型保持原生端点', () => {
+    const models = [model('shared', 'console'), model('shared', 'go'), model('go-only', 'go')]
+    const toConsole = applyCatalogView(models, { accountPlan: 'go', endpointPlan: 'console' })
+    expect(toConsole.map(m => `${m.plan}:${m.id}`)).toEqual(['go:shared', 'go:go-only'])
+    expect(toConsole.find(m => m.id === 'shared')?.baseURL).toBe('https://opencode.ai/inference/openai/v1')
+    expect(toConsole.find(m => m.id === 'go-only')?.baseURL).toBe('https://opencode.ai/inference/go/openai/v1')
+  })
+
+  it('仅按量账号手选 go 时不改写端点，模型保持按量端点', () => {
+    const models = [model('shared', 'console'), model('shared', 'go')]
+    const view = applyCatalogView(models, { accountPlan: 'payg', endpointPlan: 'go' })
+    expect(view.map(m => `${m.plan}:${m.id}`)).toEqual(['console:shared'])
+    expect(view[0]?.baseURL).toBe('https://opencode.ai/inference/openai/v1')
+  })
+
   it('缺省两个选项时只排序，不去重也不改端点', () => {
     const models = [model('shared', 'console'), model('shared', 'go')]
     const view = applyCatalogView(models, {})

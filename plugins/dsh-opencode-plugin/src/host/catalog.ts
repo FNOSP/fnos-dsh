@@ -1093,14 +1093,19 @@ export function applyCatalogView(
   models: readonly OpenCodeModel[],
   options: CatalogViewOptions,
 ): readonly OpenCodeModel[] {
+  // 端点改写先于整侧过滤：判断「目标端点也有这个模型」需要两侧都在的原始列表，
+  // 过滤后再改会把另一侧丢光，`go` / `console` 固定端点就永远不生效。
+  // 仅按量账号没有 Go 订阅，手选 `go` 不改写（否则会打到它用不了的端点）。
+  const canApplyEndpoint = options.endpointPlan !== undefined
+    && options.endpointPlan !== 'auto'
+    && !(options.accountPlan === 'payg' && options.endpointPlan === 'go')
+  const endpoint = canApplyEndpoint ? applyEndpointPlan(models, options.endpointPlan) : models
   // 账号套餐已知或未知都走整侧过滤（未知按 Go 口径）；只有调用方完全没传
   // accountPlan 时才回落到旧的 ownedPlan 去重口径，保证既有调用方行为不变。
   const scoped = options.accountPlan === undefined
-    ? (options.ownedPlan === undefined ? models : dedupeByPlan(models, options.ownedPlan))
-    : scopeToAccountPlan(models, options.accountPlan)
-  const ordered = sortCatalogModels(scoped)
-  if (options.endpointPlan === undefined || options.endpointPlan === 'auto') return ordered
-  return applyEndpointPlan(ordered, options.endpointPlan)
+    ? (options.ownedPlan === undefined ? endpoint : dedupeByPlan(endpoint, options.ownedPlan))
+    : scopeToAccountPlan(endpoint, options.accountPlan)
+  return sortCatalogModels(scoped)
 }
 
 /**
