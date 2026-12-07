@@ -4,6 +4,7 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   DshButton,
+  DshEmpty,
   DshIconAlertCircle,
   DshIconButton,
   DshIconInfoCircle,
@@ -20,6 +21,10 @@ import type { OpenCodeModel } from '../contracts/catalog.ts'
 import type { OpenCodeTranslate } from '../client/locales.ts'
 import type { OpenCodeCatalogResponse } from '../client/services/catalog-data.ts'
 import { estimatedRequestsText } from '../client/services/catalog-data.ts'
+import {
+  EMPTY_CATALOG_ILLUSTRATION,
+  EMPTY_SEARCH_ILLUSTRATION,
+} from '../client/assets/empty-illustrations.ts'
 import {
   apiKindLabelKey,
   featureLabelKey,
@@ -382,11 +387,22 @@ export function OpenCodeCatalogCard({
           {visibilityError === undefined ? null : <p className="dsh-opencode-error" role="alert">{visibilityError}</p>}
 
           {filtered.length === 0 ? (
-            <p className="dsh-opencode-muted">
-              {query.trim().length > 0
+            <DshEmpty
+              className="dsh-opencode-empty"
+              image={(
+                <img
+                  className="dsh-opencode-empty-illustration"
+                  src={query.trim().length > 0 || statusFilter !== 'all'
+                    ? EMPTY_SEARCH_ILLUSTRATION
+                    : EMPTY_CATALOG_ILLUSTRATION}
+                  alt=""
+                  aria-hidden="true"
+                />
+              )}
+              description={query.trim().length > 0
                 ? t('catalogSearchEmpty')
                 : statusFilter === 'all' ? t('catalogEmpty') : t('catalogStatusEmpty')}
-            </p>
+            />
           ) : (
             <div className="dsh-opencode-models-scroll">
               <ul className="dsh-opencode-models">
