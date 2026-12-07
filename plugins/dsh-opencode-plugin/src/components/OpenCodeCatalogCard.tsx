@@ -24,6 +24,7 @@ import {
   apiKindLabelKey,
   featureLabelKey,
   filterCatalogModels,
+  filterModelsByStatus,
   formatTokenCount,
   modelFeatures,
   reasoningLevelLabelKey,
@@ -32,7 +33,7 @@ import {
   withModelVisibility,
 } from '../client/services/catalog-search.ts'
 import { modelsWithToolLimit } from '../client/services/model-limits.ts'
-import type { OpenCodeFeatureId } from '../client/services/catalog-search.ts'
+import type { OpenCodeFeatureId, OpenCodeStatusFilter } from '../client/services/catalog-search.ts'
 import { modelDisplayName, modelKey } from '../contracts/identity.ts'
 import { formatTimestamp } from '../client/services/format.ts'
 import { errorMessage } from '../client/services/http.ts'
@@ -174,6 +175,7 @@ export function OpenCodeCatalogCard({
   preferencesLoaded,
 }: OpenCodeCatalogCardProps): ReactNode {
   const [query, setQuery] = useState('')
+  const [statusFilter, setStatusFilter] = useState<OpenCodeStatusFilter>('all')
   const [savingVisibility, setSavingVisibility] = useState(false)
   const [visibilityError, setVisibilityError] = useState<string>()
 
@@ -182,7 +184,7 @@ export function OpenCodeCatalogCard({
   const entitlement = response?.entitlement
   const hiddenSet = new Set(hiddenModels)
   const models = catalog?.models ?? []
-  const filtered = filterCatalogModels(models, query)
+  const filtered = filterCatalogModels(filterModelsByStatus(models, statusFilter), query)
   // 「全部启用」只覆盖可切换的模型：停用与仅官方客户端可用的条目本来就不能选。
   const selectableKeys = models
     .filter(model => model.disabled !== true && model.clientOnly !== true)
@@ -344,6 +346,25 @@ export function OpenCodeCatalogCard({
               showClear
               onChange={(value: string) => { setQuery(value) }}
             />
+            <div className="dsh-opencode-status-filter" role="group" aria-label={t('catalogStatusFilter')}>
+              {([
+                ['all', t('catalogStatusAll')],
+                ['enabled', t('catalogStatusEnabled')],
+                ['disabled', t('catalogStatusDisabled')],
+              ] as const).map(([value, label]) => (
+                <DshButton
+                  key={value}
+                  htmlType="button"
+                  size="small"
+                  theme={statusFilter === value ? 'solid' : 'borderless'}
+                  type={statusFilter === value ? 'primary' : 'tertiary'}
+                  aria-pressed={statusFilter === value}
+                  onClick={() => { setStatusFilter(value) }}
+                >
+                  {label}
+                </DshButton>
+              ))}
+            </div>
             <DshTooltip content={t('catalogToggleAllTooltip')}>
               <div className="dsh-opencode-toggle-all">
                 <DshSwitch
@@ -362,7 +383,9 @@ export function OpenCodeCatalogCard({
 
           {filtered.length === 0 ? (
             <p className="dsh-opencode-muted">
-              {query.trim().length > 0 ? t('catalogSearchEmpty') : t('catalogEmpty')}
+              {query.trim().length > 0
+                ? t('catalogSearchEmpty')
+                : statusFilter === 'all' ? t('catalogEmpty') : t('catalogStatusEmpty')}
             </p>
           ) : (
             <div className="dsh-opencode-models-scroll">

@@ -5,6 +5,7 @@ import {
   apiKindLabelKey,
   featureLabelKey,
   filterCatalogModels,
+  filterModelsByStatus,
   formatTokenCount,
   modelFeatures,
   modelMatchesTerms,
@@ -193,6 +194,30 @@ describe('思考等级与图片输入', () => {
   it('图片输入按 input 判断', () => {
     expect(supportsImageInput(gpt)).toBe(false)
     expect(supportsImageInput(model({ id: 'vision', name: 'Vision', input: ['text', 'image'] }))).toBe(true)
+  })
+})
+
+describe('模型状态筛选', () => {
+  const entries = [
+    model({ id: 'active-go', name: 'Active Go' }),
+    model({ id: 'disabled-go', name: 'Disabled Go', disabled: true }),
+    model({ id: 'client-only', name: 'Client Only', clientOnly: true }),
+  ]
+
+  it('全部：原样返回', () => {
+    expect(filterModelsByStatus(entries, 'all').map(m => m.id)).toEqual(['active-go', 'disabled-go', 'client-only'])
+  })
+
+  it('启用：只留可切换的模型', () => {
+    expect(filterModelsByStatus(entries, 'enabled').map(m => m.id)).toEqual(['active-go'])
+  })
+
+  it('禁用：上游停用与仅官方客户端可用都算', () => {
+    expect(filterModelsByStatus(entries, 'disabled').map(m => m.id)).toEqual(['disabled-go', 'client-only'])
+  })
+
+  it('筛选不改动顺序', () => {
+    expect(filterModelsByStatus([...entries].reverse(), 'disabled').map(m => m.id)).toEqual(['client-only', 'disabled-go'])
   })
 })
 
