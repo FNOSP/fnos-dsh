@@ -109,4 +109,6 @@ flowchart TD
 | PLAN-FNOS-062 | [OpenCode 模型目录精简提示与刷新入口](/plans/PLAN-FNOS-062-opencode-catalog-actions-cleanup) | 实施完成（T01–T08：移除目录解析告警与套餐口径提示、刷新图标化；DSH Web 实测通过；随 8.3.29 收口；仅剩 DSH Desktop 走查） |
 | PLAN-FNOS-063 | [OpenCode Go 模型目录改用官方 limits 口径](/plans/PLAN-FNOS-063-opencode-go-limits-catalog) | 实施完成（T01–T08 交付源码/用例/产物/DSH Web；随 8.3.30 收口；仅剩 DSH Desktop 走查） |
 
+| PLAN-FNOS-065 | [插件路由同源判定误拒修复](/plans/PLAN-FNOS-065-plugin-route-origin-trust) | 实施完成（T1–T3：三插件判定改为只比网关改写后的 host、补回归用例并改正 ZCode 固化期望；包级 384 / 171 / 139 条与 typecheck、lint、构建通过；本地实例网关形态退出登录 200；T4 真实 fnOS 远程域名验证待执行） |
+
 只有进入当前实施阶段的需求功能才应在本页建立计划。未排期的 P2、后续计划和待确认功能保留在需求清单中。

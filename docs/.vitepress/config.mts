@@ -468,6 +468,10 @@ const requirementsSidebar = [
         text: 'FNOS-063 OpenCode Go 模型目录改用官方 limits 口径',
         link: '/requirements/FNOS-063-opencode-go-limits-catalog'
       },
+      {
+        text: 'FNOS-065 插件路由同源判定误拒修复',
+        link: '/requirements/FNOS-065-plugin-route-origin-trust'
+      },
       ]
   }
 ]
@@ -697,6 +701,10 @@ const plansSidebar = [
         text: 'PLAN-FNOS-063 OpenCode Go 模型目录改用官方 limits 口径',
         link: '/plans/PLAN-FNOS-063-opencode-go-limits-catalog'
       },
+      {
+        text: 'PLAN-FNOS-065 插件路由同源判定误拒修复',
+        link: '/plans/PLAN-FNOS-065-plugin-route-origin-trust'
+      },
     ]
   }
 ]
@@ -890,6 +898,10 @@ const testsSidebar = [
       {
         text: 'FNOS-063 OpenCode Go 模型目录改用官方 limits 口径',
         link: '/tests/FNOS-063-opencode-go-limits-catalog'
+      },
+      {
+        text: 'FNOS-065 插件路由同源判定误拒修复',
+        link: '/tests/FNOS-065-plugin-route-origin-trust'
       },
     ]
   }
