@@ -92,7 +92,7 @@ export const ko: { [Key in OpenCodeLocaleKey]: string } = {
   catalogSearchEmpty: '검색과 일치하는 모델이 없습니다.',
   catalogConsoleError: 'Console 카탈로그를 읽지 못해 공개 카탈로그를 사용합니다: {message}',
   catalogVisibleSwitch: '모델 선택기에 표시',
-  catalogToggleAllModels: '모든 모델 사용',
+  catalogToggleAllTooltip: '모든 모델 사용/사용 안 함',
   catalogDisabledTag: '비활성',
   catalogDeprecatedTag: '지원 중단',
   catalogFeatureReasoning: '추론',
