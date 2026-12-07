@@ -345,15 +345,16 @@ export function OpenCodeCatalogCard({
               onChange={(value: string) => { setQuery(value) }}
             />
             <DshTooltip content={t('catalogToggleAllTooltip')}>
-              <span className="dsh-opencode-toggle-all">
+              <div className="dsh-opencode-toggle-all">
                 <DshSwitch
                   size="large"
+                  style={{ transform: 'scale(0.875)', transformOrigin: 'center' }}
                   checked={allModelsEnabled}
                   disabled={!preferencesLoaded || selectableKeys.length === 0 || savingVisibility}
                   aria-label={t('catalogToggleAllTooltip')}
                   onChange={(next: boolean) => { void toggleAllModels(next) }}
                 />
-              </span>
+              </div>
             </DshTooltip>
           </div>
 
