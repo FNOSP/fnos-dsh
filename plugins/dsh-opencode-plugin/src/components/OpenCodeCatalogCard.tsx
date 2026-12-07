@@ -337,16 +337,17 @@ export function OpenCodeCatalogCard({
               showClear
               onChange={(value: string) => { setQuery(value) }}
             />
-            <label className="dsh-opencode-toggle-all">
-              <span>{t('catalogToggleAllModels')}</span>
-              <DshSwitch
-                size="small"
-                checked={allModelsEnabled}
-                disabled={!preferencesLoaded || selectableKeys.length === 0 || savingVisibility}
-                aria-label={t('catalogToggleAllModels')}
-                onChange={(next: boolean) => { void toggleAllModels(next) }}
-              />
-            </label>
+            <DshTooltip content={t('catalogToggleAllTooltip')}>
+              <span className="dsh-opencode-toggle-all">
+                <DshSwitch
+                  size="large"
+                  checked={allModelsEnabled}
+                  disabled={!preferencesLoaded || selectableKeys.length === 0 || savingVisibility}
+                  aria-label={t('catalogToggleAllTooltip')}
+                  onChange={(next: boolean) => { void toggleAllModels(next) }}
+                />
+              </span>
+            </DshTooltip>
           </div>
 
           {visibilityError === undefined ? null : <p className="dsh-opencode-error" role="alert">{visibilityError}</p>}

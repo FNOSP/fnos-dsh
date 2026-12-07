@@ -88,7 +88,7 @@ export const ru: { [Key in OpenCodeLocaleKey]: string } = {
   catalogSearchEmpty: 'Нет моделей, соответствующих запросу.',
   catalogConsoleError: 'Не удалось прочитать каталог Console, поэтому используется публичный: {message}',
   catalogVisibleSwitch: 'Показывать в списке выбора моделей',
-  catalogToggleAllModels: 'Включить все модели',
+  catalogToggleAllTooltip: 'Включить или отключить все модели',
   catalogDisabledTag: 'Отключена',
   catalogDeprecatedTag: 'Устарела',
   catalogFeatureReasoning: 'Рассуждения',
