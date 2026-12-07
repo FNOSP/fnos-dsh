@@ -389,6 +389,44 @@
   height: 32px;
 }
 
+/* 固定高度内部滚动：搜索栏与计数留在滚动区外，滚动条跟随 DSH 主题。 */
+.dsh-opencode-models-scroll {
+  max-height: 400px;
+  overflow-y: auto;
+  /* 行的横向负边距只用于让 hover 背景铺满：不产生横向滚动条。 */
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--dsw-alias-border-l3) transparent;
+
+  &::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    border-radius: var(--dsw-radius-xs);
+    background: var(--dsw-alias-border-l3);
+  }
+
+  &::-webkit-scrollbar-thumb:hover {
+    background: var(--dsw-alias-label-dimmed);
+  }
+}
+
+.dsh-opencode-models {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--dsw-alias-border-l2);
+}
+
 .dsh-opencode-model {
   display: flex;
   align-items: flex-start;
