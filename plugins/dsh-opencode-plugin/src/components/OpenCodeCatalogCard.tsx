@@ -184,7 +184,7 @@ export function OpenCodeCatalogCard({
   const entitlement = response?.entitlement
   const hiddenSet = new Set(hiddenModels)
   const models = catalog?.models ?? []
-  const filtered = filterCatalogModels(filterModelsByStatus(models, statusFilter), query)
+  const filtered = filterCatalogModels(filterModelsByStatus(models, statusFilter, hiddenModels), query)
   // 「全部启用」只覆盖可切换的模型：停用与仅官方客户端可用的条目本来就不能选。
   const selectableKeys = models
     .filter(model => model.disabled !== true && model.clientOnly !== true)
@@ -453,7 +453,7 @@ export function OpenCodeCatalogCard({
                       <div className="dsh-opencode-model-toggle">
                         <DshSwitch
                           size="small"
-                          checked={!hidden}
+                          checked={!hidden && !disabled}
                           disabled={!preferencesLoaded || disabled || savingVisibility}
                           aria-label={`${t('catalogVisibleSwitch')}: ${model.name}`}
                           onChange={(next: boolean) => { void toggleModel(model, next) }}
