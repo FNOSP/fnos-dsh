@@ -533,7 +533,7 @@ describe('目录排序', () => {
     ...extra,
   })
 
-  it('免费模型在最前（时间降序），付费按价格升序，禁用条目排最后', () => {
+  it('免费模型在最前（时间降序），付费按价格升序，启用状态不影响位置', () => {
     const models = [
       model('paid-expensive', { cost: { input: 3, output: 9 } }),
       model('disabled-paid', { cost: { input: 1, output: 1 }, disabled: true }),
@@ -546,10 +546,10 @@ describe('目录排序', () => {
     expect(order).toEqual([
       'free-new',
       'free-old',
-      'paid-cheap',
-      'paid-expensive',
       'client-only',
+      'paid-cheap',
       'disabled-paid',
+      'paid-expensive',
     ])
   })
 
@@ -569,14 +569,17 @@ describe('目录排序', () => {
     expect(sortCatalogModels(models).map(m => m.id)).toEqual(['free-dated', 'free-no-date'])
   })
 
-  it('真实 roster 上排序后首个是可用的免费模型，禁用条目全部在末尾', async () => {
-    const catalog = await publicCatalog()
-    const view = applyCatalogView(catalog.models, { ownedPlan: 'go', endpointPlan: 'auto' })
-    const firstDisabled = view.findIndex(m => m.disabled === true || m.clientOnly === true)
-    expect(firstDisabled).toBeGreaterThan(0)
-    expect(view.slice(firstDisabled).every(m => m.disabled === true || m.clientOnly === true)).toBe(true)
-    expect(view[0]?.disabled).not.toBe(true)
-    expect(view[0]?.clientOnly).not.toBe(true)
+  it('禁用状态不改变位置：高额度禁用模型仍排在低额度可用模型之前', () => {
+    const models = [
+      model('active-low', { estimatedRequestsPerMonth: 10 }),
+      model('disabled-high', { estimatedRequestsPerMonth: 999, disabled: true }),
+      model('client-only-high', { estimatedRequestsPerMonth: 9999, clientOnly: true }),
+    ]
+    expect(sortCatalogModels(models).map(m => m.id)).toEqual([
+      'client-only-high',
+      'disabled-high',
+      'active-low',
+    ])
   })
 })
 
@@ -679,7 +682,7 @@ describe('按套餐额度排序', () => {
     expect(sortCatalogModels(models).map(model => model.id)).toEqual(['zebra', 'beta', 'alpha'])
   })
 
-  it('禁用与仅官方客户端可用的条目仍然排在最后', () => {
+  it('禁用与仅官方客户端可用的条目按额度正常参与排序', () => {
     const models = [
       goModel('disabled', 999_999, { disabled: true }),
       goModel('active', 10),
@@ -687,8 +690,9 @@ describe('按套餐额度排序', () => {
       goModel('unlimited', null),
     ]
     const order = sortCatalogModels(models).map(model => model.id)
-    expect(order.slice(0, 2)).toEqual(['unlimited', 'active'])
-    expect(order.slice(2).sort()).toEqual(['client-only', 'disabled'])
+    expect(order[0]).toBe('unlimited')
+    expect(order.slice(1, 3).sort()).toEqual(['client-only', 'disabled'])
+    expect(order.at(-1)).toBe('active')
   })
 
   it('条目完全没有额度数据时保持按量口径（免费优先 → 单价升序 → id）', () => {
@@ -782,6 +786,36 @@ describe('buildCatalog 写入预计请求数（官方 limits 口径）', () => {
     const goModels = catalog.models.filter(model => model.plan === 'go')
     // 老 fixture 只有 id/created，没有 `go.monthly_usage`：一条都不该带额度。
     expect(goModels.every(model => model.estimatedRequestsPerMonth === undefined)).toBe(true)
+  })
+
+  it('账号清单缺失的停用模型从公开清单补齐额度，但不扩充模型集合', () => {
+    const cost = { text: { input: { price: 1 }, output: { price: 2 } } }
+    const goRoster = {
+      object: 'list',
+      data: [{ id: 'enabled', created: 1, cost, go: { monthly_usage: { go: 10, 'go-plus': 20, 'go-teams': 30 } } }],
+    }
+    const publicGoRoster = {
+      object: 'list',
+      data: [
+        { id: 'enabled', created: 1, cost, go: { monthly_usage: { go: 10, 'go-plus': 20, 'go-teams': 30 } } },
+        { id: 'disabled', created: 2, cost, go: { monthly_usage: { go: 100, 'go-plus': 200, 'go-teams': 300 } } },
+        { id: 'extra', created: 3, cost, go: { monthly_usage: { go: 999, 'go-plus': 999, 'go-teams': 999 } } },
+      ],
+    }
+    const consoleConfig = {
+      providers: {
+        'opencode-go': {
+          models: { disabled: { modelID: 'disabled', disabled: true, cost } },
+        },
+      },
+    }
+    const catalog = buildCatalog({ goRoster, publicGoRoster, consoleConfig })
+    const ids = catalog.models.filter(m => m.plan === 'go').map(m => m.id)
+    // 公开清单只补元数据，不把账号没有的模型带进目录。
+    expect(ids.sort()).toEqual(['disabled', 'enabled'])
+    // 停用模型拿公开清单的额度参与排序，不会因缺数据沉底。
+    expect(catalog.models.find(m => m.id === 'disabled')?.estimatedRequestsPerMonth).toBeGreaterThan(0)
+    expect(catalog.models.find(m => m.id === 'enabled')?.estimatedRequestsPerMonth).toBeGreaterThan(0)
   })
 
   it('Go 侧免费模型在清单里没有额度时保持 undefined，不被免费判定补成 ∞', async () => {
@@ -1011,23 +1045,24 @@ describe('额度口径下免费标记不再优先', () => {
 
   it('免费但额度低的模型不得排在付费高额度模型之前', () => {
     const order = sortCatalogModels(reviewInput()).map(model => model.id)
-    // null 最前 → 数值降序 → undefined 沉底；免费不参与这一口径。
-    expect(order).toEqual(['b', 'paid-high', 'free-low', 'c', 'disabled'])
+    // null 最前 → 数值降序 → undefined 沉底；免费与启用状态都不参与这一口径。
+    expect(order).toEqual(['b', 'disabled', 'paid-high', 'free-low', 'c'])
     expect(order.indexOf('free-low')).toBeGreaterThan(order.indexOf('paid-high'))
   })
 
-  it('禁用条目即使额度最高也沉底', () => {
+  it('禁用条目按自身额度参与排序，不再强制沉底', () => {
     const order = sortCatalogModels(reviewInput()).map(model => model.id)
-    expect(order.at(-1)).toBe('disabled')
+    expect(order.indexOf('disabled')).toBeGreaterThan(order.indexOf('b'))
+    expect(order.indexOf('disabled')).toBeLessThan(order.indexOf('paid-high'))
   })
 
-  it('仅官方客户端可用的条目同样沉底，且不按额度插队', () => {
+  it('仅官方客户端可用的条目按额度参与排序', () => {
     const models = [
       goModel('client-only-high', 9999, { clientOnly: true, free: true }),
       goModel('normal', 100),
     ]
     const order = sortCatalogModels(models).map(model => model.id)
-    expect(order).toEqual(['normal', 'client-only-high'])
+    expect(order).toEqual(['client-only-high', 'normal'])
   })
 
   it('官方标 ∞ 的免费模型置顶（清单里的 monthly_usage: null）', () => {

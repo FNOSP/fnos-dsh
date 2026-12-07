@@ -891,8 +891,16 @@ export interface BuildCatalogInput {
   readonly consoleConfig?: unknown
   /** `GET /inference/v1/models` 的响应体。 */
   readonly consoleRoster?: unknown
-  /** `GET /inference/go/v1/models` 的响应体。 */
+  /** `GET /inference/go/v1/models` 的响应体（带账号凭据）。 */
   readonly goRoster?: unknown
+  /**
+   * 未认证的公开 Go 清单（同一地址无凭据）。
+   *
+   * 账号清单只返回当前账号可用的模型；被 Console 停用的模型不在其中，因而
+   * 没有 `go.monthly_usage`。用公开清单补齐这些模型的额度与价格，让排序仍按
+   * 官方 limits 口径进行，不因启用/停用状态改变位置。
+   */
+  readonly publicGoRoster?: unknown
   /** `models.opencode.ai/api.json` 的响应体。 */
   readonly catalog?: unknown
   /** pi-ai 内置的 OpenCode 模型，按 plan 分组。 */
@@ -998,7 +1006,8 @@ export function scopeToAccountPlan(
  * 官方表一致，不再额外引入取舍或排序规则；下面的比较逻辑只负责落地这个倒序。
  *
  * 非 Go 侧（按量模型）没有这套口径：按「免费优先（新的在前）→ 单价升序 →
- * id」排列。被禁用或仅官方客户端可用的条目在两种口径下都沉底。
+ * id」排列。启用/停用状态不参与排序：模型在目录里的位置只由上述口径决定，
+ * 关闭某个模型不会把它挪到列表末尾，重新打开也不会置顶。
  *
  * 排序只影响展示顺序，不改变条目本身。
  *
@@ -1008,8 +1017,6 @@ export function scopeToAccountPlan(
 export function sortCatalogModels(
   models: readonly OpenCodeModel[],
 ): readonly OpenCodeModel[] {
-  // 不可用（禁用或仅官方客户端可用）：两种口径下都沉底。
-  const unavailable = (model: OpenCodeModel): boolean => model.disabled === true || model.clientOnly === true
   // 没有价格元数据的模型不能当作「最便宜」排到前面，统一沉到付费档末尾。
   const price = (model: OpenCodeModel): number =>
     (model.cost === undefined ? Number.POSITIVE_INFINITY : model.cost.input + model.cost.output)
@@ -1024,16 +1031,12 @@ export function sortCatalogModels(
     model.estimatedRequestsPerMonth === null ? 2 : model.estimatedRequestsPerMonth === undefined ? 0 : 1
   return [...models].sort((left, right) => {
     if (byEstimate) {
-      const byUnavailable = Number(unavailable(left)) - Number(unavailable(right))
-      if (byUnavailable !== 0) return byUnavailable
-      if (!unavailable(left)) {
-        const byQuotaRank = quotaRank(right) - quotaRank(left)
-        if (byQuotaRank !== 0) return byQuotaRank
-        const leftQuota = left.estimatedRequestsPerMonth
-        const rightQuota = right.estimatedRequestsPerMonth
-        if (typeof leftQuota === 'number' && typeof rightQuota === 'number' && leftQuota !== rightQuota) {
-          return rightQuota - leftQuota
-        }
+      const byQuotaRank = quotaRank(right) - quotaRank(left)
+      if (byQuotaRank !== 0) return byQuotaRank
+      const leftQuota = left.estimatedRequestsPerMonth
+      const rightQuota = right.estimatedRequestsPerMonth
+      if (typeof leftQuota === 'number' && typeof rightQuota === 'number' && leftQuota !== rightQuota) {
+        return rightQuota - leftQuota
       }
       // 有数值或 ∞ 的同额度项：官方页面按名称升序，整表倒序后即名称降序。
       // 缺数据的条目保持 id 升序，避免排序结果依赖展示名。
@@ -1042,8 +1045,8 @@ export function sortCatalogModels(
       }
       return right.name.localeCompare(left.name, 'en', { numeric: true })
     }
-    // 按量口径：免费 0 / 付费 1 / 不可用 2。
-    const rank = (model: OpenCodeModel): number => (unavailable(model) ? 2 : model.free ? 0 : 1)
+    // 按量口径：免费 0 / 付费 1；启用状态不影响位置。
+    const rank = (model: OpenCodeModel): number => (model.free ? 0 : 1)
     const byRank = rank(left) - rank(right)
     if (byRank !== 0) return byRank
     const bucket = rank(left)
@@ -1127,6 +1130,9 @@ export function buildCatalog(input: BuildCatalogInput): OpenCodeCatalog {
     const rosterIds = modelIdsFrom(rosters[plan])
     const rosterCreated = modelCreatedAtFrom(rosters[plan])
     const rosterCosts = modelCostFrom(rosters[plan])
+    // 停用模型不在账号清单里：额度与价格从公开清单补齐，避免它们因缺数据沉底。
+    const publicGoCosts = plan === 'go' ? modelCostFrom(input.publicGoRoster) : undefined
+    const publicGoMonthly = plan === 'go' ? modelMonthlyUsageFrom(input.publicGoRoster, accountPlan) : undefined
     // 账号清单是**实时**的：它覆盖当前账号真实可用的全部模型，优先级高于
     // 全局静态目录与随包内置目录（实测公开目录漏掉 4 个模型、并低估 3 个上下文）。
     const rosterLimits = modelLimitFrom(rosters[plan])
@@ -1169,6 +1175,9 @@ export function buildCatalog(input: BuildCatalogInput): OpenCodeCatalog {
       const fallbackCatalogEntry = fallback.models.get(id)
       const builtin = builtinByPlan[plan].get(id)
       const fallbackBuiltin = builtinByPlan[plan === 'console' ? 'go' : 'console'].get(id)
+      // 账号清单优先；停用模型从公开清单补齐价格与额度，排序才与启用状态无关。
+      const entryCost = rosterCosts.get(id) ?? publicGoCosts?.get(id)
+      const entryMonthly = rosterMonthly.has(id) ? rosterMonthly.get(id) : publicGoMonthly?.get(id)
       const result = buildCatalogEntry({
         id,
         plan,
@@ -1180,10 +1189,10 @@ export function buildCatalog(input: BuildCatalogInput): OpenCodeCatalog {
         ...(providerNpm === undefined ? {} : { providerNpm }),
         ...(scope?.packageName === undefined ? {} : { consoleProviderNpm: scope.packageName }),
         ...(rosterCreated.has(id) ? { rosterCreatedAt: rosterCreated.get(id) as number } : {}),
-        ...(rosterCosts.has(id) ? { rosterCost: rosterCosts.get(id) as OpenCodeModelCost } : {}),
+        ...(entryCost === undefined ? {} : { rosterCost: entryCost }),
         ...(rosterLimits.has(id) ? { rosterLimit: rosterLimits.get(id) as { context?: number; output?: number } } : {}),
         ...(rosterReasoning.has(id) ? { rosterReasoning: rosterReasoning.get(id) } : {}),
-        ...(rosterMonthly.has(id) ? { monthlyUsageUsd: rosterMonthly.get(id) as number | null } : {}),
+        ...(entryMonthly === undefined ? {} : { monthlyUsageUsd: entryMonthly }),
       })
       if (result.ok) {
         models.push(result.model)
@@ -1244,6 +1253,7 @@ export interface FetchCatalogInput {
   readonly catalog?: unknown
   readonly consoleRoster?: unknown
   readonly goRoster?: unknown
+  readonly publicGoRoster?: unknown
 }
 
 /** 抓取结果：目录 + Console 是否可读。 */
@@ -1283,9 +1293,13 @@ export async function fetchOpenCodeCatalog(input: FetchCatalogInput): Promise<Fe
     }
   }
 
-  const [consoleRoster, goRoster, catalog] = await Promise.all([
+  const [consoleRoster, goRoster, publicGoRoster, catalog] = await Promise.all([
     input.consoleRoster !== undefined ? Promise.resolve(input.consoleRoster) : json(urls.consoleRoster, true).catch(() => undefined),
     input.goRoster !== undefined ? Promise.resolve(input.goRoster) : json(urls.goRoster, true).catch(() => undefined),
+    // 账号清单可能只含可用模型；公开清单用于补齐停用模型的额度与价格。
+    input.publicGoRoster !== undefined
+      ? Promise.resolve(input.publicGoRoster)
+      : input.goRoster !== undefined ? Promise.resolve(undefined) : json(urls.goRoster).catch(() => undefined),
     input.catalog !== undefined ? Promise.resolve(input.catalog) : json(urls.catalog).catch(() => undefined),
   ])
 
@@ -1294,6 +1308,7 @@ export async function fetchOpenCodeCatalog(input: FetchCatalogInput): Promise<Fe
       ...(consoleConfig === undefined ? {} : { consoleConfig }),
       ...(consoleRoster === undefined ? {} : { consoleRoster }),
       ...(goRoster === undefined ? {} : { goRoster }),
+      ...(publicGoRoster === undefined ? {} : { publicGoRoster }),
       ...(catalog === undefined ? {} : { catalog }),
       ...(input.builtin === undefined ? {} : { builtin: input.builtin }),
       ...(input.now === undefined ? {} : { now: input.now }),
@@ -1336,6 +1351,7 @@ export class OpenCodeCatalogService {
   private inflight: Promise<OpenCodeCatalog | undefined> | undefined
   private consoleRoster: unknown
   private goRoster: unknown
+  private publicGoRoster: unknown
   private rosterAt = 0
   private metadata: unknown
   private metadataAt = 0
@@ -1399,6 +1415,7 @@ export class OpenCodeCatalogService {
 
     let consoleRoster = this.consoleRoster
     let goRoster = this.goRoster
+    let publicGoRoster = this.publicGoRoster
     let catalog = this.metadata
     let consoleConfig = this.consoleConfig
 
@@ -1423,6 +1440,10 @@ export class OpenCodeCatalogService {
       tasks.push(fetchJson(urls.goRoster, { headers: authHeaders(), signal }, CATALOG_RESPONSE_MAX_BYTES, fetchImpl)
         .then((value) => { goRoster = value; this.goRoster = value })
         .catch((error: unknown) => { this.lastError = describe(error) }))
+      // 公开清单失败不影响账号清单：只少了停用模型的额度补全。
+      tasks.push(fetchJson(urls.goRoster, { headers: { accept: 'application/json', 'user-agent': OPENCODE_USER_AGENT }, signal }, CATALOG_RESPONSE_MAX_BYTES, fetchImpl)
+        .then((value) => { publicGoRoster = value; this.publicGoRoster = value })
+        .catch(() => undefined))
     }
     if (metadataStale) {
       tasks.push(fetchJson(urls.catalog, { headers: { accept: 'application/json', 'user-agent': OPENCODE_USER_AGENT }, signal }, CATALOG_RESPONSE_MAX_BYTES, fetchImpl)
@@ -1460,6 +1481,7 @@ export class OpenCodeCatalogService {
       ...(consoleConfig === undefined ? {} : { consoleConfig }),
       ...(consoleRoster === undefined ? {} : { consoleRoster }),
       ...(goRoster === undefined ? {} : { goRoster }),
+      ...(publicGoRoster === undefined ? {} : { publicGoRoster }),
       ...(catalog === undefined ? {} : { catalog }),
       ...(this.options.builtin === undefined ? {} : { builtin: this.options.builtin() }),
       accountPlan,
