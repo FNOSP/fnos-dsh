@@ -1,16 +1,8 @@
-# fnOS DSH
+<h1 align="center">fnOS DSH</h1>
 
-<table align="center">
-  <tr>
-    <td align="center">
-      <img src="https://avatars.githubusercontent.com/u/243178325?s=128&amp;v=4" alt="GitHub Logo" width="112">
-    </td>
-    <td align="center">&nbsp;&nbsp;&middot;&nbsp;&nbsp;</td>
-    <td align="center">
-      <img src="docs/public/icons/dsh-logo.svg" alt="DeepSeek Harness Logo" width="112">
-    </td>
-  </tr>
-</table>
+<p align="center">
+  <img src="docs/public/images/readme-banner.png" alt="fnOS DSH">
+</p>
 
 [![GitHub](https://img.shields.io/badge/GitHub-FNOSP%2Ffnos--dsh-181717?logo=github&logoColor=white)](https://github.com/FNOSP/fnos-dsh)
 [![GitHub stars](https://img.shields.io/github/stars/FNOSP/fnos-dsh?style=flat-square)](https://github.com/FNOSP/fnos-dsh/stargazers)
@@ -107,6 +99,18 @@ pnpm run check -- --all
 ```bash
 pnpm run start -- --docs
 ```
+
+## 赞助者
+
+如果这个项目帮到了你，欢迎通过爱发电支持开发（扫码或点击图片进入主页）：
+
+[![爱发电赞助二维码](docs/public/images/afdian-qr.png)](https://ifdian.net/a/tnnevol)
+
+感谢所有通过爱发电支持本项目开发的伙伴：
+
+![赞助者名单](sponsors.svg)
+
+<!-- 由 SponsorKit 生成，通过 .github/workflows/sponsors.yml 每日更新 -->
 
 ## 开源协议
 
