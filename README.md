@@ -108,7 +108,7 @@ pnpm run start -- --docs
 
 感谢所有通过爱发电支持本项目开发的伙伴：
 
-![赞助者名单](sponsors.svg)
+![赞助者名单](docs/public/sponsors.svg)
 
 <!-- 由 SponsorKit 生成，通过 .github/workflows/sponsors.yml 每日更新 -->
 
