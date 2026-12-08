@@ -48,7 +48,7 @@ https://fndsh-doc.tnnevol.cn/plugins/market/index.json
 | `@tnnevol/dsh-fnos` | 飞牛 fnOS 官方品牌标识 |
 | `@tnnevol/dsh-midscene` | 本插件自有图标 |
 | `@tnnevol/dsh-codex-auth` | 无（未取到可确认归属的官方素材，省略） |
-| `@tnnevol/dsh-failover-search` | 用户提供的玻璃质感蓝色地球浪潮图（512×512 PNG，253,051 B；自定义图标，非搜索服务商官方标识） |
+| `@tnnevol/dsh-failover-search` | 本插件自有图标（512×512 PNG，98,148 B；蓝色渐变底板 + 放大镜与换源箭头，非搜索服务商官方标识） |
 | `@tnnevol/dsh-semi-ui-showcase` | 无（同上） |
 | `@tnnevol/dsh-zcode` | 本插件自有图标 |
 
