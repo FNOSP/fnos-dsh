@@ -49,7 +49,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git pull --rebase origin main
-          git add docs/public/sponsors.svg
+          git add docs/public/images/sponsors.svg
           if ! git diff --staged --quiet; then
             git commit -m "chore: 更新赞助者名单 [ci skip]"
             git push
