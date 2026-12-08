@@ -45,6 +45,7 @@
     "jsonc-eslint-parser": "catalog:",
     "lefthook": "catalog:",
     "lint-staged": "catalog:",
+    "sponsorkit": "catalog:",
     "tsx": "catalog:",
     "turbo": "catalog:",
     "vitepress": "catalog:",

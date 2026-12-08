@@ -76,6 +76,7 @@ catalog:
   mermaid: 11.17.2
   vitest: ^4.1.8
   commander: 14.0.1
+  sponsorkit: 19.0.0
 
 catalogs:
   dsh:
