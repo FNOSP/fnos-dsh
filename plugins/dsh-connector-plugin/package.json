@@ -2,7 +2,7 @@
   "name": "@tnnevol/dsh-connector",
   "displayName": "连接器",
   "type": "module",
-  "version": "8.4.0",
+  "version": "8.3.37",
   "description": "统一管理技能、MCP、专家与专家团的市场与已安装资源，并把专家人格与技能绑定到 DSH 智能体团队。",
   "author": "tnnevol",
   "license": "Apache-2.0",
