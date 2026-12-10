@@ -834,10 +834,15 @@ function ConnectorPage(): React.ReactElement {
     }
   }, [notifyError])
 
-  /** 打开 CLI OAuth 授权页；被浏览器拦截时提示从菜单重试。 */
+  /** 打开 CLI OAuth 授权页，并用 opener=null 保持 noopener 语义。 */
   const openCliAuthUrl = React.useCallback((url: string): void => {
-    const opened = window.open(url, '_blank', 'noopener,noreferrer')
-    if (opened === null) notifyError(translate('cliAuthPopupBlocked'))
+    // 不能把 noopener 放进 features：浏览器会因此返回 null，误判为弹窗被拦截。
+    const opened = window.open(url, '_blank')
+    if (opened === null) {
+      notifyError(translate('cliAuthPopupBlocked'))
+      return
+    }
+    opened.opener = null
   }, [notifyError])
 
   const runCliAuthorize = React.useCallback(async (ref: ResourceRef) => {
