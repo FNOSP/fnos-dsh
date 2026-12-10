@@ -1711,6 +1711,7 @@ function ConnectorPage(): React.ReactElement {
                       },
                       onUpdate: () => { void runUpdate(row) },
                       onBind: () => { void openBind(row) },
+                      ...(row.extra?.cli === true ? { onCliAuthorize: () => { void runCliAuthorize(row.ref) } } : {}),
                     },
                     {
                       batchMode,
@@ -2023,41 +2024,38 @@ function ConnectorPage(): React.ReactElement {
                             render: React.createElement(
                               Dropdown.Menu,
                               null,
-                              React.createElement(Dropdown.Item, {
-                                key: 'toggle',
-                                onClick: () => {
-                                  if (detail.extra?.enabled === false) void runStartConnector(detail.ref, detail.name)
-                                  else void runStopConnector(detail.ref, detail.name)
+                              ...installedMenuItems({
+                                kind: detail.kind,
+                                enabled: detail.extra?.enabled !== false,
+                                ...(detail.connector?.runtimeMode !== undefined ? { runtimeMode: detail.connector.runtimeMode } : {}),
+                                ...(detail.connector?.authKind !== undefined ? { authKind: detail.connector.authKind } : {}),
+                                updateAvailable: detail.extra?.updateAvailable === true,
+                                writable: detail.extra?.writable !== false,
+                                onStart: () => { void runStartConnector(detail.ref, detail.name) },
+                                onStop: () => { void runStopConnector(detail.ref, detail.name) },
+                                onCliAuthorize: () => { void runCliAuthorize(detail.ref) },
+                                onAuthorize: () => {
+                                  setConnectorDraft({})
+                                  setConnectorAuthOpen(true)
                                 },
-                              }, detail.extra?.enabled === false ? translate('enableConnector') : translate('stopConnector')),
-                              detail.connector?.runtimeMode === 'cli'
-                                ? React.createElement(Dropdown.Item, {
-                                  key: 'cli-login',
-                                  onClick: () => { void runCliAuthorize(detail.ref) },
-                                }, translate('cliLogin'))
-                                : null,
-                              detail.connector?.authKind !== undefined && detail.connector.authKind !== 'none'
-                                ? React.createElement(Dropdown.Item, {
-                                  key: 'authorize',
-                                  onClick: () => {
-                                    setConnectorDraft({})
-                                    setConnectorAuthOpen(true)
-                                  },
-                                }, translate('authorize'))
-                                : null,
-                              detail.extra?.writable === false
-                                ? null
-                                : React.createElement(Dropdown.Item, {
-                                  key: 'uninstall',
-                                  type: 'danger',
-                                  onClick: () => {
-                                    void runUninstall({
-                                      ref: detail.ref,
-                                      name: detail.name,
-                                      unmanaged: detail.extra?.managed === false,
-                                    })
-                                  },
-                                }, translate('uninstall')),
+                                onUpdate: () => {
+                                  void runUpdate({
+                                    ref: detail.ref,
+                                    kind: detail.kind,
+                                    name: detail.name,
+                                    installedAt: 0,
+                                    sourceId: detail.ref.sourceId,
+                                    ...(detail.extra !== undefined ? { extra: detail.extra } : {}),
+                                  })
+                                },
+                                onUninstall: () => {
+                                  void runUninstall({
+                                    ref: detail.ref,
+                                    name: detail.name,
+                                    unmanaged: detail.extra?.managed === false,
+                                  })
+                                },
+                              }),
                             ),
                           },
                           React.createElement(
@@ -2699,11 +2697,12 @@ function installedToCard(row: InstalledArtifact): ResourceCard {
 
 /** 已安装卡片上的操作。 */
 interface InstalledActions {
-  onBind: () => void
-  onUpdate: () => void
+  onBind?: () => void
+  onUpdate?: () => void
   onUnbind: () => void
   onStart?: () => void
   onStop?: () => void
+  onCliAuthorize?: () => void
 }
 
 /** 已安装卡片额外的交互状态：批量选择与启停开关。 */
@@ -2713,6 +2712,52 @@ interface InstalledCardState {
   onSelect: () => void
   onToggleEnabled: (enabled: boolean) => void
   toggling: boolean
+}
+
+/** 卡片与详情共用的已安装操作菜单；两处只传状态与回调，避免入口漂移。 */
+interface InstalledMenuOptions {
+  kind: ResourceKind
+  enabled?: boolean
+  runtimeMode?: string
+  authKind?: string
+  updateAvailable?: boolean
+  writable?: boolean
+  onStart?: (() => void) | undefined
+  onStop?: (() => void) | undefined
+  onCliAuthorize?: (() => void) | undefined
+  onAuthorize?: (() => void) | undefined
+  onBind?: (() => void) | undefined
+  onUpdate?: (() => void) | undefined
+  onUninstall?: (() => void) | undefined
+}
+
+function installedMenuItems(options: InstalledMenuOptions): React.ReactNode[] {
+  const items: React.ReactNode[] = []
+  if (options.kind === 'mcp' && options.onStart !== undefined && options.onStop !== undefined) {
+    items.push(options.enabled === false
+      ? React.createElement(Dropdown.Item, { key: 'start', onClick: options.onStart }, translate('enableConnector'))
+      : React.createElement(Dropdown.Item, { key: 'stop', onClick: options.onStop }, translate('stopConnector')))
+  }
+  if (options.runtimeMode === 'cli' && options.onCliAuthorize !== undefined) {
+    items.push(React.createElement(Dropdown.Item, { key: 'authorize', onClick: options.onCliAuthorize }, translate('authorize')))
+  } else if (options.authKind !== undefined && options.authKind !== 'none' && options.onAuthorize !== undefined) {
+    items.push(React.createElement(Dropdown.Item, { key: 'authorize', onClick: options.onAuthorize }, translate('authorize')))
+  }
+  if ((options.kind === 'expert' || options.kind === 'team') && options.onBind !== undefined) {
+    items.push(React.createElement(Dropdown.Item, { key: 'bind', onClick: options.onBind }, translate('bind')))
+  }
+  if (options.updateAvailable === true && options.onUpdate !== undefined) {
+    items.push(React.createElement(Dropdown.Item, { key: 'update', onClick: options.onUpdate }, translate('update')))
+  }
+  if (options.writable !== false && options.onUninstall !== undefined) {
+    items.push(React.createElement(Dropdown.Item, {
+      key: 'uninstall',
+      type: 'danger',
+      className: 'dsh-connector-menu-danger',
+      onClick: options.onUninstall,
+    }, translate('uninstall')))
+  }
+  return items
 }
 
 /**
@@ -2733,26 +2778,26 @@ function renderCard(
 ): React.ReactElement {
   const readOnly = installed?.extra?.managed === false
   const installable = card.extra?.installable !== false
-  const menuItems: React.ReactNode[] = []
-  if (actions !== undefined && readOnly !== true) {
-    const menuAction = (action: () => void) => () => {
-      suppressCardOpen()
-      action()
-    }
-    if (installed?.kind === 'expert' || installed?.kind === 'team') {
-      menuItems.push(React.createElement(Dropdown.Item, { key: 'bind', onClick: menuAction(actions.onBind) }, translate('bind')))
-    }
-    if (installed?.kind === 'mcp' && actions.onStart !== undefined && actions.onStop !== undefined) {
-      menuItems.push(installed.extra?.enabled === false
-        ? React.createElement(Dropdown.Item, { key: 'start', onClick: menuAction(actions.onStart) }, translate('startConnector'))
-        : React.createElement(Dropdown.Item, { key: 'stop', onClick: menuAction(actions.onStop) }, translate('stopConnector')))
-    }
-    // 只有来源确实给出更高版本时才展示「更新」，避免无意义入口。
-    if (installed?.extra?.updateAvailable === true) {
-      menuItems.push(React.createElement(Dropdown.Item, { key: 'update', onClick: menuAction(actions.onUpdate) }, translate('update')))
-    }
-    menuItems.push(React.createElement(Dropdown.Item, { key: 'uninstall', onClick: menuAction(actions.onUnbind) }, translate('uninstall')))
+  const menuAction = (action: (() => void) | undefined) => (): void => {
+    if (action === undefined) return
+    suppressCardOpen()
+    action()
   }
+  const menuItems = actions !== undefined && readOnly !== true
+    ? installedMenuItems({
+        kind: card.kind,
+        enabled: installed?.extra?.enabled !== false,
+        ...(installed?.extra?.cli === true ? { runtimeMode: 'cli' } : {}),
+        updateAvailable: installed?.extra?.updateAvailable === true,
+        writable: installed?.extra?.writable !== false,
+        onStart: menuAction(actions.onStart),
+        onStop: menuAction(actions.onStop),
+        onCliAuthorize: menuAction(actions.onCliAuthorize),
+        onBind: menuAction(actions.onBind),
+        onUpdate: menuAction(actions.onUpdate),
+        onUninstall: menuAction(actions.onUnbind),
+      })
+    : []
 
   return React.createElement(
     'article',

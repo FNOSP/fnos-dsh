@@ -1029,3 +1029,10 @@ body[data-ds-dark-theme] .dsh-connector-skill-avatar {
 
 /* 卸载确认：资源名称加粗，与前后文案保留空格。 */
 .dsh-connector-confirm-name { font-weight: 600; }
+
+
+/* 卡片与详情共用菜单：卸载保持红色。 */
+html body[data-dsh-semi-theme] .semi-dropdown-item.dsh-connector-menu-danger,
+html body .semi-dropdown-item.dsh-connector-menu-danger {
+  color: var(--dsw-alias-state-error-primary);
+}
