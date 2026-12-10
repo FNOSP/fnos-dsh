@@ -17,6 +17,7 @@
 # 否则索引里不会有 keywords 和 icon。
 
 @tnnevol/dsh-fnos
+@tnnevol/dsh-connector
 @tnnevol/dsh-codex-auth
 @tnnevol/dsh-failover-search
 @tnnevol/dsh-midscene

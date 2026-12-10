@@ -1,0 +1,108 @@
+{
+  "name": "@tnnevol/dsh-connector",
+  "displayName": "连接器",
+  "type": "module",
+  "version": "8.4.0",
+  "description": "统一管理技能、MCP、专家与专家团的市场与已安装资源，并把专家人格与技能绑定到 DSH 智能体团队。",
+  "author": "tnnevol",
+  "license": "Apache-2.0",
+  "homepage": "https://fndsh-doc.tnnevol.cn/plugins/dsh-connector",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/FNOSP/fnos-dsh.git",
+    "directory": "plugins/dsh-connector-plugin"
+  },
+  "documentation": "https://fndsh-doc.tnnevol.cn/plugins/dsh-connector",
+  "bugs": {
+    "url": "https://github.com/FNOSP/fnos-dsh/issues"
+  },
+  "keywords": [
+    "connector",
+    "market",
+    "skill",
+    "mcp",
+    "expert",
+    "team",
+    "dsh-plugin"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./client": "./lib/client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.png"
+  },
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "icon": "icon.png",
+  "files": [
+    "README.md",
+    "assets",
+    "cordis.patch.yml",
+    "icon.png",
+    "lib",
+    "locale"
+  ],
+  "engines": {
+    "node": ">=24.9.0",
+    "dsh": "0.2.2-rc.5"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "dev": "tsdown --watch",
+    "typecheck": "tsc -p tsconfig.json",
+    "check": "pnpm run typecheck && pnpm run test",
+    "test": "vitest run --config vitest.config.ts"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "inject": [
+        "slots"
+      ],
+      "platform": "web"
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "catalog:",
+    "@deepseek-ai/dsh-client-ui-slots": "catalog:dsh",
+    "@deepseek-ai/dsh-host-webserver": "catalog:dsh",
+    "@deepseek-ai/dsh-tools": "catalog:dsh",
+    "react": "catalog:"
+  },
+  "dependencies": {
+    "color-hash": "catalog:",
+    "dompurify": "catalog:",
+    "json-to-frontmatter-html": "catalog:",
+    "kysely": "catalog:",
+    "marked": "catalog:",
+    "marked-frontmatter": "catalog:",
+    "p-limit": "catalog:",
+    "prismjs": "catalog:",
+    "tree-to-html": "catalog:"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "catalog:",
+    "@deepseek-ai/dsh-client-ui-slots": "catalog:dsh",
+    "@deepseek-ai/dsh-host-webserver": "catalog:dsh",
+    "@deepseek-ai/dsh-tools": "catalog:dsh",
+    "@tnnevol/dsh-semi-ui": "workspace:*",
+    "@types/node": "catalog:",
+    "@types/prismjs": "catalog:",
+    "@types/react": "catalog:",
+    "react": "catalog:",
+    "sass": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

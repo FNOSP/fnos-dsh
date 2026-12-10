@@ -14,6 +14,7 @@
 
 | 包名 | 版本 | 适用场景 | 文档 | 源码 |
 | --- | --- | --- | --- | --- |
+| `@tnnevol/dsh-connector` | `8.4.0` | 统一管理技能、MCP、专家与专家团的市场与已安装资源，入口位于工作区上方 | [连接器](/plugins/dsh-connector) | [GitHub](https://github.com/FNOSP/fnos-dsh/tree/main/plugins/dsh-connector-plugin) |
 | `@tnnevol/dsh-codex-auth` | `8.3.36` | 使用 ChatGPT 账号登录 Codex，并把模型、用量和图片输入能力接入 DSH | [Codex 身份验证](/plugins/dsh-codex-auth) | [GitHub](https://github.com/FNOSP/fnos-dsh/tree/main/plugins/dsh-codex-auth-plugin) |
 | `@tnnevol/dsh-opencode` | `8.3.36` | 使用 OpenCode Console 账号登录，把 OpenCode Zen（按量）与 OpenCode Go（套餐）模型合并成一个 `OpenCode` 供应商接入 DSH；模型名以 `· zen` / `· go` 后缀区分来源与计费，含协议、能力与 Go 套餐额度 | [OpenCode](/plugins/dsh-opencode) | [GitHub](https://github.com/FNOSP/fnos-dsh/tree/main/plugins/dsh-opencode-plugin) |
 | `@tnnevol/dsh-zcode` | `8.3.36` | 使用 ZCode 账号（授权页 + 回跳）登录，把智谱 Z.ai 的 ZCode Start Plan 模型按账号权益动态接入 DSH 的唯一 `ZCode` 供应商，含模型能力、按模型额度与聚合用量；执行通道由插件自行发送 Anthropic Messages 请求，**无需安装 ZCode 客户端**，DSH Web 已实测对话、工具调用与智能体团队可用，DSH Desktop 待验证 | [ZCode](/plugins/dsh-zcode) | [GitHub](https://github.com/FNOSP/fnos-dsh/tree/main/plugins/dsh-zcode-plugin) |

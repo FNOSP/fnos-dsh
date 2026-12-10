@@ -1,0 +1,1031 @@
+
+.dsh-connector-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--dsw-font-family);
+}
+
+/* ---------------------------------------------------------------- 顶栏 */
+.dsh-connector-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 24px 8px;
+  flex-wrap: wrap;
+}
+.dsh-connector-tabs { display: flex; align-items: center; gap: 4px; }
+.dsh-connector-tab {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  border-radius: var(--dsw-radius-md);
+  padding: 6px 12px;
+  font-size: 14px;
+  line-height: 20px;
+  cursor: pointer;
+}
+.dsh-connector-tab:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
+.dsh-connector-tab[data-active="true"] {
+  background: var(--dsw-alias-interactive-bg-selected);
+  color: var(--dsw-alias-label-primary);
+  border-color: var(--dsw-alias-border-l2);
+  font-weight: 600;
+}
+.dsh-connector-tab-icon { display: inline-flex; align-items: center; }
+.dsh-connector-header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dsh-connector-header-actions .dsh-connector-search { width: 200px; }
+
+/* ---------------------------------------------------------------- 副页签 */
+.dsh-connector-subtabs { display: flex; gap: 20px; padding: 0 24px; }
+.dsh-connector-subtab {
+  appearance: none; border: 0; background: transparent; padding: 6px 0;
+  color: var(--dsw-alias-label-secondary); font-size: 14px; cursor: pointer;
+  border-bottom: 2px solid transparent;
+}
+.dsh-connector-subtab[data-active="true"] { color: var(--dsw-alias-label-primary); border-bottom-color: var(--dsw-alias-brand-primary); font-weight: 600; }
+
+/* ---------------------------------------------------------------- 精选区 */
+.dsh-connector-featured { padding: 12px 24px 4px; }
+.dsh-connector-section-head {
+  display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;
+}
+.dsh-connector-section-title { margin: 0; font-size: 14px; font-weight: 600; }
+.dsh-connector-featured-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+.dsh-connector-featured-card {
+  display: flex; align-items: flex-start; gap: 10px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-bg-layer-1);
+  padding: 12px 14px;
+  cursor: pointer;
+  min-width: 0;
+}
+.dsh-connector-featured-card:hover { border-color: var(--dsw-alias-border-l4); }
+.dsh-connector-featured-icon {
+  width: 36px; height: 36px; flex: none; overflow: hidden;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-3);
+  display: flex; align-items: center; justify-content: center;
+}
+.dsh-connector-featured-icon img { width: 100%; height: 100%; object-fit: cover; }
+.dsh-connector-featured-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
+.dsh-connector-featured-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.dsh-connector-featured-title .dsh-connector-featured-name { min-width: 0; flex: 0 1 auto; }
+.dsh-connector-featured-title .semi-tag { flex: none; }
+/*
+  精选文本由 Semi Typography 负责省略（卡片内不弹悬浮提示），
+  这里只定字号/颜色；`display:block` + `min-width:0` 保证在 flex 容器里能收缩，
+  否则 ellipsis 不会生效。
+*/
+.dsh-connector-featured-name { display: block; min-width: 0; font-size: 14px; font-weight: 600; }
+.dsh-connector-featured-desc { display: block; min-width: 0; font-size: 12px; color: var(--dsw-alias-label-tertiary); }
+.dsh-connector-featured-stats { font-size: 12px; color: var(--dsw-alias-label-tertiary); }
+.dsh-connector-icon-action {
+  width: 26px; height: 26px; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: var(--dsw-radius-sm);
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  padding: 0;
+}
+.dsh-connector-icon-action:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
+.dsh-connector-icon-action:disabled { cursor: default; opacity: .6; }
+
+/* ---------------------------------------------------------------- 分类与排序 */
+.dsh-connector-toolbar {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 16px; padding: 12px 24px 8px; flex-wrap: wrap;
+}
+.dsh-connector-categories { display: flex; gap: 6px; flex-wrap: wrap; flex: 1 1 auto; min-width: 0; }
+.dsh-connector-category {
+  appearance: none; border: 0; background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px; line-height: 20px;
+  padding: 4px 10px; border-radius: 999px; cursor: pointer;
+  white-space: nowrap;
+}
+.dsh-connector-category:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
+.dsh-connector-category[data-active="true"] {
+  background: var(--dsw-alias-interactive-bg-selected);
+  color: var(--dsw-alias-label-primary);
+  font-weight: 600;
+}
+.dsh-connector-sort { display: inline-flex; gap: 2px; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); overflow: hidden; flex: none; }
+.dsh-connector-sort-item {
+  appearance: none; border: 0; background: transparent;
+  color: var(--dsw-alias-label-secondary); font-size: 13px;
+  padding: 4px 12px; cursor: pointer;
+}
+.dsh-connector-sort-item[data-active="true"] { background: var(--dsw-alias-interactive-bg-selected); color: var(--dsw-alias-label-primary); }
+
+/* ---------------------------------------------------------------- 来源页签 */
+/*
+  来源做成页签（推荐 / SkillHub / MCP Registry …），而不是浮在内容上方
+  的小标签：标签既不能切换视图，也说不清「这些卡片来自哪个源」。
+*/
+.dsh-connector-source-tabs {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  padding: 4px 24px 8px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+}
+.dsh-connector-source-tab {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  border-radius: var(--dsw-radius-md);
+  padding: 5px 12px;
+  font-size: 13px;
+  line-height: 20px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.dsh-connector-source-tab:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+.dsh-connector-source-tab[data-active="true"] {
+  background: var(--dsw-alias-interactive-bg-selected);
+  color: var(--dsw-alias-label-primary);
+  border-color: var(--dsw-alias-border-l2);
+  font-weight: 600;
+}
+.dsh-connector-source-tab[data-error="true"] { border-color: var(--dsw-alias-state-warn-primary); }
+
+/* ---------------------------------------------------------------- 列表 */
+.dsh-connector-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 4px 24px 24px; }
+.dsh-connector-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(248px, 1fr)); gap: 12px; }
+.dsh-connector-card {
+  display: flex; flex-direction: column; gap: 8px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-lg);
+  padding: 14px 16px;
+  background: var(--dsw-alias-bg-layer-1);
+  cursor: pointer;
+  min-height: 116px;
+  min-width: 0;
+  /*
+    **不要**给卡片加 `content-visibility: auto`。
+
+    直觉上它能让视口外的卡片跳过绘制、减轻滚动压力，但在本列表实测是反效果：
+    6 倍 CPU 降速下快速跳滚，录屏 783 帧里有 44 帧（5.6%）只剩卡片边框、
+    框内内容全空——因为该属性跳过的是**元素内容**的渲染，外层边框与底色照画，
+    于是成了「一排空框」。去掉后同样条件下 612 帧 0 空白帧。
+
+    卡片本身绘制很便宜（无图片、无阴影），整列表一次渲染反而更稳。
+  */
+}
+.dsh-connector-card:hover { border-color: var(--dsw-alias-border-l4); background: var(--dsw-alias-bg-layer-2); }
+.dsh-connector-card-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.dsh-connector-card-icon {
+  width: 32px; height: 32px; flex: none; overflow: hidden;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-3);
+  display: flex; align-items: center; justify-content: center;
+}
+.dsh-connector-card-icon img { width: 100%; height: 100%; object-fit: cover; }
+.dsh-connector-card-title { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1 1 auto; }
+.dsh-connector-card-name {
+  display: block; min-width: 0;
+  font-size: 14px; font-weight: 600; line-height: 20px;
+}
+.dsh-connector-card-summary {
+  font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-tertiary);
+  margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden; min-height: 36px;
+}
+.dsh-connector-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; }
+.dsh-connector-card-tags { display: flex; gap: 6px; overflow: hidden; min-width: 0; }
+.dsh-connector-chip {
+  font-size: 11px; line-height: 18px;
+  padding: 0 6px; border-radius: var(--dsw-radius-xs);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-tertiary);
+  white-space: nowrap;
+}
+.dsh-connector-card-stats { display: flex; align-items: center; gap: 10px; flex: none; }
+
+/* ---------------------------------------------------------------- 通用 */
+.dsh-connector-muted { color: var(--dsw-alias-label-tertiary); font-size: 12px; }
+.dsh-connector-empty { padding: 48px 0; }
+.dsh-connector-error { color: var(--dsw-alias-state-error-primary); font-size: 13px; padding: 4px 24px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dsh-connector-notice { color: var(--dsw-alias-state-warn-primary); font-size: 12px; padding: 4px 0; }
+.dsh-connector-loading { display: flex; align-items: center; gap: 8px; color: var(--dsw-alias-label-secondary); font-size: 13px; padding: 24px 0; }
+
+/* ---------------------------------------------------------------- 详情浮层 */
+/*
+  详情浮层的布局约束。
+
+  Semi 的 `.semi-sidesheet-body` 是 `flex: 1; overflow: auto` 的滚动容器，高度由
+  flex 算出而不是显式 height，因此子元素写 `height: 100%` 取不到值——实测会出现
+  内容区留一大片空白、操作栏被推到视口最底并贴着裁切线。
+
+  这里换一种不依赖百分比高度的做法：把 body 设为定位上下文，操作栏用
+  `position: sticky` 贴在滚动容器底部，并给 body 补足底部内边距，保证长内容
+  滚到底时按钮不会压住最后一行。
+*/
+
+/*
+  详情一屏布局：
+  - Semi 的 sidesheet-body 换成不滚动的 flex 容器，整页高度锁定；
+  - 概述区 flex:1 + 内容 height:0，只有概述正文自己滚动；
+  - 「更多」flex:none + margin-top:auto，永远贴在抽屉底部。
+*/
+.dsh-connector-sidesheet .semi-sidesheet-body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.dsh-connector-sidesheet .dsh-connector-detail {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.dsh-connector-sidesheet .dsh-connector-detail-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+.dsh-connector-detail-overview { flex: 1 1 auto; min-height: 0; }
+.dsh-connector-detail-tools { flex: 1 1 auto; min-height: 0; }
+.dsh-connector-detail-tools-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding-right: 4px;
+}
+.dsh-connector-detail-overview .dsh-connector-markdown {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 0;
+  overflow: auto;
+  padding-right: 4px;
+}
+.dsh-connector-detail-more { flex: none; margin-top: auto; }
+
+.dsh-connector-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 4px 0;
+}
+.dsh-connector-detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-bottom: 12px;
+}
+.dsh-connector-detail h3 { margin: 0; font-size: 18px; line-height: 26px; }
+.dsh-connector-detail p { margin: 0; font-size: 14px; line-height: 22px; color: var(--dsw-alias-label-secondary); }
+.dsh-connector-detail pre {
+  margin: 0; padding: 12px; background: var(--dsw-alias-bg-layer-2);
+  border-radius: var(--dsw-radius-md); font-size: 12px; line-height: 18px;
+  white-space: pre-wrap; word-break: break-word; max-height: 320px; overflow: auto;
+}
+.dsh-connector-detail-row { display: flex; gap: 8px; font-size: 13px; color: var(--dsw-alias-label-secondary); }
+.dsh-connector-detail-row b { color: var(--dsw-alias-label-primary); font-weight: 500; }
+
+/*
+  操作栏吸附在浮层底部，不参与内容高度计算。
+
+  详情内容（尤其是几十个安装目标）会撑满并超出浮层；早前把整块做成
+  \`height:100%\` + 内层滚动，仍会因浮层 body 的 padding 差几像素把按钮挤出
+  视口，「安装」点不到。sticky 让按钮始终可见，滚动交给浮层本身。
+*/
+
+/* ---------------------------------------------------------------- 已安装视图 / 绑定弹窗 / 详情元信息 */
+.dsh-connector-installed-view { display: flex; flex-direction: column; gap: 12px; }
+
+/* 绑定到成员的弹窗 */
+.dsh-connector-modal-footer { display: flex; justify-content: flex-end; gap: 8px; }
+.dsh-connector-bind { display: flex; flex-direction: column; gap: 10px; }
+.dsh-connector-bind-hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
+}
+.dsh-connector-member-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 320px;
+  overflow: auto;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  padding: 4px;
+  background: var(--dsw-alias-bg-layer-1);
+}
+.dsh-connector-member-name { flex: 0 0 auto; }
+
+/* 详情：元信息表与正文段落 */
+.dsh-connector-detail-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-2);
+}
+.dsh-connector-detail-meta-row { display: flex; gap: 8px; font-size: 12px; line-height: 20px; }
+.dsh-connector-detail-meta-key { flex: 0 0 92px; color: var(--dsw-alias-label-tertiary); }
+.dsh-connector-detail-meta-value {
+  color: var(--dsw-alias-label-primary);
+  word-break: break-word;
+}
+.dsh-connector-detail-section { display: flex; flex-direction: column; gap: 8px; }
+.dsh-connector-detail-section-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+}
+.dsh-connector-detail-readme {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  font-size: 13px;
+  line-height: 22px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* ---------------------------------------------------------------- 已安装页头 */
+/*
+  「已安装」是独立页：顶部整条是「返回 + 标题 + 该页操作」。
+  标题行保持单行高度，返回箭头与标题左对齐，操作贴右（参考图）。
+*/
+.dsh-connector-installed-header {
+  align-items: center;
+  padding-top: 14px;
+  padding-bottom: 10px;
+}
+.dsh-connector-installed-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.dsh-connector-back {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: var(--dsw-radius-md);
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+  flex: none;
+}
+.dsh-connector-back:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.dsh-connector-installed-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+  white-space: nowrap;
+}
+.dsh-connector-installed-header .dsh-connector-search { width: 220px; }
+
+/* 分组标题：与参考图一致，常规字重、深色、上方留白。 */
+.dsh-connector-group-title {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 22px;
+  color: var(--dsw-alias-label-primary);
+}
+.dsh-connector-installed-groups { display: flex; flex-direction: column; gap: 28px; padding-top: 4px; }
+
+/* ---------------------------------------------------------------- 确认 / 输入弹窗 */
+.dsh-connector-confirm { display: flex; flex-direction: column; gap: 10px; }
+.dsh-connector-confirm-message {
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--dsw-alias-label-primary);
+}
+/* 需要展示路径等长文本时用等宽块，避免被当成普通正文折断。 */
+.dsh-connector-confirm-detail {
+  display: block;
+  padding: 8px 10px;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-2);
+  font-family: var(--dsw-font-family-code, ui-monospace, monospace);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+  word-break: break-all;
+}
+
+/* 卡片摘要（Semi Typography）：两行省略由组件负责，这里只对齐字号与最小高度，
+   保证与骨架占位同高，加载完成不跳动。 */
+.dsh-connector-card-summary-text {
+  margin: 0;
+  min-height: 36px;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* ---------------------------------------------------------------- 技能图标（无图时首字 + 名称配色） */
+/*
+  有图标时是 `<img>`，无图标时是首字方块。两者都要填满外层容器，
+  否则同一行卡片会因图标来源不同而高度不一。
+*/
+.dsh-connector-card-icon img,
+.dsh-connector-featured-icon img,
+.dsh-connector-detail-hero-icon img { width: 100%; height: 100%; object-fit: cover; }
+
+/*
+  首字图标：色相来自行内 `--dsh-connector-tone`（名称哈希），深浅按主题切换。
+  `color-mix` 与主题无关的常量在这里不够用，直接给两套值更可控。
+*/
+.dsh-connector-skill-avatar {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--dsw-radius-md);
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1;
+  user-select: none;
+  /* 颜色由 color-hash 计算后以变量传入，样式只负责取值。 */
+  background: var(--dsh-connector-avatar-bg);
+  color: var(--dsh-connector-avatar-fg);
+}
+/* 大图标（详情 72px）字号同步放大。 */
+.dsh-connector-detail-hero-icon .dsh-connector-skill-avatar { font-size: 26px; }
+/* 精选卡 36px 略大于卡片 32px。 */
+.dsh-connector-featured-icon .dsh-connector-skill-avatar { font-size: 15px; }
+
+/* 深色主题：同一色相压暗底、提亮字，避免高饱和浅色块刺眼。 */
+body[data-ds-dark-theme] .dsh-connector-skill-avatar {
+  background: var(--dsh-connector-avatar-bg-dark);
+  color: var(--dsh-connector-avatar-fg-dark);
+}
+
+/* ---------------------------------------------------------------- 骨架占位 */
+/*
+  骨架与真实卡片共用类名，只把文字换成灰条（`.dsh-connector-bone`）。
+  尺寸全部由真实样式决定：卡片内边距、行高、底栏、图标块都不再手写，
+  加载完成时不会有高度变化（早前两套结构各自算高度，整页会跳）。
+*/
+.dsh-connector-skeleton-card { cursor: default; }
+.dsh-connector-skeleton-card:hover {
+  border-color: var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+/*
+  灰条本体。
+
+  颜色不能用 `--dsw-alias-bg-layer-*`：亮色主题下这几档全是 #fff，与卡片同色，
+  骨架会变成一片空白（实测截图里完全看不见）。改由 `label-primary` 混出 8%，
+  亮色得到浅灰、深色自动变成略亮的底，无需为两套主题各写一个值。
+*/
+.dsh-connector-bone {
+  display: block;
+  flex: none;
+  border-radius: var(--dsw-radius-xs);
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent);
+  /* 静态骨架不做脉冲动画：闪烁在长列表里很吵，也容易和滚动性能抢资源。 */
+}
+
+/* 多行灰条容器：按真实行高留出间距。 */
+.dsh-connector-skeleton-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  min-height: 0;
+}
+
+.dsh-connector-skeleton-rows { display: flex; flex-direction: column; gap: 2px; }
+.dsh-connector-skeleton-rows .dsh-connector-member-row { cursor: default; }
+.dsh-connector-skeleton-rows .dsh-connector-member-row:hover { background: transparent; }
+
+/* ---------------------------------------------------------------- 已安装视图 / 绑定弹窗 / 详情元信息 */
+.dsh-connector-installed-view { display: flex; flex-direction: column; gap: 12px; }
+
+/* 绑定到成员的弹窗 */
+.dsh-connector-modal-footer { display: flex; justify-content: flex-end; gap: 8px; }
+.dsh-connector-bind { display: flex; flex-direction: column; gap: 10px; }
+.dsh-connector-bind-hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
+}
+.dsh-connector-member-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 320px;
+  overflow: auto;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  padding: 4px;
+  background: var(--dsw-alias-bg-layer-1);
+}
+.dsh-connector-member-name { flex: 0 0 auto; }
+
+/* 详情：元信息表与正文段落 */
+.dsh-connector-detail-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-2);
+}
+.dsh-connector-detail-meta-row { display: flex; gap: 8px; font-size: 12px; line-height: 20px; }
+.dsh-connector-detail-meta-key { flex: 0 0 92px; color: var(--dsw-alias-label-tertiary); }
+.dsh-connector-detail-meta-value {
+  color: var(--dsw-alias-label-primary);
+  word-break: break-word;
+}
+.dsh-connector-detail-section { display: flex; flex-direction: column; gap: 8px; }
+.dsh-connector-detail-section-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+}
+.dsh-connector-detail-readme {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  font-size: 13px;
+  line-height: 22px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* ---------------------------------------------------------------- 已安装页头 */
+/*
+  「已安装」是独立页：顶部整条是「返回 + 标题 + 该页操作」。
+  标题行保持单行高度，返回箭头与标题左对齐，操作贴右（参考图）。
+*/
+.dsh-connector-installed-header {
+  align-items: center;
+  padding-top: 14px;
+  padding-bottom: 10px;
+}
+.dsh-connector-installed-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.dsh-connector-back {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: var(--dsw-radius-md);
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+  flex: none;
+}
+.dsh-connector-back:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.dsh-connector-installed-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+  white-space: nowrap;
+}
+.dsh-connector-installed-header .dsh-connector-search { width: 220px; }
+
+/* 分组标题：与参考图一致，常规字重、深色、上方留白。 */
+.dsh-connector-group-title {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 22px;
+  color: var(--dsw-alias-label-primary);
+}
+.dsh-connector-installed-groups { display: flex; flex-direction: column; gap: 28px; padding-top: 4px; }
+
+/* ---------------------------------------------------------------- 骨架占位 */
+/*
+  加载中统一用骨架，不用「正在加载」文案：骨架给出内容形状，避免页面先塌成
+  一行灰字再弹开。卡片沿用 `.dsh-connector-card`，保证高度与真实卡片一致
+  （否则加载完成瞬间会跳一下）。
+*/
+.dsh-connector-skeleton-card { cursor: default; }
+.dsh-connector-skeleton-card:hover {
+  border-color: var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-1);
+}
+.dsh-connector-skeleton-card .semi-skeleton-title,
+.dsh-connector-skeleton-card .semi-skeleton-button,
+.dsh-connector-skeleton-card .semi-skeleton-avatar { background: var(--dsw-alias-interactive-bg-hover); }
+.dsh-connector-skeleton-rows { display: flex; flex-direction: column; gap: 2px; }
+.dsh-connector-skeleton-rows .dsh-connector-member-row { cursor: default; }
+.dsh-connector-skeleton-rows .dsh-connector-member-row:hover { background: transparent; }
+.dsh-connector-skeleton-detail { padding: 4px 0; }
+
+/* ---------------------------------------------------------------- 已安装：批量条 / 勾选 / 开关 */
+/* 批量选择条：吸在标题下方，滚列表时保持可见。 */
+.dsh-connector-batch-strip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  padding: 4px 24px 8px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+}
+.dsh-connector-batch-strip .dsh-connector-muted { margin: 0 6px; }
+
+/* 批量勾选框：不挤压图标，点击不进入详情。 */
+.dsh-connector-card-check {
+  flex: none;
+  margin: 0;
+  width: 15px;
+  height: 15px;
+  accent-color: var(--dsw-alias-brand-primary);
+  cursor: pointer;
+}
+
+/*
+  启停开关：原生 checkbox + 自绘轨道。
+  原生控件的键盘与无障碍语义是现成的，只换外观，避免自造一个只有鼠标能用的控件。
+*/
+.dsh-connector-switch {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  flex: none;
+  /*
+    透明 checkbox 绝对定位。若 label 不是定位上下文，真实点击聚焦 input 时
+    浏览器会把它滚进最近的 overflow:hidden 祖先，导致整个连接器根节点被滚出
+    视口，DOM 存在但页面白屏。这里固定为 label 的相对定位上下文。
+  */
+  position: relative;
+}
+.dsh-connector-switch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.dsh-connector-switch-track {
+  position: relative;
+  width: 32px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--dsw-alias-bg-layer-3);
+  border: 1px solid var(--dsw-alias-border-l2);
+  transition: background 120ms ease;
+}
+.dsh-connector-switch-track::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  margin-top: -7px;
+  border-radius: 50%;
+  background: var(--dsw-alias-bg-base);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--dsw-alias-label-primary) 24%, transparent);
+  transition: transform 120ms ease;
+}
+.dsh-connector-switch input:checked + .dsh-connector-switch-track {
+  background: var(--dsw-alias-brand-primary);
+  border-color: var(--dsw-alias-brand-primary);
+}
+.dsh-connector-switch input:checked + .dsh-connector-switch-track::after { transform: translateX(14px); }
+.dsh-connector-switch input:focus-visible + .dsh-connector-switch-track {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-focus-primary));
+  outline-offset: 2px;
+}
+.dsh-connector-switch input:disabled + .dsh-connector-switch-track { opacity: .5; }
+
+/* 停用的技能：整卡降透明度，让「不可用」在列表里一眼可辨。 */
+.dsh-connector-card[data-disabled="true"] .dsh-connector-card-icon,
+.dsh-connector-card[data-disabled="true"] .dsh-connector-card-title { opacity: .55; }
+
+/* ---------------------------------------------------------------- 侧栏浮层蒙层与抽屉 */
+/*
+ * Semi 的默认值都不合适：
+ *  - 蒙层取 `--semi-color-overlay-bg`（实测 #fff 纯白），页面被刷白，等于没有遮罩；
+ *  - 抽屉取 `--semi-color-bg-2`，与 DSH 主题色板不一致。
+ *
+ * 口径：
+ *  - 蒙层：约 50% 暗色 + 磨砂。要明确「页面被挡住」，但仍能辨出底层轮廓；
+ *    再淡就看不出遮罩（12% 时实测几乎无感），再无就是纯白。
+ *  - 抽屉：`--dsw-alias-bg-base`，亮色纯白、深色深色底，跟随主题。
+ *
+ * 注意：这两条规则曾在一轮样式重排中被整段删掉，导致浮层完全没有蒙层。
+ * 浮层观感是这个面板最容易回归的地方，改动样式块时先确认它们还在。
+ */
+/*
+  关于 `.semi-*` 覆盖：这些规则**有意留在插件内**，不下沉到共享主题包。
+  SideSheet、Skeleton 等组件已被其它插件使用，把本插件的观感写进共享包会连带
+  改变它们；这里只作用于 `.dsh-connector-*` 前缀下的实例，边界清晰。
+*/
+.dsh-connector-sidesheet.semi-sidesheet-right .semi-sidesheet-inner {
+  background-color: var(--dsw-alias-bg-base);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.dsh-connector-sidesheet.semi-sidesheet-right .semi-sidesheet-mask {
+  background-color: color-mix(in srgb, var(--dsw-alias-label-primary) 50%, transparent);
+  /*
+    磨砂强度比 DSH 浮层菜单（blur 40px）低一档：
+    菜单是浮在内容之上的小面积，糊了也无妨；这里是整屏遮罩，40px 会把底层
+    糊成纯色块，用户失去「下面是什么」的空间感。12px 足够区分层次。
+  */
+  -webkit-backdrop-filter: blur(12px) saturate(120%);
+  backdrop-filter: blur(12px) saturate(120%);
+}
+
+/* ---------------------------------------------------------------- 详情（参考图结构） */
+/*
+  头部：图标左、内容右。
+
+  图标必须**顶对齐并跨两行**（标题在上、安装按钮在下），否则按钮会挤在标题右边、
+  图标被压成一行高——参考图里图标是视觉锚点，位置不能漂。
+*/
+.dsh-connector-detail-hero {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 16px;
+  /* 图标与标题/状态/操作块垂直居中对齐。 */
+  align-items: center;
+}
+.dsh-connector-detail-hero-icon {
+  width: 72px; height: 72px;
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-bg-layer-3);
+  display: flex; align-items: center; justify-content: center;
+  overflow: hidden;
+}
+.dsh-connector-detail-hero-icon img { width: 100%; height: 100%; object-fit: cover; }
+.dsh-connector-detail-hero-icon .dsh-connector-detail-glyph { font-size: 30px; }
+.dsh-connector-detail-hero-main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+.dsh-connector-detail-hero-main .dsh-connector-detail-name {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+}
+.dsh-connector-detail-hero-actions { display: flex; align-items: center; gap: 8px; }
+/* 详情操作区与普通按钮同高；卡片内的「⋯」仍保持 26px。 */
+.dsh-connector-detail-hero-actions .dsh-connector-icon-action {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--dsw-radius-md);
+}
+
+/* 描述：默认折叠两行，超出才出现「展开」。 */
+.dsh-connector-detail-desc { display: flex; flex-direction: column; gap: 4px; }
+.dsh-connector-detail-desc-text {
+  margin: 0;
+  font-size: 14px; line-height: 26px;
+  color: var(--dsw-alias-label-primary);
+  word-break: break-word;
+}
+.dsh-connector-detail-desc-text[data-collapsed="true"] {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.dsh-connector-detail-more-toggle {
+  appearance: none; border: 0; background: transparent; padding: 0;
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 13px; color: var(--dsw-alias-label-secondary);
+  cursor: pointer; width: fit-content;
+}
+.dsh-connector-detail-more-toggle:hover { color: var(--dsw-alias-label-primary); }
+/* 描述操作区：展开/收起与「显示原文」并排。 */
+.dsh-connector-detail-desc-actions { display: flex; align-items: center; gap: 14px; }
+.dsh-connector-detail-lang-toggle {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  cursor: pointer;
+}
+.dsh-connector-detail-lang-toggle:hover { color: var(--dsw-alias-label-primary); }
+/* 概述标题行：标题与语言切换左右分布。 */
+.dsh-connector-detail-section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+/* 指标行：版本 / 使用量 / 开发者信息，均分三栏（参考图）。 */
+.dsh-connector-detail-stats {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 8px;
+  padding: 18px 0;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+}
+.dsh-connector-detail-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  text-decoration: none;
+  color: inherit;
+}
+/* 数值行：图标 + 数字 + 尾部箭头整体居中对齐。 */
+.dsh-connector-detail-stat-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--dsw-alias-label-primary);
+  max-width: 100%;
+}
+.dsh-connector-detail-stat-value > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 认证徽标用品牌色，和普通文本区分开。 */
+.dsh-connector-detail-stat-value svg { flex: none; color: var(--dsw-alias-label-tertiary); }
+.dsh-connector-detail-stat:first-child .dsh-connector-detail-stat-value svg,
+.dsh-connector-detail-stat-value svg:first-child { color: var(--dsw-alias-label-primary); }
+.dsh-connector-detail-stat-label { font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-tertiary); }
+.dsh-connector-detail-stat-link:hover .dsh-connector-detail-stat-value { text-decoration: underline; }
+
+/* 开发者：认证徽标 + 名称 + 外链箭头。 */
+.dsh-connector-detail-author-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--dsw-alias-label-primary);
+  text-decoration: none;
+  font-size: 12px;
+  line-height: 20px;
+  vertical-align: middle;
+}
+.dsh-connector-detail-meta-value .dsh-connector-detail-author-link { display: inline; }
+.dsh-connector-detail-meta-value .dsh-connector-detail-author-link svg { vertical-align: -2px; }
+.dsh-connector-detail-author-link:hover { text-decoration: underline; }
+.dsh-connector-detail-author-link svg { flex: none; }
+
+/* 翻译中的轻提示 */
+.dsh-connector-detail-translation-hint { font-size: 12px; color: var(--dsw-alias-label-tertiary); }
+
+/* 授权弹窗：复用授权字段样式，去掉详情内的外框。 */
+.dsh-connector-auth-modal { display: flex; flex-direction: column; gap: 12px; }
+.dsh-connector-auth-modal .dsh-connector-connector-auth-head { padding-bottom: 4px; }
+
+/* Markdown frontmatter：插件库生成树表，限制在概述正文内并保持紧凑。 */
+.dsh-connector-markdown .frontmatter-container {
+  margin: 0 0 14px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-1);
+  overflow: auto;
+  max-height: 240px;
+  font-size: 12px;
+}
+.dsh-connector-markdown .frontmatter-container .tree-container { padding: 8px 10px; }
+.dsh-connector-markdown .tree-table { border-collapse: collapse; width: 100%; }
+.dsh-connector-markdown .tree-table td { padding: 3px 6px; vertical-align: top; border-bottom: 1px solid var(--dsw-alias-border-l1); }
+.dsh-connector-markdown .tree-table tr:last-child td { border-bottom: 0; }
+.dsh-connector-markdown .tree-name { color: var(--dsw-alias-label-secondary); font-weight: 600; white-space: nowrap; }
+.dsh-connector-markdown .tree-value { color: var(--dsw-alias-label-primary); }
+
+/* MCP 工具列表：与概述一样撑满剩余高度，内部滚动。 */
+.dsh-connector-detail-tools { display: flex; flex-direction: column; gap: 10px; }
+.dsh-connector-mcp-tool { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-layer-1); }
+.dsh-connector-mcp-tool-name { font-size: 12px; color: var(--dsw-alias-label-primary); }
+.dsh-connector-mcp-tool-desc { margin: 0; font-size: 12px; }
+
+/* 连接器连接错误信息 */
+.dsh-connector-connector-error { max-width: 100%; font-size: 12px; color: var(--dsw-alias-label-tertiary); word-break: break-all; }
+
+/* 连接器连接状态行 */
+.dsh-connector-connector-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* 连接器授权面板：字段表单 + 保存凭据。 */
+.dsh-connector-connector-auth {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-1);
+}
+.dsh-connector-connector-auth-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dsh-connector-connector-auth-title { font-size: 13px; font-weight: 600; color: var(--dsw-alias-label-primary); }
+.dsh-connector-connector-field { display: flex; flex-direction: column; gap: 4px; }
+.dsh-connector-connector-field-label { font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.dsh-connector-connector-field-help { font-size: 11px; color: var(--dsw-alias-label-tertiary); }
+.dsh-connector-connector-auth-actions { display: flex; align-items: center; gap: 8px; }
+
+/* 技能位置：标签 + 等宽路径，长路径允许换行。 */
+.dsh-connector-detail-location {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 10px 12px;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-2);
+  font-size: 12px;
+  line-height: 18px;
+}
+.dsh-connector-detail-location-label { flex: none; color: var(--dsw-alias-label-tertiary); }
+.dsh-connector-detail-location-value {
+  font-family: var(--dsw-font-family-code, ui-monospace, monospace);
+  color: var(--dsw-alias-label-secondary);
+  word-break: break-all;
+}
+
+/* 「更多」里的 ID 区块：整块浅底，与参考图一致。 */
+.dsh-connector-detail-id {
+  padding: 14px 16px;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-2);
+  font-size: 13px; line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
+  word-break: break-all;
+}
+
+
+/* 面板错误兜底：不要让异常把整个 Web 页面变成空白。 */
+.dsh-connector-error-boundary {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 560px;
+  margin: 48px auto;
+  padding: 20px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-1);
+}
+.dsh-connector-error-boundary h3 { margin: 0; font-size: 16px; }
+.dsh-connector-error-boundary p { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 13px; word-break: break-word; }
+
+
+/* 连接器/技能市场滚动预取哨兵：不可见，只用于 IntersectionObserver。 */
+.dsh-connector-load-sentinel { grid-column: 1 / -1; width: 100%; height: 1px; }
+
+
+/* 卸载确认：资源名称加粗，与前后文案保留空格。 */
+.dsh-connector-confirm-name { font-weight: 600; }

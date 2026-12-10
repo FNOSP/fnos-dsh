@@ -1,0 +1,8 @@
+# @tnnevol/dsh-connector 组合包 patch。
+#
+# 插件自身既是 Host 插件（市场来源、安装器、路由、工具与专家绑定），也是
+# Client 插件（侧栏「连接器」面板）。入口注册在工作区上方的全局面板图标行
+# （`sidebar.panellist`），点击切换到同名 `main` 面板。
+- insert:
+    - id: dsh-connector
+      name: '@tnnevol/dsh-connector'

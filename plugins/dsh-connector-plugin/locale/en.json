@@ -1,0 +1,31 @@
+{
+  "meta": {
+    "title": "Connector",
+    "description": "Browse, search, install and manage skills, MCP connectors, experts and expert teams in one place."
+  },
+  "panel": {
+    "label": "Connector"
+  },
+  "tabs": {
+    "skills": "Skills",
+    "mcp": "MCP",
+    "experts": "Experts"
+  },
+  "views": {
+    "market": "Market",
+    "installed": "Installed"
+  },
+  "actions": {
+    "search": "Search",
+    "install": "Install",
+    "uninstall": "Uninstall",
+    "update": "Update",
+    "refresh": "Refresh",
+    "detail": "Details",
+    "close": "Close"
+  },
+  "empty": {
+    "market": "No matching resources",
+    "installed": "Nothing installed yet"
+  }
+}

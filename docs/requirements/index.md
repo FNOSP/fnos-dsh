@@ -120,6 +120,7 @@ flowchart TD
 | FNOS-061 | [平台账号备注名示例跟随序号](/requirements/FNOS-061-account-label-placeholder-index) | 实施中（新增行示例取「已有数量 + 1」、编辑行取行号，九种语言统一模板；包级 241 条与 DSH Web 实测通过，DSH Desktop 待验） |
 | FNOS-062 | [OpenCode 模型目录精简提示与刷新入口](/requirements/FNOS-062-opencode-catalog-actions-cleanup) | 待验收（移除目录解析告警与套餐口径提示；刷新按钮移到原模型总数位置并改为图标 + Tooltip；包级 363 条与 **DSH Web 运行通过**——无「目录提示」/「当前套餐」、搜索栏右侧 24×24 图标按钮、Tooltip 与 `aria-label` 为「刷新」、点击刷新 200，账号卡仍显示套餐与判定依据；DSH Desktop 待走查） |
 | FNOS-063 | [OpenCode Go 模型目录改用官方 limits 口径](/requirements/FNOS-063-opencode-go-limits-catalog) | 待验收（只收 31 个 chat 模型；按官方 console/go#limits 预计 5 小时请求数倒序；删除内置额度快照；包级 375 条与 **DSH Web 运行通过**——31 条、∞ 置顶、Kimi K3 末尾，额度 30/31 与官方一致；Gemini 4 Argon 促销价差异已记录；DSH Desktop 待走查） |
+| FNOS-064 | [技能、MCP 与专家团连接器](/requirements/FNOS-064-connector-hub) | 规划中（新增 `@tnnevol/dsh-connector`：技能/MCP/专家团三市场与已安装读取；四类资源统一对象模型与 `ConnectorHub` 门面，第三方源可用 `source.json` 或插件适配器接入；来源含 SkillHub、官方 MCP Registry、Octop、WorkBuddy 与自定义源；MCP 支持 API Key / 令牌 / OAuth 2.1；专家=人格+技能的运行时绑定，团队=子智能体树/官方任务板上的协调者+成员；专家包支持单文件 Markdown / Octop 目录 / WorkBuddy 包 / 团队 manifest，正文原样使用、不做逐专家适配，非支持格式明确拒绝；已核实动态 preset、独立工作区/记忆、强制工具边界、团队房间不可行；十三项功能、二十条验收，DSH Web/Desktop；计划暂未排期） |
 
 | FNOS-065 | [插件路由同源判定误拒修复](/requirements/FNOS-065-plugin-route-origin-trust) | 待验收（经 fnOS 远程域名访问时 OpenCode / ZCode / Codex Auth 插件写路由 403 误拒；同源判定改为只按网关改写后的 `host` 比较权威，`x-forwarded-*` 不再参与，并保留 cross-site 拒绝；OpenCode 384 条、ZCode 171 条、Codex Auth 139 条、typecheck/lint/构建通过；本地实例网关形态退出登录 200；真实 fnOS 远程域名待验证） |
 

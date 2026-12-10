@@ -117,6 +117,7 @@ const appItems = [
 const pluginItems = [
   { text: '插件总览', link: '/plugins/' },
   { text: 'dsh-fnos', link: '/plugins/dsh-fnos' },
+  { text: 'dsh-connector', link: '/plugins/dsh-connector' },
   { text: 'dsh-codex-auth', link: '/plugins/dsh-codex-auth' },
   { text: 'dsh-opencode', link: '/plugins/dsh-opencode' },
   { text: 'dsh-zcode', link: '/plugins/dsh-zcode' },
@@ -469,6 +470,10 @@ const requirementsSidebar = [
         link: '/requirements/FNOS-063-opencode-go-limits-catalog'
       },
       {
+        text: 'FNOS-064 技能、MCP 与专家团连接器',
+        link: '/requirements/FNOS-064-connector-hub'
+      },
+      {
         text: 'FNOS-065 插件路由同源判定误拒修复',
         link: '/requirements/FNOS-065-plugin-route-origin-trust'
       },
@@ -700,6 +705,10 @@ const plansSidebar = [
       {
         text: 'PLAN-FNOS-063 OpenCode Go 模型目录改用官方 limits 口径',
         link: '/plans/PLAN-FNOS-063-opencode-go-limits-catalog'
+      },
+      {
+        text: 'PLAN-FNOS-064 技能、MCP 与专家团连接器',
+        link: '/plans/PLAN-FNOS-064-connector-hub'
       },
       {
         text: 'PLAN-FNOS-065 插件路由同源判定误拒修复',

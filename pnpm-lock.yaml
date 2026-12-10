@@ -79,6 +79,9 @@ catalogs:
     '@types/node':
       specifier: ^22.20.0
       version: 22.20.1
+    '@types/prismjs':
+      specifier: ^1.26.5
+      version: 1.26.6
     '@types/react':
       specifier: ^18.3.31
       version: 18.3.31
@@ -100,6 +103,9 @@ catalogs:
     changelogithub:
       specifier: 15.0.5
       version: 15.0.5
+    color-hash:
+      specifier: ^2.0.1
+      version: 2.0.2
     commander:
       specifier: 14.0.1
       version: 14.0.1
@@ -109,6 +115,9 @@ catalogs:
     dayjs:
       specifier: ^1.11.13
       version: 1.11.23
+    dompurify:
+      specifier: ^3.4.15
+      version: 3.4.15
     echarts:
       specifier: 6.1.0
       version: 6.1.0
@@ -127,18 +136,36 @@ catalogs:
     http-proxy-middleware:
       specifier: ^3.0.5
       version: 3.0.7
+    json-to-frontmatter-html:
+      specifier: ^1.0.0
+      version: 1.0.0
     jsonc-eslint-parser:
       specifier: 3.3.0
       version: 3.3.0
+    kysely:
+      specifier: ^0.29.9
+      version: 0.29.9
     lefthook:
       specifier: ^2.1.12
       version: 2.1.12
     lint-staged:
       specifier: ^17.5.0
       version: 17.5.0
+    marked:
+      specifier: ^16.4.2
+      version: 16.4.2
+    marked-frontmatter:
+      specifier: ^1.0.1
+      version: 1.0.1
     mermaid:
       specifier: 11.17.2
       version: 11.17.2
+    p-limit:
+      specifier: ^6.2.0
+      version: 6.2.0
+    prismjs:
+      specifier: ^1.30.0
+      version: 1.30.0
     react:
       specifier: ^18.3.1
       version: 18.3.1
@@ -163,6 +190,9 @@ catalogs:
     sponsorkit:
       specifier: 19.0.0
       version: 19.0.0
+    tree-to-html:
+      specifier: ^1.0.1
+      version: 1.0.1
     tsdown:
       specifier: ^0.22.2
       version: 0.22.14
@@ -634,6 +664,76 @@ importers:
       react:
         specifier: 'catalog:'
         version: 18.3.1
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.22.14(@tsdown/css@0.22.14)(tsx@4.23.13)(typescript@5.9.3)
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.10(@opentelemetry/api@1.9.1)(@types/node@22.20.1)(vite@8.2.1(@types/node@22.20.1)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.103.1)(tsx@4.23.13)(yaml@2.9.0))
+
+  plugins/dsh-connector-plugin:
+    dependencies:
+      color-hash:
+        specifier: 'catalog:'
+        version: 2.0.2
+      dompurify:
+        specifier: 'catalog:'
+        version: 3.4.15
+      json-to-frontmatter-html:
+        specifier: 'catalog:'
+        version: 1.0.0(tree-to-html@1.0.1)
+      kysely:
+        specifier: 'catalog:'
+        version: 0.29.9
+      marked:
+        specifier: 'catalog:'
+        version: 16.4.2
+      marked-frontmatter:
+        specifier: 'catalog:'
+        version: 1.0.1(json-to-frontmatter-html@1.0.0(tree-to-html@1.0.1))(marked@16.4.2)(tree-to-html@1.0.1)
+      p-limit:
+        specifier: 'catalog:'
+        version: 6.2.0
+      prismjs:
+        specifier: 'catalog:'
+        version: 1.30.0
+      tree-to-html:
+        specifier: 'catalog:'
+        version: 1.0.1
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: 'catalog:'
+        version: 4.1.0(@deepseek-ai/cordis-plugin-include@1.1.0)(@deepseek-ai/cordis-plugin-loader@1.1.0)
+      '@deepseek-ai/dsh-client-ui-slots':
+        specifier: catalog:dsh
+        version: 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)
+      '@deepseek-ai/dsh-host-webserver':
+        specifier: catalog:dsh
+        version: 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)(supports-color@7.2.0)
+      '@deepseek-ai/dsh-tools':
+        specifier: catalog:dsh
+        version: 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-agent@0.2.2-rc.5(0ed64d44925d0c713f38f0da8dc986ac))(@deepseek-ai/dsh-llm@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-error@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)))(@deepseek-ai/dsh-scope@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0))(@deepseek-ai/dsh-session@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-error@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0))(@deepseek-ai/dsh-scope@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)))(@deepseek-ai/dsh-system-prompt@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-llm@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-error@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)))(@deepseek-ai/dsh-scope@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)))(@deepseek-ai/dsh-user-approval@0.2.2-rc.5(3b5da5a163d911e06a2cca6f415e2b64))
+      '@tnnevol/dsh-semi-ui':
+        specifier: workspace:*
+        version: link:../../packages/dsh-semi-ui
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.20.1
+      '@types/prismjs':
+        specifier: 'catalog:'
+        version: 1.26.6
+      '@types/react':
+        specifier: 'catalog:'
+        version: 18.3.31
+      react:
+        specifier: 'catalog:'
+        version: 18.3.1
+      sass:
+        specifier: 'catalog:'
+        version: 1.103.1
       tsdown:
         specifier: 'catalog:'
         version: 0.22.14(@tsdown/css@0.22.14)(tsx@4.23.13)(typescript@5.9.3)
@@ -6363,6 +6463,9 @@ packages:
   '@types/node@26.5.1':
     resolution: {integrity: sha512-CzNm2FezW4VR/LjG6yUdiEgLE/rAQ9Slj5gCu/C2VrdcW7I0ahNZ8DRbHT7zOZ6r3ONgd/bsQIeSaoDGrd1C6g==}
 
+  '@types/prismjs@1.26.6':
+    resolution: {integrity: sha512-vqlvI7qlMvcCBbVe0AKAb4f97//Hy0EBTaiW8AalRnG/xAN5zOiWWyrNqNXeq8+KAuvRewjCVY1+IPxk4RdNYw==}
+
   '@types/prop-types@15.7.15':
     resolution: {integrity: sha512-F6bEyamV9jKGAFBEmlQnesRPGOQqS2+Uwi0Em15xenOxHaf2hv6L8YCVn3rPdPJOiJfPiCnLIRyvwVaqMY3MIw==}
 
@@ -7239,6 +7342,9 @@ packages:
   color-convert@2.0.1:
     resolution: {integrity: sha512-RRECPsj7iu/xb5oKYcsFHSppFNnsj/52OVTRKb4zP5onXwVF3zVmmToNcOfGC+CRDpfK/U584fMg38ZHCaElKQ==}
     engines: {node: '>=7.0.0'}
+
+  color-hash@2.0.2:
+    resolution: {integrity: sha512-6exeENAqBTuIR1wIo36mR8xVVBv6l1hSLd7Qmvf6158Ld1L15/dbahR9VUOiX7GmGJBCnQyS0EY+I8x+wa7egg==}
 
   color-name@1.1.4:
     resolution: {integrity: sha512-dOy+3AuW3a2wNbZHIuMZpTcgjGuLU/uBL/ubcZF9OXbDo8ff4O8yVp5Bf0efS8uEoYo5q4Fx7dY9OgQGXgAsQA==}
@@ -8804,6 +8910,11 @@ packages:
   json-stable-stringify-without-jsonify@1.0.1:
     resolution: {integrity: sha512-Bdboy+l7tA3OGW6FjyFHWkP5LuByj1Tk33Ljyq0axyzdk9//JSi2u3fP1QSmd1KNwq6VOKYGlAu87CisVir6Pw==}
 
+  json-to-frontmatter-html@1.0.0:
+    resolution: {integrity: sha512-BPYcwRKHU+nUEXX4Hbv1TVAxGWHI9RpNlw0knrL+A5Pptcd3bxI+D85t0dvgH78x8vhrnljXPrCoAGZR4Z0+aA==}
+    peerDependencies:
+      tree-to-html: '>=1.0.0'
+
   jsonc-eslint-parser@3.3.0:
     resolution: {integrity: sha512-hYTGkHGNRZnXOFZ1urhINADoqDrGfpy53cjw+dxk84QE0pUDujQzeUeamNs6Mz44/TKD49z2x6/GVSu4ZrtA+Q==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
@@ -8840,6 +8951,10 @@ packages:
 
   koffi@3.1.1:
     resolution: {integrity: sha512-mRX6AMeeKCxSOeOopqAcLAl5jcNvge7NAG8l7rF/8gGJATI0tdHFYjteIdE0mGOtWdsrJOij+PjnP8Q9c1gwgA==}
+
+  kysely@0.29.9:
+    resolution: {integrity: sha512-K48ErswC3MlIcBqR0pYIIEl+n9rIgwxgzaM1FxKHMXn7egxr1NHj7bCeF98mXl9A3/QoL5I7mo5S/mLXgeDgGA==}
+    engines: {node: '>=22.0.0'}
 
   layout-base@1.0.2:
     resolution: {integrity: sha512-8h2oVEZNktL4BH2JCOI90iD1yXwL6iNW7KcCKT2QZgQJR2vbqDsldCTPRU9NifTCqHZci57XvQQ15YTu+sTYPg==}
@@ -9056,6 +9171,13 @@ packages:
 
   markdown-table@3.0.4:
     resolution: {integrity: sha512-wiYz4+JrLyb/DqW2hkFJxP7Vd7JuTDm77fvbM8VfEQdmSMqcImWeeRbHwZjBjIFki/VaMK2BhFi7oUUZeM5bqw==}
+
+  marked-frontmatter@1.0.1:
+    resolution: {integrity: sha512-7cy7yKoD7DvluKX/HTfaJrDB8tKdns1JnlNTFXGYrTsIf1fAoCWF+1ynKPAoaJFJvMdEZPrIGERxp5Njl1gwFg==}
+    peerDependencies:
+      json-to-frontmatter-html: '>=1.0.0'
+      marked: '>=4.0.0'
+      tree-to-html: '>=1.0.0'
 
   marked@16.4.2:
     resolution: {integrity: sha512-TI3V8YYWvkVf3KJe1dRkpnjs68JUPyEa5vjKrp1XEEJUAOaQc+Qj+L1qWbPd0SJuAdQkFU0h73sXXqwDYxsiDA==}
@@ -9601,6 +9723,10 @@ packages:
   p-limit@3.1.0:
     resolution: {integrity: sha512-TYOanM3wGwNGsZN2cVTYPArw454xnXj5qmWF1bEoAc4+cU/ol7GVh7odevjp1FNHduHc3KZMcFduxU5Xc6uJRQ==}
     engines: {node: '>=10'}
+
+  p-limit@6.2.0:
+    resolution: {integrity: sha512-kuUqqHNUqoIWp/c467RI4X6mmyuojY5jGutNU0wVTmEOOfcuwLqyMVoAi9MKi2Ak+5i9+nhmrK4ufZE8069kHA==}
+    engines: {node: '>=18'}
 
   p-limit@7.3.3:
     resolution: {integrity: sha512-SKgVvDU5TNIxQ4r30U75BNLC6a+6GOEjngrk/ysM5+Zu3oJuk1SC5ApzIzY/7PjCEjoVPMWJ0zho/4QUiEB7TQ==}
@@ -10531,6 +10657,9 @@ packages:
   tree-kill@1.2.2:
     resolution: {integrity: sha512-L0Orpi8qGpRG//Nd+H90vFB+3iHnue1zSSGmNOOCh1GLJ7rUKVwV2HvijphGQS2UmhUZewS9VgvxYIdgr+fG1A==}
     hasBin: true
+
+  tree-to-html@1.0.1:
+    resolution: {integrity: sha512-/vS/XoQODN28x/5rvN7I9ZyAehwV1DSXqsxvDiKNM9Kkw4BzFHo5gyX+zqA6wbO2x6YivYL4PYc2GZqfY2mbrw==}
 
   trim-lines@3.0.1:
     resolution: {integrity: sha512-kRj8B+YHZCc9kQYdWfJB2/oUl9rA99qbowYYBtr4ui4mZyAQ2JpvVBd/6U2YloATfqBhBTSMhTpgBHtU0Mf3Rg==}
@@ -17400,6 +17529,8 @@ snapshots:
     dependencies:
       undici-types: 8.9.0
 
+  '@types/prismjs@1.26.6': {}
+
   '@types/prop-types@15.7.15': {}
 
   '@types/react-dom@19.2.4(@types/react@18.3.31)':
@@ -18272,6 +18403,8 @@ snapshots:
   color-convert@2.0.1:
     dependencies:
       color-name: 1.1.4
+
+  color-hash@2.0.2: {}
 
   color-name@1.1.4: {}
 
@@ -20128,6 +20261,10 @@ snapshots:
 
   json-stable-stringify-without-jsonify@1.0.1: {}
 
+  json-to-frontmatter-html@1.0.0(tree-to-html@1.0.1):
+    dependencies:
+      tree-to-html: 1.0.1
+
   jsonc-eslint-parser@3.3.0:
     dependencies:
       acorn: 8.18.0
@@ -20182,6 +20319,8 @@ snapshots:
       '@koromix/koffi-win32-arm64': 3.1.1
       '@koromix/koffi-win32-ia32': 3.1.1
       '@koromix/koffi-win32-x64': 3.1.1
+
+  kysely@0.29.9: {}
 
   layout-base@1.0.2: {}
 
@@ -20349,6 +20488,13 @@ snapshots:
   markdown-extensions@2.0.0: {}
 
   markdown-table@3.0.4: {}
+
+  marked-frontmatter@1.0.1(json-to-frontmatter-html@1.0.0(tree-to-html@1.0.1))(marked@16.4.2)(tree-to-html@1.0.1):
+    dependencies:
+      js-yaml: 4.3.2
+      json-to-frontmatter-html: 1.0.0(tree-to-html@1.0.1)
+      marked: 16.4.2
+      tree-to-html: 1.0.1
 
   marked@16.4.2: {}
 
@@ -21148,6 +21294,10 @@ snapshots:
   p-limit@3.1.0:
     dependencies:
       yocto-queue: 0.1.0
+
+  p-limit@6.2.0:
+    dependencies:
+      yocto-queue: 1.2.2
 
   p-limit@7.3.3:
     dependencies:
@@ -22314,6 +22464,8 @@ snapshots:
       eslint-visitor-keys: 5.0.1
 
   tree-kill@1.2.2: {}
+
+  tree-to-html@1.0.1: {}
 
   trim-lines@3.0.1: {}
 
