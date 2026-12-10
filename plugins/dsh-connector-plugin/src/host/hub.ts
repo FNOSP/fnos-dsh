@@ -180,7 +180,7 @@ export class ConnectorHub {
     }
     return {
       sources: this.sources(),
-      installed: await this.refreshUserModified(await this.allInstalledWithDsh()),
+      installed: await this.refreshUserModified(await Promise.all((await this.allInstalledWithDsh()).map(item => this.enrichCliAuth(item)))),
       experts: this.store.snapshot().experts,
       teams: this.store.snapshot().teams,
       bindings: this.store.snapshot().bindings,
@@ -288,9 +288,23 @@ export class ConnectorHub {
       )
       ?? (path !== undefined && path !== '' ? (await this.allInstalled()).find(item => item.path === path) : undefined)
     const location = path !== undefined && path !== '' ? path : artifact?.path
-    const merged = artifact?.extra !== undefined
+    const merged: ResourceDetail = artifact?.extra !== undefined
       ? { ...detail, extra: { ...detail.extra, ...artifact.extra } }
       : detail
+    if (artifact?.extra?.cli === true) {
+      const cliEntry = adapter.cliEntry?.(ref)
+      if (cliEntry !== undefined) {
+        const auth = await this.cliInstaller.authStatus(cliEntry).catch(() => undefined)
+        if (auth !== undefined) {
+          merged.extra = {
+            ...merged.extra,
+            cliAuthorized: auth.authorized,
+            cliCanLogout: auth.canLogout,
+            cliAuthRequired: this.cliInstaller.needsAuth(cliEntry),
+          }
+        }
+      }
+    }
     const serverName = artifact?.extra?.serverName !== undefined
       ? String(artifact.extra.serverName)
       : ref.kind === 'mcp' ? ref.id : undefined
@@ -675,7 +689,7 @@ export class ConnectorHub {
   /** 已安装列表。 */
   async installed(kind?: ResourceKind): Promise<InstalledArtifact[]> {
     await this.store.load()
-    const list = await this.refreshUserModified(await this.allInstalledWithDsh())
+    const list = await this.refreshUserModified(await Promise.all((await this.allInstalledWithDsh()).map(item => this.enrichCliAuth(item))))
     return kind === undefined ? list : list.filter(item => item.kind === kind)
   }
 
@@ -1042,6 +1056,45 @@ export class ConnectorHub {
     const entry = adapter.cliEntry?.(ref)
     if (entry === undefined) throw new Error('该条目不是 CLI 连接器')
     return await this.cliInstaller.authorize(entry)
+  }
+
+  /** 读取 CLI 连接器当前登录态，供详情轮询。 */
+  async cliAuthStatus(ref: ResourceRef): Promise<{ authorized: boolean; canLogout: boolean }> {
+    await this.ready()
+    const adapter = this.adapters.get(ref.sourceId)
+    if (adapter === undefined) throw new Error(`来源不可用：${ref.sourceId}`)
+    const entry = adapter.cliEntry?.(ref)
+    if (entry === undefined) throw new Error('该条目不是 CLI 连接器')
+    return await this.cliInstaller.authStatus(entry)
+  }
+
+  /** 退出 CLI 登录（仅当 CLI 提供 unAuth 命令）。 */
+  async logoutCli(ref: ResourceRef): Promise<{ authorized: boolean; canLogout: boolean }> {
+    await this.ready()
+    const adapter = this.adapters.get(ref.sourceId)
+    if (adapter === undefined) throw new Error(`来源不可用：${ref.sourceId}`)
+    const entry = adapter.cliEntry?.(ref)
+    if (entry === undefined) throw new Error('该条目不是 CLI 连接器')
+    await this.cliInstaller.logout(entry)
+    return await this.cliInstaller.authStatus(entry)
+  }
+
+  /** 把 CLI 登录态合入已安装记录，卡片菜单据此在「授权」与「退登」间切换。 */
+  private async enrichCliAuth(artifact: InstalledArtifact): Promise<InstalledArtifact> {
+    if (artifact.kind !== 'mcp' || artifact.extra?.cli !== true) return artifact
+    const entry = this.adapters.get(artifact.ref.sourceId)?.cliEntry?.(artifact.ref)
+    if (entry === undefined) return artifact
+    const auth = await this.cliInstaller.authStatus(entry).catch(() => undefined)
+    if (auth === undefined) return artifact
+    return {
+      ...artifact,
+      extra: {
+        ...artifact.extra,
+        cliAuthorized: auth.authorized,
+        cliCanLogout: auth.canLogout,
+        cliAuthRequired: this.cliInstaller.needsAuth(entry),
+      },
+    }
   }
 
   /** 可更新项：根据来源 checkUpdate。 */

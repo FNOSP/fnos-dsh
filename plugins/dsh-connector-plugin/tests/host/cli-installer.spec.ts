@@ -61,4 +61,57 @@ describe('CLI 连接器安装器', () => {
     expect(registrations.size).toBe(0)
     expect(await stat(skillPath).then(() => true).catch(() => false)).toBe(false)
   })
+
+  it('检测未授权、轮询授权结果并可退登', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-cli-auth-'))
+    process.env.DSH_HOME = join(root, 'dsh')
+    const pluginDir = join(root, 'connector')
+    await mkdir(pluginDir, { recursive: true })
+    const statePath = join(root, 'authorized')
+    const binary = join(root, 'auth-cli')
+    await writeFile(binary, `#!/bin/sh
+case "$1" in
+  version) echo 1.0.0 ;;
+  auth)
+    case "$2" in
+      status) if [ -f "${statePath}" ]; then echo '{"identity":"user"}'; else echo '{"identity":"bot"}'; fi ;;
+      login) echo "https://example.com/oauth" ;;
+      logout) rm -f "${statePath}" ;;
+    esac ;;
+esac
+`, 'utf8')
+    await import('node:fs/promises').then(({ chmod }) => chmod(binary, 0o755))
+    const manager: McpManagerFace = { register: () => () => {}, list: () => [] }
+    const mcp = new McpInstaller()
+    mcp.attach(manager)
+    const installer = new CliInstaller(mcp)
+    const entry = {
+      id: 'auth-demo',
+      name: 'Auth Demo',
+      pluginDir,
+      versionCommand: `${binary} version`,
+      minVersion: '1.0.0',
+      init: '',
+      authCommands: [`${binary} auth login`],
+      authSteps: [{ command: `${binary} auth login` }],
+      unAuth: `${binary} auth logout`,
+      status: `${binary} auth status`,
+      statusMatch: '',
+      statusMatchJson: { identity: 'user' },
+      env: {},
+    }
+    const artifact = await installer.install({ sourceId: 'workbuddy', kind: 'mcp', id: 'auth-demo' }, entry)
+    expect(artifact.extra?.cliAuthRequired).toBe(true)
+    expect(artifact.extra?.cliCanLogout).toBe(true)
+    expect(artifact.extra?.cliAuthorized).toBe(false)
+    expect(artifact.extra?.cliAuthUrl).toBe('https://example.com/oauth')
+
+    await writeFile(statePath, '1')
+    expect(await installer.isAuthorized(entry, undefined, true)).toBe(true)
+    const status = await installer.authStatus(entry)
+    expect(status).toEqual({ authorized: true, canLogout: true })
+
+    expect(await installer.logout(entry)).toBe(true)
+    expect((await installer.authStatus(entry)).authorized).toBe(false)
+  })
 })

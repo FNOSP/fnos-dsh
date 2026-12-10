@@ -75,6 +75,8 @@ export const connectorApi = {
   uninstall: (body: UninstallRequest) => request<{ removed: boolean; artifact?: InstalledArtifact }>('/uninstall', { method: 'POST', body: JSON.stringify(body) }),
   startConnector: (ref: ResourceRef) => request<{ enabled: boolean; state?: string; toolCount?: number }>('/connector/start', { method: 'POST', body: JSON.stringify({ ref }) }),
   cliAuthorize: (ref: ResourceRef) => request<{ url?: string; running: boolean }>('/connector/cli-auth', { method: 'POST', body: JSON.stringify({ ref }) }),
+  cliAuthStatus: (ref: ResourceRef) => request<{ authorized: boolean; canLogout: boolean }>('/connector/cli-auth/status', { method: 'POST', body: JSON.stringify({ ref }) }),
+  cliLogout: (ref: ResourceRef) => request<{ authorized: boolean; canLogout: boolean }>('/connector/cli-logout', { method: 'POST', body: JSON.stringify({ ref }) }),
   stopConnector: (ref: ResourceRef) => request<{ enabled: boolean }>('/connector/stop', { method: 'POST', body: JSON.stringify({ ref }) }),
   update: (ref: ResourceRef, force = false) => request<InstalledArtifact>('/update', { method: 'POST', body: JSON.stringify({ ref, force }) }),
   toggleSource: (sourceId: string, enabled: boolean) => request<{ sourceId: string; enabled: boolean }>('/source', { method: 'POST', body: JSON.stringify({ sourceId, enabled }) }),

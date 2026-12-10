@@ -845,6 +845,23 @@ function ConnectorPage(): React.ReactElement {
     opened.opener = null
   }, [notifyError])
 
+  /** 轮询 CLI 授权结果；成功后刷新卡片与当前详情。 */
+  const awaitCliAuthorization = React.useCallback(async (ref: ResourceRef): Promise<void> => {
+    const key = refKey(ref)
+    for (let attempt = 0; attempt < 60; attempt += 1) {
+      await new Promise(resolve => setTimeout(resolve, 2_000))
+      const status = await connectorApi.cliAuthStatus(ref).catch(() => undefined)
+      if (status?.authorized !== true) continue
+      await refreshState({ force: true })
+      const next = await connectorApi.detail(ref, detailPath).catch(() => undefined)
+      if (next !== undefined) {
+        setDetail(previous => previous !== undefined && refKey(previous.ref) === key ? next : previous)
+      }
+      notifySuccess(translate('cliAuthSuccess'))
+      return
+    }
+  }, [detailPath, notifySuccess, refreshState])
+
   const runCliAuthorize = React.useCallback(async (ref: ResourceRef) => {
     setBusy(`cli-auth:${refKey(ref)}`)
     try {
@@ -855,12 +872,31 @@ function ConnectorPage(): React.ReactElement {
       } else {
         notifySuccess(translate('cliAuthPending'))
       }
+      void awaitCliAuthorization(ref)
     } catch (reason) {
       notifyError(reason instanceof Error ? reason.message : String(reason))
     } finally {
       setBusy(undefined)
     }
-  }, [notifyError, openCliAuthUrl])
+  }, [awaitCliAuthorization, notifyError, openCliAuthUrl])
+
+  const runCliLogout = React.useCallback(async (ref: ResourceRef): Promise<void> => {
+    const key = refKey(ref)
+    setBusy(`cli-logout:${key}`)
+    try {
+      await connectorApi.cliLogout(ref)
+      await refreshState({ force: true })
+      const next = await connectorApi.detail(ref, detailPath).catch(() => undefined)
+      if (next !== undefined) {
+        setDetail(previous => previous !== undefined && refKey(previous.ref) === key ? next : previous)
+      }
+      notifySuccess(translate('cliLogoutSuccess'))
+    } catch (reason) {
+      notifyError(reason instanceof Error ? reason.message : String(reason))
+    } finally {
+      setBusy(undefined)
+    }
+  }, [detailPath, notifyError, notifySuccess, refreshState])
 
   /** 保存连接器凭据后刷新详情，让「安装」按钮从禁用变为可用。 */
   const saveConnectorCredentials = React.useCallback(async () => {
@@ -1711,7 +1747,10 @@ function ConnectorPage(): React.ReactElement {
                       },
                       onUpdate: () => { void runUpdate(row) },
                       onBind: () => { void openBind(row) },
-                      ...(row.extra?.cli === true ? { onCliAuthorize: () => { void runCliAuthorize(row.ref) } } : {}),
+                      ...(row.extra?.cli === true ? {
+                        onCliAuthorize: () => { void runCliAuthorize(row.ref) },
+                        onCliLogout: () => { void runCliLogout(row.ref) },
+                      } : {}),
                     },
                     {
                       batchMode,
@@ -1983,18 +2022,24 @@ function ConnectorPage(): React.ReactElement {
                     React.createElement('span', null, translate('connectorStatus')),
                     React.createElement(Tag, {
                       size: 'small',
-                      color: detail.connector.connected === true ? 'green' : 'grey',
+                      color: detail.extra?.enabled === false
+                        ? 'grey'
+                        : detail.connector.runtimeMode === 'cli' && detail.extra?.cliAuthRequired !== false
+                          ? detail.extra?.cliAuthorized === true ? 'green' : 'orange'
+                          : detail.connector.connected === true ? 'green' : 'grey',
                     }, detail.extra?.enabled === false
                       ? translate('connectorStopped')
-                      : detail.connector.connected === true
-                        ? `${translate('connected')}${detail.connector.toolCount !== undefined ? ` · ${detail.connector.toolCount} ${translate('tools')}` : ''}`
-                        : detail.connector.state === 'connecting'
-                          ? translate('connectorConnecting')
-                          : detail.connector.state === 'reconnecting'
-                            ? translate('connectorReconnecting')
-                            : detail.connector.state === 'failed'
-                              ? translate('connectorFailed')
-                              : translate('notConnected')),
+                      : detail.connector.runtimeMode === 'cli' && detail.extra?.cliAuthRequired !== false
+                        ? detail.extra?.cliAuthorized === true ? translate('cliAuthorizedStatus') : translate('cliPendingAuth')
+                        : detail.connector.connected === true
+                          ? `${translate('connected')}${detail.connector.toolCount !== undefined ? ` · ${detail.connector.toolCount} ${translate('tools')}` : ''}`
+                          : detail.connector.state === 'connecting'
+                            ? translate('connectorConnecting')
+                            : detail.connector.state === 'reconnecting'
+                              ? translate('connectorReconnecting')
+                              : detail.connector.state === 'failed'
+                                ? translate('connectorFailed')
+                                : translate('notConnected')),
                     detail.connector.error !== undefined
                       ? React.createElement('span', { className: 'dsh-connector-connector-error' }, detail.connector.error)
                       : null,
@@ -2029,11 +2074,15 @@ function ConnectorPage(): React.ReactElement {
                                 enabled: detail.extra?.enabled !== false,
                                 ...(detail.connector?.runtimeMode !== undefined ? { runtimeMode: detail.connector.runtimeMode } : {}),
                                 ...(detail.connector?.authKind !== undefined ? { authKind: detail.connector.authKind } : {}),
+                                cliAuthRequired: detail.extra?.cliAuthRequired === true,
+                                cliAuthorized: detail.extra?.cliAuthorized === true,
+                                cliCanLogout: detail.extra?.cliCanLogout === true,
                                 updateAvailable: detail.extra?.updateAvailable === true,
                                 writable: detail.extra?.writable !== false,
                                 onStart: () => { void runStartConnector(detail.ref, detail.name) },
                                 onStop: () => { void runStopConnector(detail.ref, detail.name) },
                                 onCliAuthorize: () => { void runCliAuthorize(detail.ref) },
+                                onCliLogout: () => { void runCliLogout(detail.ref) },
                                 onAuthorize: () => {
                                   setConnectorDraft({})
                                   setConnectorAuthOpen(true)
@@ -2703,6 +2752,7 @@ interface InstalledActions {
   onStart?: () => void
   onStop?: () => void
   onCliAuthorize?: () => void
+  onCliLogout?: () => void
 }
 
 /** 已安装卡片额外的交互状态：批量选择与启停开关。 */
@@ -2725,6 +2775,10 @@ interface InstalledMenuOptions {
   onStart?: (() => void) | undefined
   onStop?: (() => void) | undefined
   onCliAuthorize?: (() => void) | undefined
+  onCliLogout?: (() => void) | undefined
+  cliAuthRequired?: boolean
+  cliAuthorized?: boolean
+  cliCanLogout?: boolean
   onAuthorize?: (() => void) | undefined
   onBind?: (() => void) | undefined
   onUpdate?: (() => void) | undefined
@@ -2738,8 +2792,12 @@ function installedMenuItems(options: InstalledMenuOptions): React.ReactNode[] {
       ? React.createElement(Dropdown.Item, { key: 'start', onClick: options.onStart }, translate('enableConnector'))
       : React.createElement(Dropdown.Item, { key: 'stop', onClick: options.onStop }, translate('stopConnector')))
   }
-  if (options.runtimeMode === 'cli' && options.onCliAuthorize !== undefined) {
-    items.push(React.createElement(Dropdown.Item, { key: 'authorize', onClick: options.onCliAuthorize }, translate('authorize')))
+  if (options.runtimeMode === 'cli' && options.cliAuthRequired !== false) {
+    if (options.cliAuthorized === true && options.cliCanLogout === true && options.onCliLogout !== undefined) {
+      items.push(React.createElement(Dropdown.Item, { key: 'logout', onClick: options.onCliLogout }, translate('cliLogout')))
+    } else if (options.onCliAuthorize !== undefined) {
+      items.push(React.createElement(Dropdown.Item, { key: 'authorize', onClick: options.onCliAuthorize }, translate('authorize')))
+    }
   } else if (options.authKind !== undefined && options.authKind !== 'none' && options.onAuthorize !== undefined) {
     items.push(React.createElement(Dropdown.Item, { key: 'authorize', onClick: options.onAuthorize }, translate('authorize')))
   }
@@ -2787,12 +2845,18 @@ function renderCard(
     ? installedMenuItems({
         kind: card.kind,
         enabled: installed?.extra?.enabled !== false,
-        ...(installed?.extra?.cli === true ? { runtimeMode: 'cli' } : {}),
+        ...(installed?.extra?.cli === true ? {
+          runtimeMode: 'cli',
+          cliAuthRequired: installed.extra.cliAuthRequired === true,
+          cliAuthorized: installed.extra.cliAuthorized === true,
+          cliCanLogout: installed.extra.cliCanLogout === true,
+        } : {}),
         updateAvailable: installed?.extra?.updateAvailable === true,
         writable: installed?.extra?.writable !== false,
         onStart: menuAction(actions.onStart),
         onStop: menuAction(actions.onStop),
         onCliAuthorize: menuAction(actions.onCliAuthorize),
+        onCliLogout: menuAction(actions.onCliLogout),
         onBind: menuAction(actions.onBind),
         onUpdate: menuAction(actions.onUpdate),
         onUninstall: menuAction(actions.onUnbind),

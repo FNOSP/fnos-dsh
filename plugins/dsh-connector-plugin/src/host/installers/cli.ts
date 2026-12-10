@@ -31,6 +31,7 @@ export class CliInstaller {
   private readonly prefix = connectorHome('cli-prefix')
   private readonly authProcesses = new Map<string, ReturnType<typeof spawn>>()
   private readonly authUrls = new Map<string, string>()
+  private readonly authCache = new Map<string, { at: number; authorized: boolean }>()
 
   constructor(private readonly mcp: McpInstaller) {}
 
@@ -87,6 +88,8 @@ export class CliInstaller {
         cliBinary: binary,
         cliSkillPaths: JSON.stringify(skillPaths),
         cliAuthorized: authorized,
+        cliAuthRequired: this.needsAuth(entry),
+        cliCanLogout: this.canLogout(entry),
         cliAuthPending: authPending,
         ...(authUrl !== undefined ? { cliAuthUrl: authUrl } : {}),
       }
@@ -98,11 +101,26 @@ export class CliInstaller {
     }
   }
 
+  /** 是否需要登录（有 auth 步骤即需要，不依赖某个固定厂商）。 */
+  needsAuth(entry: CliConnectorEntry): boolean {
+    return entry.authSteps.length > 0 || entry.authCommands.length > 0
+  }
+
+  /** 是否提供官方退登命令。 */
+  canLogout(entry: CliConnectorEntry): boolean {
+    return entry.unAuth.trim() !== ''
+  }
+
   /** 当前 CLI 登录状态；无 status 命令时视为已授权。 */
-  async isAuthorized(entry: CliConnectorEntry, env = this.commandEnv(entry.env)): Promise<boolean> {
+  async isAuthorized(entry: CliConnectorEntry, env = this.commandEnv(entry.env), force = false): Promise<boolean> {
     if (entry.status.trim() === '') return true
+    const cached = this.authCache.get(entry.id)
+    if (force !== true && cached !== undefined && Date.now() - cached.at < 10_000) return cached.authorized
     const result = await this.runShell(entry.status, 15_000, env).catch(() => undefined)
-    if (result === undefined || result.code !== 0) return false
+    if (result === undefined || result.code !== 0) {
+      this.authCache.set(entry.id, { at: Date.now(), authorized: false })
+      return false
+    }
     const text = `${result.stdout}\n${result.stderr}`
     if (entry.statusMatchJson !== undefined && Object.keys(entry.statusMatchJson).length > 0) {
       try {
@@ -111,12 +129,17 @@ export class CliInstaller {
           if (String(payload[key] ?? '') !== value) return false
         }
       } catch {
+        this.authCache.set(entry.id, { at: Date.now(), authorized: false })
         return false
       }
     }
     if (entry.statusMatch !== undefined && entry.statusMatch !== '') {
-      if (!new RegExp(entry.statusMatch).test(text)) return false
+      if (!new RegExp(entry.statusMatch).test(text)) {
+        this.authCache.set(entry.id, { at: Date.now(), authorized: false })
+        return false
+      }
     }
+    this.authCache.set(entry.id, { at: Date.now(), authorized: true })
     return true
   }
 
@@ -129,6 +152,7 @@ export class CliInstaller {
       const cached = this.authUrls.get(entry.id)
       return cached === undefined ? { running: true } : { url: cached, running: true }
     }
+    this.authCache.delete(entry.id)
     const steps: Array<{ command: string; skipIf?: string }> = entry.authSteps.length > 0
       ? entry.authSteps
       : entry.authCommands.map(command => ({ command }))
@@ -170,6 +194,20 @@ export class CliInstaller {
     })
     const resolved = await Promise.race([found, timeout])
     return { ...(resolved !== undefined ? { url: resolved } : {}), running: child.exitCode === null }
+  }
+
+  /** 执行官方 unAuth 命令退出登录。 */
+  async logout(entry: CliConnectorEntry): Promise<boolean> {
+    if (!this.canLogout(entry)) throw new Error('该 CLI 没有提供退登命令')
+    this.authCache.delete(entry.id)
+    await this.runShell(entry.unAuth, 30_000, this.commandEnv(entry.env))
+    this.authCache.delete(entry.id)
+    return !(await this.isAuthorized(entry, this.commandEnv(entry.env), true))
+  }
+
+  /** 供状态接口读取当前登录态。 */
+  async authStatus(entry: CliConnectorEntry): Promise<{ authorized: boolean; canLogout: boolean }> {
+    return { authorized: await this.isAuthorized(entry), canLogout: this.canLogout(entry) }
   }
 
   /** 从详情菜单再次发起 CLI 授权。 */

@@ -842,3 +842,19 @@ DSH `skills/list` 不跳过 `.name.disabled`，同根改名仍会被注入。改
   实测菜单文字颜色为 `rgb(236, 19, 19)`。
 - 实测飞书已安装卡与详情菜单均显示：
   `停用 / 授权 / 卸载`，两端一致。
+
+
+## 58. CLI 授权状态与退登（2026-12-10）
+
+- CLI 连接器详情与已安装索引都会实时读取 `status`：
+  - 需要 auth 且未登录：显示「待授权」（橙色 Tag）；
+  - 已登录：显示「已授权」（绿色 Tag）；
+  - 停用优先显示「停用」。
+- 安装记录增加 `cliAuthRequired` / `cliAuthorized` / `cliCanLogout`。
+- 授权后客户端轮询 `/connector/cli-auth/status`，成功后刷新卡片与详情。
+- CLI 提供 `unAuth` 时，已授权菜单显示「退登」；没有退登命令则不显示。
+- 新增 `/connector/cli-logout`，执行官方 `unAuth` 并回到「待授权」。
+- 实测飞书未登录：
+  - 状态 Tag：`待授权`
+  - 菜单：`停用 / 授权 / 卸载`
+  - 后端：`cliAuthRequired=true, cliAuthorized=false, cliCanLogout=true`。
