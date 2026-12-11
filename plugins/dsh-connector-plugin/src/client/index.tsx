@@ -902,6 +902,7 @@ function ConnectorPage(): React.ReactElement {
       content: translate('cliAuthorizing').replace('{name}', name ?? ref.id),
       duration: 0,
       showClose: true,
+      icon: React.createElement(Spin, { size: 'small' }),
     })
     authToasts.current.set(key, toastId)
     try {
@@ -924,6 +925,7 @@ function ConnectorPage(): React.ReactElement {
       content: translate('cliAuthorizing').replace('{name}', name ?? ref.id),
       duration: 0,
       showClose: true,
+      icon: React.createElement(Spin, { size: 'small' }),
     })
     authToasts.current.set(key, toastId)
     try {
