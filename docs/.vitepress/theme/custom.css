@@ -514,23 +514,3 @@ body .mermaid-container.dialog-fullscreen-active {
   border-radius: 0;
   box-shadow: none;
 }
-
-/* 连接器功能树：Mermaid 图表较大，仅在该插件文档页放大可视区域并固定工具栏在顶部。 */
-body .vp-doc._plugins_dsh-connector .mermaid-container {
-  height: 1200px;
-  min-height: 1200px;
-  max-height: 1200px;
-}
-
-body .vp-doc._plugins_dsh-connector .mermaid-container .controls {
-  top: 0.75rem;
-  bottom: auto;
-}
-
-@media (max-width: 768px) {
-  body .vp-doc._plugins_dsh-connector .mermaid-container {
-    height: 70vh;
-    min-height: 70vh;
-    max-height: 70vh;
-  }
-}

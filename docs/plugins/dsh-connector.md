@@ -36,64 +36,11 @@ description: 技能、MCP、专家与专家团的统一市场与已安装管理�
 | 批量管理 | 已支持（可写技能批量启停/卸载） |
 | 模型工具 | `connector_list`、`connector_install`、`connector_uninstall`、`connector_installed`、`connector_dispatch` |
 
-## 功能树图
+## 向右逻辑图
 
-下图是完整的插件功能思维导图：根节点为插件，一级分支为「技能」与「连接器」，每个功能都在对应分支下展开。
+下图是向右逻辑图：根节点在左侧，技能与连接器各自向右展开全部功能节点。
 
-```mermaid
----
-config:
-  layout: tidy-tree
----
-mindmap
-  root((dsh-connector))
-    技能
-      市场
-        SkillHub 搜索 / 分类筛选
-        分页加载 / 详情
-        README / 图标
-      安装
-        选择技能根 / 冲突覆盖
-        图标入库 / README 入库
-      已安装
-        来源分组 / 搜索
-        启用 / 停用
-        停用仓库 / 批量启停
-        更新 / 卸载
-        用户修改检测 / /技能名 使用
-      本地技能
-        本地扫描 / 只读保护
-        删除确认
-    连接器
-      来源
-        WorkBuddy 在线市场 / 在线 ZIP
-        6 小时缓存 / MCP 识别
-        CLI 识别 / CLI 技能索引
-        MCP Registry / stdio
-        streamable HTTP / 来源启停
-        失败隔离
-      MCP 连接器
-        安装 / 注册
-        启动 / 停止
-        连接状态 / 工具数
-        工具列表 / API Key
-        Bearer / 更新
-        卸载
-      CLI 连接器
-        cli.json 适配 / npm DSH 前缀
-        版本检查 / 初始化
-        技能同步 / MCP 桥
-        cli_run / cli_info
-        cli_auth / cli_status
-        待授权 / 已授权
-        OAuth 授权 / 退登
-        启停 / 卸载
-      连接器通用
-        已安装分组 / 搜索
-        详情 / 状态
-        位置 / 使用示例
-        更新提示 / 卸载确认
-```
+<ConnectorLogicTree />
 
 ## 使用
 

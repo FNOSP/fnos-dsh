@@ -8,8 +8,9 @@
     "build": "vitepress build"
   },
   "devDependencies": {
-    "@mermaid-js/layout-tidy-tree": "catalog:",
     "@miletorix/vitepress-image-viewer": "catalog:",
+    "markmap-lib": "catalog:",
+    "markmap-view": "catalog:",
     "mermaid": "catalog:",
     "vitepress": "catalog:",
     "vitepress-mermaid-renderer": "catalog:",
