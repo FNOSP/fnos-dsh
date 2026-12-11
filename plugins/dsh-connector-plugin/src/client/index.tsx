@@ -1426,6 +1426,24 @@ function ConnectorPage(): React.ReactElement {
     setReloadToken(token => token + 1)
   }, [])
 
+  /** 已安装卡片的操作回调；市场页显示已安装卡片时复用同一套菜单。 */
+  const installedActionsFor = (row: InstalledArtifact): InstalledActions => ({
+    onStart: () => { void runStartConnector(row.ref, row.name) },
+    onStop: () => { void runStopConnector(row.ref, row.name) },
+    onUnbind: () => {
+      void runUninstall({ ref: row.ref, name: row.name, unmanaged: row.extra?.managed === false })
+    },
+    onUpdate: () => { void runUpdate(row) },
+    onBind: () => { void openBind(row) },
+    ...(row.extra?.cli === true ? {
+      onCliAuthorize: () => { void runCliAuthorize(row.ref, row.name) },
+      onCliLogout: () => { void runCliLogout(row.ref) },
+    } : {}),
+    ...(row.extra?.mcpOAuth === true ? {
+      onMcpOAuthAuthorize: () => { void runMcpOAuthAuthorize(row.ref, row.name) },
+    } : {}),
+  })
+
   const placeholder = translate(`search.${tab}` as never)
 
   return React.createElement(
@@ -1754,12 +1772,21 @@ function ConnectorPage(): React.ReactElement {
               : React.createElement(
                 'div',
                 { className: 'dsh-connector-grid' },
-                ...visibleCards.map(card => renderCard(
-                  card,
-                  () => { void openDetail(card.ref, card.installedPath) },
-                  () => { void runInstall(card.ref) },
-                  busy === `install:${refKey(card.ref)}`,
-                )),
+                ...visibleCards.map(card => {
+                  const installedRow = installedRows.find(row =>
+                    row.kind === card.kind &&
+                    refKey(row.ref) === refKey(card.ref) &&
+                    (card.installedPath === undefined || row.path === card.installedPath),
+                  )
+                  return renderCard(
+                    card,
+                    () => { void openDetail(card.ref, card.installedPath) },
+                    () => { void runInstall(card.ref) },
+                    busy === `install:${refKey(card.ref)}`,
+                    installedRow,
+                    installedRow === undefined ? undefined : installedActionsFor(installedRow),
+                  )
+                }),
                 // 滚动加载时在网格末尾补 4 张骨架，提示「还有更多正在取」。
                 ...(loadingMore
                   ? [0, 1, 2, 3].map(index => React.createElement(SkeletonCard, { key: `more-skeleton-${index}` }))
@@ -1799,22 +1826,7 @@ function ConnectorPage(): React.ReactElement {
                     undefined,
                     false,
                     row,
-                    {
-                      onStart: () => { void runStartConnector(row.ref, row.name) },
-                      onStop: () => { void runStopConnector(row.ref, row.name) },
-                      onUnbind: () => {
-                        void runUninstall({ ref: row.ref, name: row.name, unmanaged: row.extra?.managed === false })
-                      },
-                      onUpdate: () => { void runUpdate(row) },
-                      onBind: () => { void openBind(row) },
-                      ...(row.extra?.cli === true ? {
-                        onCliAuthorize: () => { void runCliAuthorize(row.ref, row.name) },
-                        onCliLogout: () => { void runCliLogout(row.ref) },
-                      } : {}),
-                      ...(row.extra?.mcpOAuth === true ? {
-                        onMcpOAuthAuthorize: () => { void runMcpOAuthAuthorize(row.ref, row.name) },
-                      } : {}),
-                    },
+                    installedActionsFor(row),
                     {
                       batchMode,
                       selected: selectedSkills.includes(row.name),
@@ -3072,7 +3084,7 @@ function renderCard(
                     ),
                   )
                   : null)
-              : view !== undefined && actions !== undefined && readOnly !== true
+              : actions !== undefined && readOnly !== true
                 ? React.createElement(
                   Dropdown,
                   {
