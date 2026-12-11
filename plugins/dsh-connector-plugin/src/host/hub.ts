@@ -297,6 +297,8 @@ export class ConnectorHub {
     if (artifact?.extra?.cli === true) {
       const cliEntry = adapter.cliEntry?.(ref)
       if (cliEntry !== undefined) {
+        const changed = await this.cliInstaller.syncConfigEnv(artifact, cliEntry).catch(() => false)
+        if (changed) this.mcpInstaller.restart(artifact)
         const auth = await this.cliInstaller.authStatus(cliEntry).catch(() => undefined)
         if (auth !== undefined) {
           merged.extra = {

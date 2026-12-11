@@ -934,3 +934,12 @@ DSH `skills/list` 不跳过 `.name.disabled`，同根改名仍会被注入。改
 - `CliInstaller.commandEnv` 为非 Windows CLI 设置连接器私有 HOME：
   `<DSH_HOME>/connector/cache/cli-home`，并确保目录存在；lark-cli 的配置写入该目录。
 - 注意：这会隔离已有 `~/.lark-cli` 配置；飞书首次使用需要重新完成一次应用配置。
+
+
+## 64. CLI 私有 HOME 的存量迁移（2026-12-11）
+
+- `CliInstaller.syncConfigEnv` 在状态/详情刷新时，把已安装 CLI 桥配置的 `env`
+  同步为当前 `commandEnv`（含私有 `HOME`、`APPDATA`、npm 缓存路径）。
+- 配置发生变化时重启对应 MCP 桥，保证 `cli_run` / `cli_status` 与授权流程使用同一
+  `~/.lark-cli` 配置目录。
+- 旧版本安装的飞书连接器需要重新授权一次；旧 `~/.lark-cli` token 不会自动复制。

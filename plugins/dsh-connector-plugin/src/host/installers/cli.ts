@@ -123,6 +123,26 @@ export class CliInstaller {
     }
   }
 
+  /**
+   * 升级兼容：把已安装 CLI 的桥配置 env 同步到当前 commandEnv。
+   * 旧版本安装记录里没有私有 HOME，飞书 token 会写到真实 home；state/detail 时补迁移。
+   */
+  async syncConfigEnv(artifact: InstalledArtifact, entry: CliConnectorEntry): Promise<boolean> {
+    const configPath = typeof artifact.extra?.cliConfigPath === 'string' ? artifact.extra.cliConfigPath : ''
+    if (configPath === '') return false
+    let config: Record<string, unknown>
+    try {
+      config = JSON.parse(await readFile(configPath, 'utf8')) as Record<string, unknown>
+    } catch {
+      return false
+    }
+    const nextEnv = { ...entry.env, ...this.commandEnv(entry.env) }
+    if (JSON.stringify(config.env ?? {}) === JSON.stringify(nextEnv)) return false
+    config.env = nextEnv
+    await writeFile(configPath, JSON.stringify(config, null, 2), 'utf8')
+    return true
+  }
+
   /** 是否需要登录（有 auth 步骤即需要，不依赖某个固定厂商）。 */
   needsAuth(entry: CliConnectorEntry): boolean {
     return entry.authSteps.length > 0 || entry.authCommands.length > 0
