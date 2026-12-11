@@ -1192,6 +1192,8 @@ export class ConnectorHub {
     if (artifact.kind !== 'mcp' || artifact.extra?.cli !== true) return artifact
     const entry = this.adapters.get(artifact.ref.sourceId)?.cliEntry?.(artifact.ref)
     if (entry === undefined) return artifact
+    const changed = await this.cliInstaller.syncConfigEnv(artifact, entry).catch(() => false)
+    if (changed) this.mcpInstaller.restart(artifact)
     const auth = await this.cliInstaller.authStatus(entry).catch(() => undefined)
     if (auth === undefined) return artifact
     return {
