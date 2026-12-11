@@ -515,114 +515,22 @@ body .mermaid-container.dialog-fullscreen-active {
   box-shadow: none;
 }
 
-
-/* 连接器功能树：HTML 树形结构，避免 Mermaid 大图缩放后文字过小。 */
-.connector-feature-tree {
-  margin: 16px 0 24px;
-  padding: 18px 20px;
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 14px;
-  background: var(--docs-gradient-soft);
-  overflow-x: auto;
+/* 连接器功能树：Mermaid 图表较大，仅在该插件文档页放大可视区域并固定工具栏在顶部。 */
+body .vp-doc._plugins_dsh-connector .mermaid-container {
+  height: min(720px, 80vh);
+  min-height: min(720px, 80vh);
+  max-height: min(720px, 80vh);
 }
 
-.connector-feature-tree ul {
-  margin: 0;
-  padding-left: 22px;
-  list-style: none;
-  position: relative;
-}
-
-.connector-feature-tree > ul {
-  padding-left: 0;
-}
-
-/* 两个一级分支并列；每个分支内的分类也并列，避免一条超长竖树。 */
-.connector-feature-tree > ul > li > ul {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(260px, 1fr));
-  gap: 16px 24px;
-}
-
-.connector-feature-tree .ft-branch > ul {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(220px, 1fr));
-  gap: 12px 20px;
-}
-
-@media (max-width: 900px) {
-  .connector-feature-tree > ul > li > ul,
-  .connector-feature-tree .ft-branch > ul {
-    grid-template-columns: 1fr;
-  }
-}
-
-.connector-feature-tree li {
-  position: relative;
-  padding: 3px 0 3px 14px;
-}
-
-.connector-feature-tree li::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  border-left: 1px solid var(--vp-c-divider);
-}
-
-.connector-feature-tree li::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 15px;
-  width: 10px;
-  border-top: 1px solid var(--vp-c-divider);
-}
-
-.connector-feature-tree > ul > li::before,
-.connector-feature-tree > ul > li::after {
-  display: none;
-}
-
-.connector-feature-tree li:last-child::before {
+body .vp-doc._plugins_dsh-connector .mermaid-container .controls {
+  top: 0.75rem;
   bottom: auto;
-  height: 15px;
 }
 
-.ft-node {
-  display: inline-flex;
-  align-items: center;
-  padding: 3px 9px;
-  border: 1px solid var(--vp-c-border);
-  border-radius: 7px;
-  background: var(--vp-c-bg-elv);
-  color: var(--vp-c-text-1);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.55;
-}
-
-.ft-root-node {
-  border-color: var(--vp-c-brand-1);
-  background: var(--vp-c-brand-soft);
-  color: var(--vp-c-brand-2);
-  font-size: 16px;
-  line-height: 1.45;
-}
-
-.ft-branch-node {
-  border-color: rgba(34, 211, 238, 0.45);
-  color: var(--vp-c-brand-2);
-}
-
-.ft-category-node {
-  background: var(--vp-c-bg-soft);
-  color: var(--vp-c-text-1);
-}
-
-.ft-leaf {
-  color: var(--vp-c-text-2);
-  font-size: 13px;
-  line-height: 1.5;
+@media (max-width: 768px) {
+  body .vp-doc._plugins_dsh-connector .mermaid-container {
+    height: 70vh;
+    min-height: 70vh;
+    max-height: 70vh;
+  }
 }

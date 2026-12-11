@@ -38,136 +38,92 @@ description: 技能、MCP、专家与专家团的统一市场与已安装管理�
 
 ## 功能树图
 
-下图是一棵完整的功能树：根节点是插件，两个一级子节点分别对应「技能」与「连接器」，叶子节点向右展开。
+下图是完整的插件功能思维导图：根节点为插件，一级分支为「技能」与「连接器」，每个功能都在对应分支下展开。
 
-<div class="connector-feature-tree">
-  <ul>
-    <li class="ft-root">
-      <span class="ft-node ft-root-node">dsh-connector<br/>连接器插件</span>
-      <ul>
-        <li class="ft-branch">
-          <span class="ft-node ft-branch-node">技能</span>
-          <ul>
-            <li class="ft-category">
-              <span class="ft-node ft-category-node">市场</span>
-              <ul>
-                <li class="ft-leaf">SkillHub 搜索</li>
-                <li class="ft-leaf">分类筛选</li>
-                <li class="ft-leaf">分页加载</li>
-                <li class="ft-leaf">详情</li>
-                <li class="ft-leaf">README</li>
-                <li class="ft-leaf">图标</li>
-              </ul>
-            </li>
-            <li class="ft-category">
-              <span class="ft-node ft-category-node">安装</span>
-              <ul>
-                <li class="ft-leaf">选择技能根</li>
-                <li class="ft-leaf">冲突覆盖</li>
-                <li class="ft-leaf">图标入库</li>
-                <li class="ft-leaf">README 入库</li>
-              </ul>
-            </li>
-            <li class="ft-category">
-              <span class="ft-node ft-category-node">已安装</span>
-              <ul>
-                <li class="ft-leaf">来源分组</li>
-                <li class="ft-leaf">搜索</li>
-                <li class="ft-leaf">启用</li>
-                <li class="ft-leaf">停用</li>
-                <li class="ft-leaf">停用仓库</li>
-                <li class="ft-leaf">批量启停</li>
-                <li class="ft-leaf">更新</li>
-                <li class="ft-leaf">卸载</li>
-                <li class="ft-leaf">用户修改检测</li>
-                <li class="ft-leaf">/技能名 使用</li>
-              </ul>
-            </li>
-            <li class="ft-category">
-              <span class="ft-node ft-category-node">本地技能</span>
-              <ul>
-                <li class="ft-leaf">本地扫描</li>
-                <li class="ft-leaf">只读保护</li>
-                <li class="ft-leaf">删除确认</li>
-              </ul>
-            </li>
-          </ul>
-        </li>
-        <li class="ft-branch">
-          <span class="ft-node ft-branch-node">连接器</span>
-          <ul>
-            <li class="ft-category">
-              <span class="ft-node ft-category-node">来源</span>
-              <ul>
-                <li class="ft-leaf">WorkBuddy 在线市场</li>
-                <li class="ft-leaf">在线 ZIP</li>
-                <li class="ft-leaf">6 小时缓存</li>
-                <li class="ft-leaf">MCP 识别</li>
-                <li class="ft-leaf">CLI 识别</li>
-                <li class="ft-leaf">CLI 技能索引</li>
-                <li class="ft-leaf">MCP Registry</li>
-                <li class="ft-leaf">stdio</li>
-                <li class="ft-leaf">streamable HTTP</li>
-                <li class="ft-leaf">来源启停</li>
-                <li class="ft-leaf">失败隔离</li>
-              </ul>
-            </li>
-            <li class="ft-category">
-              <span class="ft-node ft-category-node">MCP 连接器</span>
-              <ul>
-                <li class="ft-leaf">安装</li>
-                <li class="ft-leaf">注册</li>
-                <li class="ft-leaf">启动</li>
-                <li class="ft-leaf">停止</li>
-                <li class="ft-leaf">连接状态</li>
-                <li class="ft-leaf">工具数</li>
-                <li class="ft-leaf">工具列表</li>
-                <li class="ft-leaf">API Key</li>
-                <li class="ft-leaf">Bearer</li>
-                <li class="ft-leaf">更新</li>
-                <li class="ft-leaf">卸载</li>
-              </ul>
-            </li>
-            <li class="ft-category">
-              <span class="ft-node ft-category-node">CLI 连接器</span>
-              <ul>
-                <li class="ft-leaf">cli.json 适配</li>
-                <li class="ft-leaf">npm DSH 前缀</li>
-                <li class="ft-leaf">版本检查</li>
-                <li class="ft-leaf">初始化</li>
-                <li class="ft-leaf">技能同步</li>
-                <li class="ft-leaf">MCP 桥</li>
-                <li class="ft-leaf">cli_run</li>
-                <li class="ft-leaf">cli_info</li>
-                <li class="ft-leaf">cli_auth</li>
-                <li class="ft-leaf">cli_status</li>
-                <li class="ft-leaf">待授权</li>
-                <li class="ft-leaf">已授权</li>
-                <li class="ft-leaf">OAuth 授权</li>
-                <li class="ft-leaf">退登</li>
-                <li class="ft-leaf">启停</li>
-                <li class="ft-leaf">卸载</li>
-              </ul>
-            </li>
-            <li class="ft-category">
-              <span class="ft-node ft-category-node">连接器通用</span>
-              <ul>
-                <li class="ft-leaf">已安装分组</li>
-                <li class="ft-leaf">搜索</li>
-                <li class="ft-leaf">详情</li>
-                <li class="ft-leaf">状态</li>
-                <li class="ft-leaf">位置</li>
-                <li class="ft-leaf">使用示例</li>
-                <li class="ft-leaf">更新提示</li>
-                <li class="ft-leaf">卸载确认</li>
-              </ul>
-            </li>
-          </ul>
-        </li>
-      </ul>
-    </li>
-  </ul>
-</div>
+```mermaid
+mindmap
+  root((dsh-connector))
+    技能
+      市场
+        SkillHub 搜索
+        分类筛选
+        分页加载
+        详情
+        README
+        图标
+      安装
+        选择技能根
+        冲突覆盖
+        图标入库
+        README 入库
+      已安装
+        来源分组
+        搜索
+        启用
+        停用
+        停用仓库
+        批量启停
+        更新
+        卸载
+        用户修改检测
+        /技能名 使用
+      本地技能
+        本地扫描
+        只读保护
+        删除确认
+    连接器
+      来源
+        WorkBuddy 在线市场
+        在线 ZIP
+        6 小时缓存
+        MCP 识别
+        CLI 识别
+        CLI 技能索引
+        MCP Registry
+        stdio
+        streamable HTTP
+        来源启停
+        失败隔离
+      MCP 连接器
+        安装
+        注册
+        启动
+        停止
+        连接状态
+        工具数
+        工具列表
+        API Key
+        Bearer
+        更新
+        卸载
+      CLI 连接器
+        cli.json 适配
+        npm DSH 前缀
+        版本检查
+        初始化
+        技能同步
+        MCP 桥
+        cli_run
+        cli_info
+        cli_auth
+        cli_status
+        待授权
+        已授权
+        OAuth 授权
+        退登
+        启停
+        卸载
+      连接器通用
+        已安装分组
+        搜索
+        详情
+        状态
+        位置
+        使用示例
+        更新提示
+        卸载确认
+```
+
 ## 使用
 
 1. 打开侧栏顶部「连接器」图标。
