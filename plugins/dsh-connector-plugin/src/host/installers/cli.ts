@@ -44,6 +44,11 @@ export class CliInstaller {
       npm_config_logs_dir: connectorHome('cache/npm-logs'),
       npm_config_update_notifier: 'false',
       PATH: `${join(this.prefix, 'bin')}:${process.env.PATH ?? ''}`,
+      /*
+        某些 CLI（如 EC CRM）用 APPDATA 存放账号/运行时，未设置时直接 mkdir($HOME)，
+        在 DSH sandbox 下会 EPERM。非 Windows 统一重定向到连接器缓存目录。
+      */
+      ...(process.platform === 'win32' ? {} : { APPDATA: connectorHome('cache/cli-appdata') }),
     }
   }
 
@@ -357,7 +362,13 @@ export class CliInstaller {
 }
 
 function binaryOf(entry: CliConnectorEntry): string {
-  const command = entry.versionCommand !== '' ? entry.versionCommand : entry.init
+  // 没有 versionCheck 的 cli.json（如 EC CRM）不能拿 init 的 `npm` 当可执行文件，
+  // 否则 npm 已存在会被误判为 CLI 已安装。优先从 status/auth 命令推导真实命令。
+  const command = entry.versionCommand !== ''
+    ? entry.versionCommand
+    : entry.status !== ''
+      ? entry.status
+      : entry.authSteps[0]?.command ?? entry.authCommands[0] ?? entry.init
   const match = /^["']?([^\s"']+)["']?/u.exec(command.trim())
   return match?.[1] ?? ''
 }

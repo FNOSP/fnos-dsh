@@ -875,3 +875,18 @@ DSH `skills/list` 不跳过 `.name.disabled`，同根改名仍会被注入。改
 - 结论：这不是 DSH 生成的 OAuth URL 错误，而是复用的 lark-cli 应用可用范围/账号类型问题。
 - 另发现 DSH 沙箱下 `lark-cli doctor` 无法写
   `~/Library/Application Support/lark-cli/keysigner`，DPoP 退化为 Bearer；需在授权环境修正权限。
+
+
+## 60. EC CRM CLI 授权失败修复（2026-12-11）
+
+- WorkBuddy 的 `auth` 既可能是数组，也可能是单个平台命令对象；EC CRM 使用对象形式，
+  原解析只处理数组，导致 `authSteps` 为空，安装后无授权入口。
+- 无 `versionCheck` 的 CLI 原先把 `init` 的 `npm` 当作可执行文件，npm 已存在便跳过安装；
+  改为优先从 `status` / `auth` 命令推导真实命令，安装后找到 `ec-crm`。
+- EC CRM 使用 `APPDATA/ec-crm`，DSH sandbox 下 mkdir `$HOME/ec-crm` 报 EPERM；
+  非 Windows 统一把 `APPDATA` 重定向到 `<DSH_HOME>/connector/cache/cli-appdata`。
+- 修复后重新安装 EC CRM：
+  - 详情状态：待授权；
+  - 菜单：停用 / 授权 / 卸载；
+  - 授权 URL：`https://html.workec.com/login?...`；
+  - Toast：正在授权 EC CRM，请等待授权。

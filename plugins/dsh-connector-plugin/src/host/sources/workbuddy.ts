@@ -86,6 +86,7 @@ interface CliJson {
   statusMatchJson?: Record<string, string>
   versionCheck?: { command?: Record<string, string>; minVersion?: string }
   env?: Record<string, string>
+  npmRegistry?: string
 }
 
 interface McpJson {
@@ -176,7 +177,12 @@ export function mapWorkBuddyConnector(
     : type === 'stdio' ? 'stdio' : type === 'sse' ? 'sse' : 'streamable-http'
   const env = isCli ? {} : stringRecord(server.env)
   const headers = isCli ? {} : stringRecord(server.headers)
-  const cliAuthEntries = Array.isArray(cliJson?.auth) ? cliJson.auth : []
+  // auth 既可能是数组（多步），也可能是单个平台命令对象（EC CRM 等）。
+  const cliAuthEntries: Array<{ command?: Record<string, string>; skipIf?: Record<string, string> }> = Array.isArray(cliJson?.auth)
+    ? cliJson.auth
+    : cliJson?.auth !== undefined
+      ? [{ command: cliJson.auth }]
+      : []
   return {
     id,
     name: display.nameZh || serverName || id,
@@ -209,7 +215,10 @@ export function mapWorkBuddyConnector(
         statusMatchJson: stringRecord(cliJson?.statusMatchJson),
         versionCommand: platformCommand((cliJson?.versionCheck as { command?: Record<string, string> } | undefined)?.command),
         minVersion: String((cliJson?.versionCheck as { minVersion?: unknown } | undefined)?.minVersion ?? ''),
-        env: stringRecord(cliJson?.env),
+        env: {
+          ...stringRecord(cliJson?.env),
+          ...(typeof cliJson?.npmRegistry === 'string' && cliJson.npmRegistry !== '' ? { npm_config_registry: cliJson.npmRegistry } : {}),
+        },
       },
     } : {}),
     credentialFields: isCli ? [] : credentialFieldsFor(id, env, headers, transport),
