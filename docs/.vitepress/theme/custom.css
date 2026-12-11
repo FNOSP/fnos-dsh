@@ -514,3 +514,11 @@ body .mermaid-container.dialog-fullscreen-active {
   border-radius: 0;
   box-shadow: none;
 }
+
+
+/* 连接器功能树：节点较多，仅在该插件文档页给图表更高的可视区域。 */
+body .vp-doc._plugins_dsh-connector .mermaid-container {
+  height: min(820px, 82vh);
+  min-height: min(820px, 82vh);
+  max-height: min(820px, 82vh);
+}

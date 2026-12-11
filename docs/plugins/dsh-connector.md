@@ -38,48 +38,46 @@ description: 技能、MCP、专家与专家团的统一市场与已安装管理�
 
 ## 功能树图
 
-下面按「使用与连接」「管理与支撑」两棵树展开，覆盖插件当前对用户开放的能力和后端支撑能力。
-
-### 使用与连接
+下图是一棵完整的功能树：根节点是插件，两个一级子节点分别对应「技能」与「连接器」，叶子节点向右展开。
 
 ```mermaid
-flowchart TD
-  ROOT1["dsh-connector"]
+%%{init: {"flowchart": {"nodeSpacing": 3, "rankSpacing": 30}}}%%
+flowchart LR
+  ROOT["dsh-connector<br/>连接器插件"]
 
-  ROOT1 --> ENTRY["入口与导航<br/>侧栏 · 双页签<br/>市场/已安装 · 详情"]
-  ROOT1 --> SRC["来源适配<br/>SkillHub · WorkBuddy<br/>MCP Registry · source.json"]
-  ROOT1 --> SKILL["技能管理<br/>安装 · 启停 · 批量<br/>更新 · 卸载 · /技能名"]
-  ROOT1 --> MCP["MCP 连接器<br/>stdio/HTTP · 启停<br/>工具 · 凭据 · 卸载"]
-  ROOT1 --> CLI["CLI 连接器<br/>安装 · 技能同步<br/>授权/退登 · MCP 桥"]
+  ROOT --> SKILL["技能"]
+  ROOT --> CONNECTOR["连接器"]
+
+  SKILL --> SK_MARKET["市场"]
+  SK_MARKET --> SK_M1["SkillHub 搜索 / 分类 / 分页 / 详情 / README / 图标"]
+
+  SKILL --> SK_INSTALL["安装"]
+  SK_INSTALL --> SK_I1["选择技能根 / 冲突覆盖 / 图标与 README 入库"]
+
+  SKILL --> SK_OWNED["已安装"]
+  SK_OWNED --> SK_O1["来源分组 / 搜索 / 启用 / 停用 / 停用仓库"]
+  SK_OWNED --> SK_O2["批量启停 / 更新 / 卸载 / 用户修改检测 / /技能名 使用"]
+
+  SKILL --> SK_LOCAL["本地技能"]
+  SK_LOCAL --> SK_L1["本地扫描 / 只读保护 / 删除确认"]
+
+  CONNECTOR --> CO_SOURCE["来源"]
+  CO_SOURCE --> CO_WB["WorkBuddy 在线市场 / ZIP / 6 小时缓存 / MCP 与 CLI 识别 / CLI 技能索引"]
+  CO_SOURCE --> CO_MR["MCP Registry / stdio / streamable HTTP / 来源启停 / 失败隔离"]
+
+  CONNECTOR --> CO_MCP["MCP 连接器"]
+  CO_MCP --> CO_M1["安装 / 注册 / 启动 / 停止"]
+  CO_MCP --> CO_M2["连接状态 / 工具数 / 工具列表 / API Key / Bearer / 更新 / 卸载"]
+
+  CONNECTOR --> CO_CLI["CLI 连接器"]
+  CO_CLI --> CO_C1["cli.json / npm DSH 前缀 / 版本检查 / 初始化 / 技能同步"]
+  CO_CLI --> CO_C2["MCP 桥 / cli_run / cli_info / cli_auth / cli_status"]
+  CO_CLI --> CO_C3["待授权 / 已授权 / OAuth 授权 / 退登 / 启停 / 卸载"]
+
+  CONNECTOR --> CO_COMMON["连接器通用"]
+  CO_COMMON --> CO_G1["已安装分组 / 搜索 / 详情 / 状态 / 位置 / 使用示例 / 更新提示 / 卸载确认（红色）"]
+  CO_COMMON --> CO_G2["模型工具 connector_list / connector_install / connector_uninstall / connector_installed / connector_dispatch"]
 ```
-
-### 管理与支撑
-
-```mermaid
-flowchart TD
-  ROOT2["dsh-connector"]
-
-  ROOT2 --> INSTALLED["已安装管理<br/>分组 · 搜索 · 更新<br/>修改检测 · 卸载确认"]
-  ROOT2 --> EXPERT["专家与团队<br/>包读取 · 安装<br/>绑定 · 首轮注入 · 派工"]
-  ROOT2 --> TOOLS["模型工具<br/>list / install / uninstall<br/>installed / dispatch"]
-  ROOT2 --> AUTH["授权与安全<br/>CLI 登录态<br/>凭据 · 用户保护"]
-  ROOT2 --> DATA["数据与存储<br/>索引 · 停用仓库<br/>缓存 · 凭据 · 保留数据"]
-```
-
-### 读图要点
-
-| 分支 | 具体功能 |
-| --- | --- |
-| 入口与导航 | 侧栏全局面板图标、技能/连接器双页签、市场/已安装视图、搜索、刷新、批量管理、详情抽屉、MCP 工具列表 |
-| 来源适配 | SkillHub 搜索、WorkBuddy 在线 ZIP 市场与 6 小时缓存、MCP Registry、本地技能扫描、声明式 `source.json`、来源启停与失败隔离 |
-| 技能管理 | 分类搜索与分页、安装到技能根、冲突覆盖确认、启停（移出扫描根到停用仓库）、批量启停/卸载、更新、卸载、`/技能名` 使用、用户修改检测 |
-| MCP 连接器 | stdio / streamable HTTP、安装与注册、启动/停止、连接状态与工具数、API Key / Bearer 凭据、更新、卸载 |
-| CLI 连接器 | `cli.json` 适配、npm 安装到 DSH 前缀、版本检查与初始化、技能同步、MCP 桥 `cli_run` / `cli_info` / `cli_auth` / `cli_status`、待授权/已授权、OAuth 授权、退登、启停与卸载 |
-| 已安装管理 | 来源分组、统一搜索、更新提示、资源详情、用户修改检测、卸载确认、名称加粗与资源类型 |
-| 专家与团队 | Markdown / Octop / WorkBuddy / `team.json` 包读取、专家安装、绑定成员、首轮人格注入、`connector_dispatch` 派工 |
-| 模型工具 | `connector_list`、`connector_install`、`connector_uninstall`、`connector_installed`、`connector_dispatch` |
-| 授权与安全 | CLI 登录态检测、CLI 授权/退登、MCP API Key / Bearer、凭据写入 DSH、用户修改保护、来源失败隔离 |
-| 数据与存储 | `DSH_HOME/connector`、已安装索引、停用技能仓库、CLI 前缀与缓存、WorkBuddy 市场缓存、DSH 凭据服务、卸载保留用户数据 |
 
 ## 使用
 
