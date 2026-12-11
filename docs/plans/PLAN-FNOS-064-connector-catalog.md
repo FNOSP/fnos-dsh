@@ -956,3 +956,13 @@ DSH `skills/list` 不跳过 `.name.disabled`，同根改名仍会被注入。改
     落到私有 HOME 的 `Library/Application Support/lark-cli/master.key.file`。
 - 非 macOS 同样使用 Bearer/本地文件策略，避免 Windows Credential Manager /
   Linux keyring 在后台不可用导致同类阻塞。
+
+
+## 66. 钉钉 CLI 设备流授权（2026-12-11）
+
+- 钉钉 `dws auth login -y --no-browser` 默认走 OAuth Loopback，需要本机浏览器回调；
+  DSH Web/远程环境没有可用的 127.0.0.1 回调浏览器，授权命令不输出可用 URL。
+- `CliInstaller` 对 dws auth login 自动追加 `--device`，改用钉钉设备流：
+  - 输出 `user_code` 和 `https://login.dingtalk.com/oauth2/device/verify.htm?...`；
+  - 前端自动打开授权页并轮询 `dws auth status`。
+- 实测接口返回钉钉设备授权 URL，详情显示待授权，Toast 正常等待。

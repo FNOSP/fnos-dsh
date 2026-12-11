@@ -303,8 +303,9 @@ export class CliInstaller {
     env: Record<string, string>,
     onFirstUrl: (url: string) => void,
   ): Promise<CommandResult> {
+    const command = headlessAuthCommand(step.command)
     const shell = process.platform === 'win32' ? process.env.ComSpec ?? 'cmd.exe' : '/bin/sh'
-    const args = process.platform === 'win32' ? ['/d', '/s', '/c', step.command] : ['-c', step.command]
+    const args = process.platform === 'win32' ? ['/d', '/s', '/c', command] : ['-c', command]
     const child = spawn(shell, args, {
       cwd: connectorHome(),
       env: { ...process.env, ...env },
@@ -516,6 +517,16 @@ export class CliInstaller {
       })
     })
   }
+}
+
+/**
+ * 钉钉 dws 的默认 OAuth Loopback 需要本机浏览器回调；DSH Web/远程环境应使用设备流。
+ * 只对 dws auth login 追加 --device，其他 CLI 原样执行。
+ */
+function headlessAuthCommand(command: string): string {
+  if (!/(?:^|[/\\])dws(?:\.cmd|\.js)?\s+auth\s+login\b/u.test(command)) return command
+  if (/--device\b/u.test(command)) return command
+  return command.replace(/(auth\s+login)\b/u, '$1 --device')
 }
 
 function binaryOf(entry: CliConnectorEntry): string {
