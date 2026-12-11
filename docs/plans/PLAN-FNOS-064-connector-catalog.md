@@ -909,3 +909,17 @@ DSH `skills/list` 不跳过 `.name.disabled`，同根改名仍会被注入。改
   - `config init --new` → `auth scopes` → `auth login` 会依次输出多个 URL；
   - `beginAuth` 保留最新 URL，客户端轮询 `cliAuthStatus` 自动打开后续 URL；
   - 授权成功后自动关闭 Toast。
+
+
+## 62. 授权流程抽象（2026-12-11）
+
+- 新增 `AuthStep` / `AuthProgress` / `AuthFlowDefinition`：
+  - `AuthStep` 统一描述 `id`、命令、展示名、`skipIf`、`waitForExit`；
+  - `AuthProgress` 统一描述当前步骤、总步骤、URL、阶段和错误信息。
+- WorkBuddy 适配器把 `cli.json.auth` 数组/对象映射为 `AuthStep[]`；
+- `CliInstaller` 改为逐步执行器：
+  - 每一步独立等待进程退出，再推进下一步；
+  - 状态接口返回 `progress`，前端可显示「第 N/M 步」；
+  - 不再把多步授权拼成一个不可观测的 shell 脚本。
+- 后续新增 CLI 来源只需产出 `AuthStep[]`，不需要改执行器。
+- 远程 MCP OAuth 作为另一种 AuthFlow 实现，与 CLI 执行器解耦。

@@ -53,7 +53,7 @@ interface WorkBuddyConnector {
   cli?: {
     init: string
     authCommands: string[]
-    authSteps: Array<{ command: string; skipIf?: string }>
+    authSteps: Array<{ id: string; command: string; label?: string; skipIf?: string; waitForExit?: boolean }>
     unAuth: string
     status: string
     statusMatch: string
@@ -79,7 +79,7 @@ interface PluginJson {
 interface CliJson {
   runtime?: Record<string, unknown>
   init?: Record<string, string>
-  auth?: Array<{ command?: Record<string, string>; skipIf?: Record<string, string> }> | Record<string, string>
+  auth?: Array<{ command?: Record<string, string>; skipIf?: Record<string, string>; authWaitForExit?: boolean }> | Record<string, string>
   unAuth?: Record<string, string>
   status?: Record<string, string>
   statusMatch?: string
@@ -178,7 +178,7 @@ export function mapWorkBuddyConnector(
   const env = isCli ? {} : stringRecord(server.env)
   const headers = isCli ? {} : stringRecord(server.headers)
   // auth 既可能是数组（多步），也可能是单个平台命令对象（EC CRM 等）。
-  const cliAuthEntries: Array<{ command?: Record<string, string>; skipIf?: Record<string, string> }> = Array.isArray(cliJson?.auth)
+  const cliAuthEntries: Array<{ command?: Record<string, string>; skipIf?: Record<string, string>; authWaitForExit?: boolean }> = Array.isArray(cliJson?.auth)
     ? cliJson.auth
     : cliJson?.auth !== undefined
       ? [{ command: cliJson.auth }]
@@ -205,8 +205,10 @@ export function mapWorkBuddyConnector(
       cli: {
         init: platformCommand(cliJson?.init),
         authCommands: cliAuthEntries.map(item => platformCommand(item?.command)).filter(Boolean),
-        authSteps: cliAuthEntries.map(item => ({
+        authSteps: cliAuthEntries.map((item, index) => ({
+          id: `step-${index + 1}`,
           command: platformCommand(item?.command),
+          ...(item?.authWaitForExit !== undefined ? { waitForExit: item.authWaitForExit } : {}),
           ...(platformCommand(item?.skipIf) !== '' ? { skipIf: platformCommand(item?.skipIf) } : {}),
         })).filter(step => step.command !== ''),
         unAuth: platformCommand(cliJson?.unAuth as Record<string, string> | undefined),

@@ -69,7 +69,7 @@ describe('WorkBuddy 连接器市场映射', () => {
         statusMatch: 'Logged in',
       },
     )
-    expect(cli?.cli?.authSteps).toEqual([{ command: 'ec-crm login qrcode' }])
+    expect(cli?.cli?.authSteps).toEqual([{ id: 'step-1', command: 'ec-crm login qrcode' }])
     expect(cli?.cli?.statusMatch).toBe('Logged in')
     expect(cli?.cli?.authCommands).toEqual(['ec-crm login qrcode'])
   })

@@ -91,7 +91,7 @@ esac
       minVersion: '1.0.0',
       init: '',
       authCommands: [`${binary} auth login`],
-      authSteps: [{ command: `${binary} auth login` }],
+      authSteps: [{ id: 'auth', command: `${binary} auth login` }],
       unAuth: '',
       status: `${binary} auth status`,
       statusMatch: '',
@@ -136,7 +136,7 @@ esac
       minVersion: '1.0.0',
       init: '',
       authCommands: [`${binary} auth login`],
-      authSteps: [{ command: `${binary} auth login` }],
+      authSteps: [{ id: 'auth', command: `${binary} auth login` }],
       unAuth: `${binary} auth logout`,
       status: `${binary} auth status`,
       statusMatch: '',
@@ -152,7 +152,7 @@ esac
     await writeFile(statePath, '1')
     expect(await installer.isAuthorized(entry, undefined, true)).toBe(true)
     const status = await installer.authStatus(entry)
-    expect(status).toEqual({ authorized: true, canLogout: true })
+    expect(status).toMatchObject({ authorized: true, canLogout: true })
 
     expect(await installer.logout(entry)).toBe(true)
     expect((await installer.authStatus(entry)).authorized).toBe(false)

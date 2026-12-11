@@ -15,6 +15,7 @@ import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { InstalledArtifact, ResourceRef } from '../../shared/types.ts'
 import type { CliConnectorEntry } from '../sources/types.ts'
+import type { AuthProgress, AuthStep } from '../connectors/auth-flow.ts'
 import { packageRoot, connectorHome } from '../paths.ts'
 import { agentSkillRoots } from '../skill-agents.ts'
 import { removeSkillStorage, resolveSkillLocation, setSkillEnabled } from '../skill-scan.ts'
@@ -26,10 +27,19 @@ interface CommandResult {
   stderr: string
 }
 
+interface CliAuthSession {
+  steps: AuthStep[]
+  index: number
+  child?: ReturnType<typeof spawn>
+  url?: string
+  done: boolean
+  progress: AuthProgress
+}
+
 export class CliInstaller {
   /** CLI 安装前缀：必须位于 DSH 可写目录，不能落到 ~/.npm-global。 */
   private readonly prefix = connectorHome('cli-prefix')
-  private readonly authProcesses = new Map<string, ReturnType<typeof spawn>>()
+  private readonly authSessions = new Map<string, CliAuthSession>()
   private readonly authUrls = new Map<string, string>()
   private readonly authCache = new Map<string, { at: number; authorized: boolean }>()
 
@@ -150,67 +160,147 @@ export class CliInstaller {
 
   /**
    * 执行 cli.json 的授权步骤，返回 CLI 输出的第一个 OAuth URL。
-   * 进程继续运行等待用户完成授权；调用方负责打开 URL。
+   * 步骤由 AuthStep 描述，执行器不依赖具体 CLI；进程继续运行等待用户完成授权。
    */
-  async beginAuth(entry: CliConnectorEntry, env = this.commandEnv(entry.env)): Promise<{ url?: string; running: boolean }> {
-    if (this.authProcesses.has(entry.id)) {
-      const cached = this.authUrls.get(entry.id)
-      return cached === undefined ? { running: true } : { url: cached, running: true }
+  async beginAuth(entry: CliConnectorEntry, env = this.commandEnv(entry.env)): Promise<{ url?: string; running: boolean; progress?: AuthProgress }> {
+    const existing = this.authSessions.get(entry.id)
+    if (existing !== undefined) {
+      return {
+        ...(existing.url !== undefined ? { url: existing.url } : {}),
+        running: !existing.done,
+        progress: existing.progress,
+      }
     }
     this.authCache.delete(entry.id)
-    const steps: Array<{ command: string; skipIf?: string }> = entry.authSteps.length > 0
+    const steps: AuthStep[] = entry.authSteps.length > 0
       ? entry.authSteps
-      : entry.authCommands.map(command => ({ command }))
+      : entry.authCommands.map((command, index) => ({ id: `step-${index + 1}`, command }))
     if (steps.length === 0) return { running: false }
-    const script = steps.map(step => step.skipIf === undefined || step.skipIf === ''
-      ? step.command
-      : `if ${step.skipIf}; then :; else ${step.command}; fi`).join('\n')
     await mkdir(connectorHome(), { recursive: true })
+    const session: CliAuthSession = {
+      steps,
+      index: -1,
+      done: false,
+      progress: { phase: 'running', step: 0, total: steps.length },
+    }
+    this.authSessions.set(entry.id, session)
+    this.authUrls.delete(entry.id)
+    let resolveFirst: (value: string | undefined) => void = () => {}
+    const firstUrl = new Promise<string | undefined>(resolve => { resolveFirst = resolve })
+    void this.runAuthSession(entry, env, session, url => {
+      session.url = url
+      this.authUrls.set(entry.id, url)
+      resolveFirst(url)
+    })
+    const timeout = new Promise<undefined>(resolve => {
+      setTimeout(resolve, 15_000, undefined).unref?.()
+    })
+    const resolved = await Promise.race([firstUrl, timeout])
+    return {
+      ...(resolved !== undefined ? { url: resolved } : {}),
+      running: !session.done,
+      progress: session.progress,
+    }
+  }
+
+  /** 逐步执行授权命令；每一步独立等待退出，确保 URL 与步骤边界清晰。 */
+  private async runAuthSession(
+    entry: CliConnectorEntry,
+    env: Record<string, string>,
+    session: CliAuthSession,
+    onFirstUrl: (url: string) => void,
+  ): Promise<void> {
+    try {
+      for (let index = 0; index < session.steps.length; index += 1) {
+        const step = session.steps[index]!
+        session.index = index
+        session.progress = {
+          phase: 'running',
+          step: index + 1,
+          total: session.steps.length,
+          stepId: step.id,
+          ...(step.label !== undefined ? { label: step.label } : {}),
+        }
+        if (step.skipIf !== undefined && step.skipIf !== '' && await this.commandSucceeds(step.skipIf, env)) continue
+        const result = await this.runAuthCommand(entry, step, env, onFirstUrl)
+        if (result.code !== 0) {
+          session.progress = {
+            ...session.progress,
+            phase: 'failed',
+            message: `步骤 ${index + 1} 退出码 ${result.code}`,
+          }
+          return
+        }
+      }
+      session.progress = {
+        ...session.progress,
+        phase: 'waiting-user',
+        step: session.steps.length,
+        message: '授权页面已打开，请等待授权完成',
+      }
+    } catch (reason) {
+      session.progress = {
+        ...session.progress,
+        phase: 'failed',
+        message: reason instanceof Error ? reason.message : String(reason),
+      }
+    } finally {
+      session.done = true
+      delete session.child
+    }
+  }
+
+  /** 执行单个授权步骤并持续提取 URL。 */
+  private async runAuthCommand(
+    entry: CliConnectorEntry,
+    step: AuthStep,
+    env: Record<string, string>,
+    onFirstUrl: (url: string) => void,
+  ): Promise<CommandResult> {
     const shell = process.platform === 'win32' ? process.env.ComSpec ?? 'cmd.exe' : '/bin/sh'
-    const args = process.platform === 'win32' ? ['/d', '/s', '/c', script] : ['-c', script]
+    const args = process.platform === 'win32' ? ['/d', '/s', '/c', step.command] : ['-c', step.command]
     const child = spawn(shell, args, {
       cwd: connectorHome(),
       env: { ...process.env, ...env },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
-    this.authProcesses.set(entry.id, child)
-    this.authUrls.delete(entry.id)
-    let output = ''
-    let firstUrl: string | undefined
-    let latestUrl: string | undefined
-    let resolveUrl: (value: string | undefined) => void = () => {}
-    const found = new Promise<string | undefined>(resolve => { resolveUrl = resolve })
-    const absorb = (chunk: Buffer): void => {
-      output += chunk.toString()
-      // 多步 auth（如飞书 config init → auth login）会在进程运行中依次输出 URL；
-      // 保留最新 URL 供状态轮询继续打开，而不是只认第一个。
-      for (const match of output.matchAll(/https?:\/\/[^\s"'<>]+/gu)) {
+    const session = this.authSessions.get(entry.id)
+    if (session !== undefined) session.child = child
+    let stdout = ''
+    let stderr = ''
+    let latestUrl = ''
+    const absorb = (chunk: Buffer, target: 'stdout' | 'stderr'): void => {
+      const text = chunk.toString()
+      if (target === 'stdout') stdout += text
+      else stderr += text
+      for (const match of text.matchAll(/https?:\/\/[^\s"'<>]+/gu)) {
         const next = match[0].replace(/[),.;]+$/u, '')
         if (next === latestUrl) continue
         latestUrl = next
+        const firstForSession = session?.url === undefined
+        if (session !== undefined) session.url = next
         this.authUrls.set(entry.id, next)
-        if (firstUrl === undefined) {
-          firstUrl = next
-          resolveUrl(next)
-        }
+        if (firstForSession) onFirstUrl(next)
       }
     }
-    child.stdout?.on('data', absorb)
-    child.stderr?.on('data', absorb)
-    child.on('close', () => {
-      this.authProcesses.delete(entry.id)
-      resolveUrl(firstUrl ?? latestUrl)
+    child.stdout?.on('data', chunk => absorb(chunk, 'stdout'))
+    child.stderr?.on('data', chunk => absorb(chunk, 'stderr'))
+    const code = await new Promise<number>(resolve => {
+      child.on('close', value => resolve(value ?? 1))
     })
-    const timeout = new Promise<undefined>(resolve => {
-      setTimeout(resolve, 15_000, undefined).unref?.()
-    })
-    const resolved = await Promise.race([found, timeout])
-    return { ...(resolved !== undefined ? { url: resolved } : {}), running: child.exitCode === null }
+    return { code, stdout, stderr }
+  }
+
+  private async commandSucceeds(command: string, env: Record<string, string>): Promise<boolean> {
+    const result = await this.runShell(command, 15_000, env).catch(() => undefined)
+    return result?.code === 0
   }
 
   /** 执行官方 unAuth 命令退出登录。 */
   async logout(entry: CliConnectorEntry): Promise<boolean> {
     if (!this.canLogout(entry)) throw new Error('该 CLI 没有提供退登命令')
+    this.authSessions.get(entry.id)?.child?.kill()
+    this.authSessions.delete(entry.id)
     this.authCache.delete(entry.id)
     this.authUrls.delete(entry.id)
     await this.runShell(entry.unAuth, 30_000, this.commandEnv(entry.env))
@@ -219,14 +309,20 @@ export class CliInstaller {
   }
 
   /** 供状态接口读取当前登录态。 */
-  async authStatus(entry: CliConnectorEntry): Promise<{ authorized: boolean; canLogout: boolean; authUrl?: string }> {
+  async authStatus(entry: CliConnectorEntry): Promise<{ authorized: boolean; canLogout: boolean; authUrl?: string; progress?: AuthProgress }> {
+    const session = this.authSessions.get(entry.id)
     const authorized = await this.isAuthorized(entry)
-    if (authorized) this.authUrls.delete(entry.id)
-    const authUrl = this.authUrls.get(entry.id)
+    if (authorized) {
+      this.authUrls.delete(entry.id)
+      this.authSessions.delete(entry.id)
+    }
+    const authUrl = session?.url ?? this.authUrls.get(entry.id)
+    const progress = session?.progress
     return {
       authorized,
       canLogout: this.canLogout(entry),
       ...(authUrl !== undefined && !authorized ? { authUrl } : {}),
+      ...(progress !== undefined ? { progress } : {}),
     }
   }
 

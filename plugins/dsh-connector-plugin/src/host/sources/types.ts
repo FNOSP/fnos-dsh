@@ -1,3 +1,4 @@
+import type { AuthStep } from '../connectors/auth-flow.ts'
 import type {
   InstallPlan,
   InstalledArtifact,
@@ -41,8 +42,8 @@ export interface CliConnectorEntry {
   minVersion?: string
   init: string
   authCommands: string[]
-  /** 保持命令顺序与 skipIf 语义。 */
-  authSteps: Array<{ command: string; skipIf?: string }>
+  /** 保持命令顺序与 skipIf / waitForExit 语义。 */
+  authSteps: AuthStep[]
   unAuth: string
   status: string
   statusMatch?: string
