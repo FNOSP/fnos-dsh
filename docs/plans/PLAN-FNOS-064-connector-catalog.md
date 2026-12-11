@@ -858,3 +858,20 @@ DSH `skills/list` 不跳过 `.name.disabled`，同根改名仍会被注入。改
   - 状态 Tag：`待授权`
   - 菜单：`停用 / 授权 / 卸载`
   - 后端：`cliAuthRequired=true, cliAuthorized=false, cliCanLogout=true`。
+
+
+## 59. 授权中提示与飞书应用权限排查（2026-12-11）
+
+- 点击「授权」后显示持久 Toast：`正在授权 {name}，请等待授权`
+  - `duration: 0`，只能手动关闭或授权成功自动关闭；
+  - 用户可点 Toast 关闭按钮主动关闭；
+  - 授权轮询成功时调用 `Toast.close(id)` 并提示「授权成功」。
+- 飞书 OAuth 排查：
+  - 浏览器错误页显示应用 `deepseek harness mac` 无当前账号使用权限；
+  - `~/.lark-cli/config.json` 的 appId 为 `cli_aa5b641025b95c03`；
+  - 飞书应用接口返回 `app_name=deepseek harness mac`，creator 是当前用户；
+  - 当前登录账号是飞书个人用户，应用可用范围不包含该账号，导致授权页拒绝；
+  - `lark-cli auth status` 同时显示 user identity missing，bot identity ready。
+- 结论：这不是 DSH 生成的 OAuth URL 错误，而是复用的 lark-cli 应用可用范围/账号类型问题。
+- 另发现 DSH 沙箱下 `lark-cli doctor` 无法写
+  `~/Library/Application Support/lark-cli/keysigner`，DPoP 退化为 Bearer；需在授权环境修正权限。

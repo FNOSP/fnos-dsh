@@ -252,6 +252,15 @@ function ConnectorPage(): React.ReactElement {
   const notifySuccess = React.useCallback((message: string) => {
     Toast.success({ content: message, duration: 3, showClose: true })
   }, [])
+
+  /** 授权中的 toast 按连接器保存；成功时关闭，用户也可以手动关闭。 */
+  const authToasts = React.useRef(new Map<string, number>())
+  const closeAuthToast = React.useCallback((key: string): void => {
+    const toastId = authToasts.current.get(key)
+    if (toastId === undefined) return
+    Toast.close(toastId)
+    authToasts.current.delete(key)
+  }, [])
   const [detail, setDetail] = React.useState<ResourceDetail | undefined>(undefined)
   /** 当前详情对应的类型：详情骨架据此渲染 MCP 工具/概述占位。 */
   const [detailKind, setDetailKind] = React.useState<ResourceKind | undefined>(undefined)
@@ -852,6 +861,7 @@ function ConnectorPage(): React.ReactElement {
       await new Promise(resolve => setTimeout(resolve, 2_000))
       const status = await connectorApi.cliAuthStatus(ref).catch(() => undefined)
       if (status?.authorized !== true) continue
+      closeAuthToast(key)
       await refreshState({ force: true })
       const next = await connectorApi.detail(ref, detailPath).catch(() => undefined)
       if (next !== undefined) {
@@ -860,25 +870,29 @@ function ConnectorPage(): React.ReactElement {
       notifySuccess(translate('cliAuthSuccess'))
       return
     }
-  }, [detailPath, notifySuccess, refreshState])
+  }, [closeAuthToast, detailPath, notifySuccess, refreshState])
 
-  const runCliAuthorize = React.useCallback(async (ref: ResourceRef) => {
-    setBusy(`cli-auth:${refKey(ref)}`)
+  const runCliAuthorize = React.useCallback(async (ref: ResourceRef, name?: string) => {
+    const key = refKey(ref)
+    setBusy(`cli-auth:${key}`)
+    closeAuthToast(key)
+    const toastId = Toast.info({
+      content: translate('cliAuthorizing').replace('{name}', name ?? ref.id),
+      duration: 0,
+      showClose: true,
+    })
+    authToasts.current.set(key, toastId)
     try {
       const result = await connectorApi.cliAuthorize(ref)
-      if (result.url !== undefined) {
-        openCliAuthUrl(result.url)
-        notifySuccess(translate('cliAuthOpened'))
-      } else {
-        notifySuccess(translate('cliAuthPending'))
-      }
+      if (result.url !== undefined) openCliAuthUrl(result.url)
       void awaitCliAuthorization(ref)
     } catch (reason) {
+      closeAuthToast(key)
       notifyError(reason instanceof Error ? reason.message : String(reason))
     } finally {
       setBusy(undefined)
     }
-  }, [awaitCliAuthorization, notifyError, openCliAuthUrl])
+  }, [awaitCliAuthorization, closeAuthToast, notifyError, openCliAuthUrl])
 
   const runCliLogout = React.useCallback(async (ref: ResourceRef): Promise<void> => {
     const key = refKey(ref)
@@ -1748,7 +1762,7 @@ function ConnectorPage(): React.ReactElement {
                       onUpdate: () => { void runUpdate(row) },
                       onBind: () => { void openBind(row) },
                       ...(row.extra?.cli === true ? {
-                        onCliAuthorize: () => { void runCliAuthorize(row.ref) },
+                        onCliAuthorize: () => { void runCliAuthorize(row.ref, row.name) },
                         onCliLogout: () => { void runCliLogout(row.ref) },
                       } : {}),
                     },
@@ -2081,7 +2095,7 @@ function ConnectorPage(): React.ReactElement {
                                 writable: detail.extra?.writable !== false,
                                 onStart: () => { void runStartConnector(detail.ref, detail.name) },
                                 onStop: () => { void runStopConnector(detail.ref, detail.name) },
-                                onCliAuthorize: () => { void runCliAuthorize(detail.ref) },
+                                onCliAuthorize: () => { void runCliAuthorize(detail.ref, detail.name) },
                                 onCliLogout: () => { void runCliLogout(detail.ref) },
                                 onAuthorize: () => {
                                   setConnectorDraft({})
