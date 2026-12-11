@@ -2,12 +2,17 @@ import { defineComponent, h, nextTick, onMounted, onUpdated, watch } from 'vue'
 import DefaultTheme from 'vitepress/theme'
 import { useData } from 'vitepress'
 import { createMermaidRenderer } from 'vitepress-mermaid-renderer'
+import mermaid from 'mermaid'
+import tidyTreeLayouts from '@mermaid-js/layout-tidy-tree'
 import ImageViewerP from '@miletorix/vitepress-image-viewer'
 import AppIcon from './components/AppIcon.vue'
 import VersionBadge from './components/VersionBadge.vue'
 import FlowGrid from './components/FlowGrid.vue'
 import '@miletorix/vitepress-image-viewer/style.css'
 import './custom.css'
+
+// Mermaid 的 tidy-tree 布局需要显式注册；mindmap 的树形排列依赖它。
+mermaid.registerLayoutLoaders(tidyTreeLayouts)
 
 const markNonPreviewImages = () => {
   document

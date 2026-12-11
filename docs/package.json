@@ -8,6 +8,7 @@
     "build": "vitepress build"
   },
   "devDependencies": {
+    "@mermaid-js/layout-tidy-tree": "catalog:",
     "@miletorix/vitepress-image-viewer": "catalog:",
     "mermaid": "catalog:",
     "vitepress": "catalog:",

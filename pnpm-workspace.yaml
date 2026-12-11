@@ -83,7 +83,8 @@ catalog:
   # 但**消费方必须自己声明 mermaid**，否则渲染器里的 `import "mermaid"` 在
   # 文档构建时解析不到，图表静默退化为源码文本（构建无告警）。docs 包已声明。
   vitepress-mermaid-renderer: 1.2.2
-  mermaid: 11.17.2
+  '@mermaid-js/layout-tidy-tree': 1.0.1
+  mermaid: 12.4.1
   vitest: ^4.1.8
   commander: 14.0.1
   sponsorkit: 19.0.0
