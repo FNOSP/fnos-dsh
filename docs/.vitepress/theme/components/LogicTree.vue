@@ -68,7 +68,7 @@ defineExpose({ fit })
 .logic-tree {
   position: relative;
   width: 100%;
-  height: 1400px;
+  height: 700px;
   margin: 16px 0 24px;
   overflow: hidden;
   border: 1px solid var(--vp-c-divider);
