@@ -943,3 +943,16 @@ DSH `skills/list` 不跳过 `.name.disabled`，同根改名仍会被注入。改
 - 配置发生变化时重启对应 MCP 桥，保证 `cli_run` / `cli_status` 与授权流程使用同一
   `~/.lark-cli` 配置目录。
 - 旧版本安装的飞书连接器需要重新授权一次；旧 `~/.lark-cli` token 不会自动复制。
+
+
+## 65. CLI 钥匙串兼容（2026-12-11）
+
+- macOS 后台/sandbox 运行 lark-cli 时，DPoP 专用钥匙串可能不可达，系统弹窗提示
+  “找不到用于存储的 dek 的钥匙串”。
+- 授权前执行：
+  - `lark-cli config set dpop disabled`（默认；可用
+    `DSH_CONNECTOR_LARK_DPOP=preferred` 恢复 DPoP）；
+  - macOS 执行官方 `lark-cli config keychain-downgrade`，把 master key
+    落到私有 HOME 的 `Library/Application Support/lark-cli/master.key.file`。
+- 非 macOS 同样使用 Bearer/本地文件策略，避免 Windows Credential Manager /
+  Linux keyring 在后台不可用导致同类阻塞。

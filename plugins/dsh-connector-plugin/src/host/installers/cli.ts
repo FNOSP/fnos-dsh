@@ -185,6 +185,22 @@ export class CliInstaller {
     return true
   }
 
+  /** lark-cli 在 macOS keychain/沙箱中可能找不到 DPoP 钥匙串；统一降级为本地文件/Bearer。 */
+  private async prepareLarkCli(entry: CliConnectorEntry, env: Record<string, string>): Promise<void> {
+    const probe = `${entry.versionCommand} ${entry.init} ${entry.status} ${entry.authSteps.map(step => step.command).join(' ')}`
+    if (!/lark-cli/u.test(probe)) return
+    const show = await this.runShell('lark-cli config show', 10_000, env).catch(() => undefined)
+    if (show === undefined || show.code !== 0) return
+    // DPoP 的专用钥匙串在后台/沙箱环境经常不可用；Bearer 仍可用，且不会触发系统钥匙串弹窗。
+    if (process.env.DSH_CONNECTOR_LARK_DPOP !== 'preferred') {
+      await this.runShell('lark-cli config set dpop disabled', 15_000, env).catch(() => undefined)
+    }
+    if (process.platform === 'darwin') {
+      // 官方恢复路径：把 master key 从系统 Keychain 落到私有 HOME 的本地文件。
+      await this.runShell('lark-cli config keychain-downgrade', 20_000, env).catch(() => undefined)
+    }
+  }
+
   /**
    * 执行 cli.json 的授权步骤，返回 CLI 输出的第一个 OAuth URL。
    * 步骤由 AuthStep 描述，执行器不依赖具体 CLI；进程继续运行等待用户完成授权。
@@ -199,6 +215,7 @@ export class CliInstaller {
       }
     }
     this.authCache.delete(entry.id)
+    await this.prepareLarkCli(entry, env)
     const steps: AuthStep[] = entry.authSteps.length > 0
       ? entry.authSteps
       : entry.authCommands.map((command, index) => ({ id: `step-${index + 1}`, command }))
@@ -258,6 +275,8 @@ export class CliInstaller {
           }
           return
         }
+        // 第一步可能是 config init；成功后立刻准备 lark-cli 的本地钥匙串与 DPoP 策略。
+        await this.prepareLarkCli(entry, env)
       }
       session.progress = {
         ...session.progress,
