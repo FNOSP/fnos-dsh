@@ -62,6 +62,49 @@ describe('CLI 连接器安装器', () => {
     expect(await stat(skillPath).then(() => true).catch(() => false)).toBe(false)
   })
 
+  it('多步授权会继续更新授权 URL', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-cli-auth-multi-'))
+    process.env.DSH_HOME = join(root, 'dsh')
+    const pluginDir = join(root, 'connector')
+    await mkdir(pluginDir, { recursive: true })
+    const binary = join(root, 'multi-auth-cli')
+    await writeFile(binary, `#!/bin/sh
+case "$1" in
+  version) echo 1.0.0 ;;
+  auth)
+    case "$2" in
+      status) echo '{"identity":"bot"}' ;;
+      login) echo 'https://example.com/first'; sleep 0.2; echo 'https://example.com/second' ;;
+    esac ;;
+esac
+`, 'utf8')
+    await import('node:fs/promises').then(({ chmod }) => chmod(binary, 0o755))
+    const manager: McpManagerFace = { register: () => () => {}, list: () => [] }
+    const mcp = new McpInstaller()
+    mcp.attach(manager)
+    const installer = new CliInstaller(mcp)
+    const entry = {
+      id: 'multi-auth',
+      name: 'Multi Auth',
+      pluginDir,
+      versionCommand: `${binary} version`,
+      minVersion: '1.0.0',
+      init: '',
+      authCommands: [`${binary} auth login`],
+      authSteps: [{ command: `${binary} auth login` }],
+      unAuth: '',
+      status: `${binary} auth status`,
+      statusMatch: '',
+      statusMatchJson: { identity: 'user' },
+      env: {},
+    }
+    const started = await installer.beginAuth(entry)
+    expect(started.url).toBe('https://example.com/first')
+    await new Promise(resolve => setTimeout(resolve, 500))
+    const status = await installer.authStatus(entry)
+    expect(status.authUrl).toBe('https://example.com/second')
+  })
+
   it('检测未授权、轮询授权结果并可退登', async () => {
     const root = await mkdtemp(join(tmpdir(), 'dsh-cli-auth-'))
     process.env.DSH_HOME = join(root, 'dsh')

@@ -77,6 +77,12 @@ export function apply(ctx: Context): void {
 
   // 同源 Web 路由：只在有 webServer 的装配里挂载。
   ctx.inject(['webServer'], webCtx => {
+    const webServer = (webCtx as unknown as { webServer: { getOrigin(): string } }).webServer
+    try {
+      hub.setMcpOAuthOrigin(webServer.getOrigin())
+    } catch {
+      // 监听尚未绑定时不阻断插件加载。
+    }
     const dispose = registerConnectorRoutes(webCtx, hub, translator, oauth)
     disposers.push(dispose)
     return () => {

@@ -92,6 +92,12 @@ export class McpInstaller {
     return this.disposers.has(serverNameOf(artifact))
   }
 
+  /** 用安装记录里的最新 configJson 重新注册（OAuth 拿到 token 后调用）。 */
+  restart(artifact: InstalledArtifact): string {
+    this.stop(artifact)
+    return this.start(artifact)
+  }
+
   /** 卸载注册。 */
   uninstall(artifact: InstalledArtifact): void {
     const serverName = typeof artifact.extra?.serverName === 'string' ? artifact.extra.serverName : artifact.name

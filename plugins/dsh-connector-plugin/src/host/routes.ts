@@ -57,6 +57,12 @@ export function registerConnectorRoutes(ctx: Context, hub: ConnectorHub, transla
     try {
       const url = new URL(req.url ?? '/', 'http://localhost')
       const path = url.pathname
+      if (req.method === 'GET' && path === `${PREFIX}/oauth/mcp/callback`) {
+        const result = await hub.handleMcpOAuthCallback(url)
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
+        res.end(`<!doctype html><meta charset="utf-8"><title>DSH Connector OAuth</title><style>body{font:16px system-ui;padding:40px;max-width:560px;margin:auto}code{background:#eee;padding:2px 6px;border-radius:4px}</style><h1>${result.ok ? '授权成功' : '授权失败'}</h1><p>${result.message}</p><p>可以关闭此页面并返回 DSH 连接器。</p>`)
+        return
+      }
       if (req.method === 'GET' && path === `${PREFIX}/icon`) {
         /*
           回传本地技能图标。
@@ -255,6 +261,30 @@ export function registerConnectorRoutes(ctx: Context, hub: ConnectorHub, transla
           return
         }
         ok(res, await hub.setSkillEnabled(ref, body.enabled === true))
+        return
+      }
+      if (req.method === 'POST' && path === `${PREFIX}/connector/mcp-oauth/authorize`) {
+        const body = await readBody(req)
+        const ref = body.ref as ResourceRef | undefined
+        if (ref === undefined) {
+          fail(res, 400, 'bad-request', 'ref 不能为空')
+          return
+        }
+        try {
+          ok(res, await hub.authorizeMcpOAuth(ref))
+        } catch (reason) {
+          fail(res, 400, 'mcp-oauth-failed', reason instanceof Error ? reason.message : String(reason))
+        }
+        return
+      }
+      if (req.method === 'POST' && path === `${PREFIX}/connector/mcp-oauth/status`) {
+        const body = await readBody(req)
+        const ref = body.ref as ResourceRef | undefined
+        if (ref === undefined) {
+          fail(res, 400, 'bad-request', 'ref 不能为空')
+          return
+        }
+        ok(res, await hub.mcpOAuthStatus(ref))
         return
       }
       if (req.method === 'POST' && path === `${PREFIX}/connector/cli-auth`) {

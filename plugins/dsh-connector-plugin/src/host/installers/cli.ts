@@ -165,6 +165,7 @@ export class CliInstaller {
     const script = steps.map(step => step.skipIf === undefined || step.skipIf === ''
       ? step.command
       : `if ${step.skipIf}; then :; else ${step.command}; fi`).join('\n')
+    await mkdir(connectorHome(), { recursive: true })
     const shell = process.platform === 'win32' ? process.env.ComSpec ?? 'cmd.exe' : '/bin/sh'
     const args = process.platform === 'win32' ? ['/d', '/s', '/c', script] : ['-c', script]
     const child = spawn(shell, args, {
@@ -173,26 +174,32 @@ export class CliInstaller {
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     this.authProcesses.set(entry.id, child)
+    this.authUrls.delete(entry.id)
     let output = ''
-    let url: string | undefined
+    let firstUrl: string | undefined
+    let latestUrl: string | undefined
     let resolveUrl: (value: string | undefined) => void = () => {}
     const found = new Promise<string | undefined>(resolve => { resolveUrl = resolve })
     const absorb = (chunk: Buffer): void => {
       output += chunk.toString()
-      if (url !== undefined) return
-      const match = /https?:\/\/[^\s"'<>]+/u.exec(output)
-      if (match !== null) {
-        url = match[0].replace(/[),.;]+$/u, '')
-        this.authUrls.set(entry.id, url)
-        resolveUrl(url)
+      // 多步 auth（如飞书 config init → auth login）会在进程运行中依次输出 URL；
+      // 保留最新 URL 供状态轮询继续打开，而不是只认第一个。
+      for (const match of output.matchAll(/https?:\/\/[^\s"'<>]+/gu)) {
+        const next = match[0].replace(/[),.;]+$/u, '')
+        if (next === latestUrl) continue
+        latestUrl = next
+        this.authUrls.set(entry.id, next)
+        if (firstUrl === undefined) {
+          firstUrl = next
+          resolveUrl(next)
+        }
       }
     }
     child.stdout?.on('data', absorb)
     child.stderr?.on('data', absorb)
     child.on('close', () => {
       this.authProcesses.delete(entry.id)
-      this.authUrls.delete(entry.id)
-      resolveUrl(url)
+      resolveUrl(firstUrl ?? latestUrl)
     })
     const timeout = new Promise<undefined>(resolve => {
       setTimeout(resolve, 15_000, undefined).unref?.()
@@ -205,14 +212,22 @@ export class CliInstaller {
   async logout(entry: CliConnectorEntry): Promise<boolean> {
     if (!this.canLogout(entry)) throw new Error('该 CLI 没有提供退登命令')
     this.authCache.delete(entry.id)
+    this.authUrls.delete(entry.id)
     await this.runShell(entry.unAuth, 30_000, this.commandEnv(entry.env))
     this.authCache.delete(entry.id)
     return !(await this.isAuthorized(entry, this.commandEnv(entry.env), true))
   }
 
   /** 供状态接口读取当前登录态。 */
-  async authStatus(entry: CliConnectorEntry): Promise<{ authorized: boolean; canLogout: boolean }> {
-    return { authorized: await this.isAuthorized(entry), canLogout: this.canLogout(entry) }
+  async authStatus(entry: CliConnectorEntry): Promise<{ authorized: boolean; canLogout: boolean; authUrl?: string }> {
+    const authorized = await this.isAuthorized(entry)
+    if (authorized) this.authUrls.delete(entry.id)
+    const authUrl = this.authUrls.get(entry.id)
+    return {
+      authorized,
+      canLogout: this.canLogout(entry),
+      ...(authUrl !== undefined && !authorized ? { authUrl } : {}),
+    }
   }
 
   /** 从详情菜单再次发起 CLI 授权。 */

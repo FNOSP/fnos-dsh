@@ -31,7 +31,8 @@ description: 技能、MCP、专家与专家团的统一市场与已安装管理�
 | 声明式 `source.json` | 已支持（JSONPath 子集） |
 | WorkBuddy 在线市场 | 已支持（在线 ZIP 索引，6 小时缓存，MCP + CLI） |
 | CLI 连接器安装与 MCP 桥 | 已支持（安装、版本检查、技能同步、`cli_*` 工具） |
-| CLI 授权状态与退登 | 已支持（待授权/已授权、OAuth URL、`unAuth` 退登） |
+| CLI 授权状态与退登 | 已支持（待授权/已授权、多步 OAuth URL、`unAuth` 退登） |
+| 远程 MCP OAuth 2.1 | 已支持（401 metadata 发现、动态注册、PKCE、token 刷新与注入） |
 | 技能停用 | 已支持（移出 DSH 扫描根，进入连接器停用仓库） |
 | 批量管理 | 已支持（可写技能批量启停/卸载） |
 | 模型工具 | `connector_list`、`connector_install`、`connector_uninstall`、`connector_installed`、`connector_dispatch` |

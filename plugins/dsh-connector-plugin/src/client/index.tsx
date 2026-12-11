@@ -855,11 +855,33 @@ function ConnectorPage(): React.ReactElement {
   }, [notifyError])
 
   /** 轮询 CLI 授权结果；成功后刷新卡片与当前详情。 */
-  const awaitCliAuthorization = React.useCallback(async (ref: ResourceRef): Promise<void> => {
+  const awaitCliAuthorization = React.useCallback(async (ref: ResourceRef, initialUrl?: string): Promise<void> => {
     const key = refKey(ref)
+    let lastAuthUrl = initialUrl
     for (let attempt = 0; attempt < 60; attempt += 1) {
       await new Promise(resolve => setTimeout(resolve, 2_000))
       const status = await connectorApi.cliAuthStatus(ref).catch(() => undefined)
+      if (status?.authUrl !== undefined && status.authUrl !== lastAuthUrl) {
+        lastAuthUrl = status.authUrl
+        openCliAuthUrl(status.authUrl)
+      }
+      if (status?.authorized !== true) continue
+      closeAuthToast(key)
+      await refreshState({ force: true })
+      const next = await connectorApi.detail(ref, detailPath).catch(() => undefined)
+      if (next !== undefined) {
+        setDetail(previous => previous !== undefined && refKey(previous.ref) === key ? next : previous)
+      }
+      notifySuccess(translate('cliAuthSuccess'))
+      return
+    }
+  }, [closeAuthToast, detailPath, notifySuccess, openCliAuthUrl, refreshState])
+
+  const awaitMcpOAuthAuthorization = React.useCallback(async (ref: ResourceRef): Promise<void> => {
+    const key = refKey(ref)
+    for (let attempt = 0; attempt < 60; attempt += 1) {
+      await new Promise(resolve => setTimeout(resolve, 2_000))
+      const status = await connectorApi.mcpOAuthStatus(ref).catch(() => undefined)
       if (status?.authorized !== true) continue
       closeAuthToast(key)
       await refreshState({ force: true })
@@ -871,6 +893,28 @@ function ConnectorPage(): React.ReactElement {
       return
     }
   }, [closeAuthToast, detailPath, notifySuccess, refreshState])
+
+  const runMcpOAuthAuthorize = React.useCallback(async (ref: ResourceRef, name?: string) => {
+    const key = refKey(ref)
+    setBusy(`mcp-oauth:${key}`)
+    closeAuthToast(key)
+    const toastId = Toast.info({
+      content: translate('cliAuthorizing').replace('{name}', name ?? ref.id),
+      duration: 0,
+      showClose: true,
+    })
+    authToasts.current.set(key, toastId)
+    try {
+      const result = await connectorApi.mcpOAuthAuthorize(ref)
+      if (result.url !== undefined) openCliAuthUrl(result.url)
+      void awaitMcpOAuthAuthorization(ref)
+    } catch (reason) {
+      closeAuthToast(key)
+      notifyError(reason instanceof Error ? reason.message : String(reason))
+    } finally {
+      setBusy(undefined)
+    }
+  }, [awaitMcpOAuthAuthorization, closeAuthToast, notifyError, openCliAuthUrl])
 
   const runCliAuthorize = React.useCallback(async (ref: ResourceRef, name?: string) => {
     const key = refKey(ref)
@@ -885,7 +929,7 @@ function ConnectorPage(): React.ReactElement {
     try {
       const result = await connectorApi.cliAuthorize(ref)
       if (result.url !== undefined) openCliAuthUrl(result.url)
-      void awaitCliAuthorization(ref)
+      void awaitCliAuthorization(ref, result.url)
     } catch (reason) {
       closeAuthToast(key)
       notifyError(reason instanceof Error ? reason.message : String(reason))
@@ -1082,7 +1126,7 @@ function ConnectorPage(): React.ReactElement {
     } finally {
       setBusy(undefined)
     }
-  }, [refreshAfterMutation, openCliAuthUrl])
+  }, [refreshAfterMutation, openCliAuthUrl, awaitMcpOAuthAuthorization, closeAuthToast])
 
   /**
    * 卸载一个条目。
@@ -1765,6 +1809,9 @@ function ConnectorPage(): React.ReactElement {
                         onCliAuthorize: () => { void runCliAuthorize(row.ref, row.name) },
                         onCliLogout: () => { void runCliLogout(row.ref) },
                       } : {}),
+                      ...(row.extra?.mcpOAuth === true ? {
+                        onMcpOAuthAuthorize: () => { void runMcpOAuthAuthorize(row.ref, row.name) },
+                      } : {}),
                     },
                     {
                       batchMode,
@@ -2038,13 +2085,17 @@ function ConnectorPage(): React.ReactElement {
                       size: 'small',
                       color: detail.extra?.enabled === false
                         ? 'grey'
-                        : detail.connector.runtimeMode === 'cli' && detail.extra?.cliAuthRequired !== false
-                          ? detail.extra?.cliAuthorized === true ? 'green' : 'orange'
-                          : detail.connector.connected === true ? 'green' : 'grey',
+                        : detail.extra?.mcpOAuth === true
+                          ? detail.extra?.mcpOAuthAuthorized === true ? 'green' : 'orange'
+                          : detail.connector.runtimeMode === 'cli' && detail.extra?.cliAuthRequired !== false
+                            ? detail.extra?.cliAuthorized === true ? 'green' : 'orange'
+                            : detail.connector.connected === true ? 'green' : 'grey',
                     }, detail.extra?.enabled === false
                       ? translate('connectorStopped')
-                      : detail.connector.runtimeMode === 'cli' && detail.extra?.cliAuthRequired !== false
-                        ? detail.extra?.cliAuthorized === true ? translate('cliAuthorizedStatus') : translate('cliPendingAuth')
+                      : detail.extra?.mcpOAuth === true
+                        ? detail.extra?.mcpOAuthAuthorized === true ? translate('cliAuthorizedStatus') : translate('cliPendingAuth')
+                        : detail.connector.runtimeMode === 'cli' && detail.extra?.cliAuthRequired !== false
+                          ? detail.extra?.cliAuthorized === true ? translate('cliAuthorizedStatus') : translate('cliPendingAuth')
                         : detail.connector.connected === true
                           ? `${translate('connected')}${detail.connector.toolCount !== undefined ? ` · ${detail.connector.toolCount} ${translate('tools')}` : ''}`
                           : detail.connector.state === 'connecting'
@@ -2091,12 +2142,15 @@ function ConnectorPage(): React.ReactElement {
                                 cliAuthRequired: detail.extra?.cliAuthRequired === true,
                                 cliAuthorized: detail.extra?.cliAuthorized === true,
                                 cliCanLogout: detail.extra?.cliCanLogout === true,
+                                mcpOAuth: detail.extra?.mcpOAuth === true,
+                                mcpOAuthAuthorized: detail.extra?.mcpOAuthAuthorized === true,
                                 updateAvailable: detail.extra?.updateAvailable === true,
                                 writable: detail.extra?.writable !== false,
                                 onStart: () => { void runStartConnector(detail.ref, detail.name) },
                                 onStop: () => { void runStopConnector(detail.ref, detail.name) },
                                 onCliAuthorize: () => { void runCliAuthorize(detail.ref, detail.name) },
                                 onCliLogout: () => { void runCliLogout(detail.ref) },
+                                onMcpOAuthAuthorize: () => { void runMcpOAuthAuthorize(detail.ref, detail.name) },
                                 onAuthorize: () => {
                                   setConnectorDraft({})
                                   setConnectorAuthOpen(true)
@@ -2767,6 +2821,7 @@ interface InstalledActions {
   onStop?: () => void
   onCliAuthorize?: () => void
   onCliLogout?: () => void
+  onMcpOAuthAuthorize?: () => void
 }
 
 /** 已安装卡片额外的交互状态：批量选择与启停开关。 */
@@ -2793,6 +2848,9 @@ interface InstalledMenuOptions {
   cliAuthRequired?: boolean
   cliAuthorized?: boolean
   cliCanLogout?: boolean
+  mcpOAuth?: boolean
+  mcpOAuthAuthorized?: boolean
+  onMcpOAuthAuthorize?: (() => void) | undefined
   onAuthorize?: (() => void) | undefined
   onBind?: (() => void) | undefined
   onUpdate?: (() => void) | undefined
@@ -2806,7 +2864,15 @@ function installedMenuItems(options: InstalledMenuOptions): React.ReactNode[] {
       ? React.createElement(Dropdown.Item, { key: 'start', onClick: options.onStart }, translate('enableConnector'))
       : React.createElement(Dropdown.Item, { key: 'stop', onClick: options.onStop }, translate('stopConnector')))
   }
-  if (options.runtimeMode === 'cli' && options.cliAuthRequired !== false) {
+  if (options.mcpOAuth === true) {
+    if (options.onMcpOAuthAuthorize !== undefined) {
+      items.push(React.createElement(
+        Dropdown.Item,
+        { key: 'mcp-oauth', onClick: options.onMcpOAuthAuthorize },
+        translate(options.mcpOAuthAuthorized === true ? 'reauth' : 'authorize'),
+      ))
+    }
+  } else if (options.runtimeMode === 'cli' && options.cliAuthRequired !== false) {
     if (options.cliAuthorized === true && options.cliCanLogout === true && options.onCliLogout !== undefined) {
       items.push(React.createElement(Dropdown.Item, { key: 'logout', onClick: options.onCliLogout }, translate('cliLogout')))
     } else if (options.onCliAuthorize !== undefined) {
@@ -2859,6 +2925,10 @@ function renderCard(
     ? installedMenuItems({
         kind: card.kind,
         enabled: installed?.extra?.enabled !== false,
+        ...(installed?.extra?.mcpOAuth === true ? {
+          mcpOAuth: true,
+          mcpOAuthAuthorized: installed.extra.mcpOAuthAuthorized === true,
+        } : {}),
         ...(installed?.extra?.cli === true ? {
           runtimeMode: 'cli',
           cliAuthRequired: installed.extra.cliAuthRequired === true,
@@ -2871,6 +2941,7 @@ function renderCard(
         onStop: menuAction(actions.onStop),
         onCliAuthorize: menuAction(actions.onCliAuthorize),
         onCliLogout: menuAction(actions.onCliLogout),
+        onMcpOAuthAuthorize: menuAction(actions.onMcpOAuthAuthorize),
         onBind: menuAction(actions.onBind),
         onUpdate: menuAction(actions.onUpdate),
         onUninstall: menuAction(actions.onUnbind),

@@ -890,3 +890,22 @@ DSH `skills/list` 不跳过 `.name.disabled`，同根改名仍会被注入。改
   - 菜单：停用 / 授权 / 卸载；
   - 授权 URL：`https://html.workec.com/login?...`；
   - Toast：正在授权 EC CRM，请等待授权。
+
+
+## 61. Remote MCP OAuth 2.1 与飞书多步 CLI 授权（2026-12-11）
+
+- 新增 `McpOAuthManager`：
+  - 远程 MCP 401 `WWW-Authenticate: Bearer resource_metadata=...` 探测；
+  - protected-resource metadata 与 authorization-server metadata 发现；
+  - 动态客户端注册（DCR）、PKCE S256、本地回调；
+  - access/refresh token 保存与刷新，Authorization 模板注入；
+  - 授权完成后重启 MCP。
+- UI 新增远程 MCP OAuth 的「待授权 / 已授权」状态与授权入口。
+- QQ 邮箱实测：DCR 返回 `403 redirect_uri does not match any trusted platform`；
+  WorkBuddy 使用其预注册客户端和 `workbuddy://...` 回调，普通 DSH 本地回调不能
+  通过 QQ 的 trusted platform 校验。当前实现会保留「待授权」入口并显示错误，
+  不伪装成无需授权；QQ 邮箱需要 WorkBuddy 客户端/令牌桥接才能完成授权。
+- 飞书 CLI 多步授权：
+  - `config init --new` → `auth scopes` → `auth login` 会依次输出多个 URL；
+  - `beginAuth` 保留最新 URL，客户端轮询 `cliAuthStatus` 自动打开后续 URL；
+  - 授权成功后自动关闭 Toast。
