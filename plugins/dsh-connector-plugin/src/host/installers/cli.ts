@@ -58,7 +58,14 @@ export class CliInstaller {
         某些 CLI（如 EC CRM）用 APPDATA 存放账号/运行时，未设置时直接 mkdir($HOME)，
         在 DSH sandbox 下会 EPERM。非 Windows 统一重定向到连接器缓存目录。
       */
-      ...(process.platform === 'win32' ? {} : { APPDATA: connectorHome('cache/cli-appdata') }),
+      ...(process.platform === 'win32' ? {} : {
+        APPDATA: connectorHome('cache/cli-appdata'),
+        /*
+          部分 CLI（lark-cli 等）把配置写到 ~/.lark-cli；DSH sandbox 不能写用户 home，
+          浏览器流程会显示“配置成功”但落盘失败。给 CLI 一个连接器私有的 HOME。
+        */
+        HOME: connectorHome('cache/cli-home'),
+      }),
     }
   }
 

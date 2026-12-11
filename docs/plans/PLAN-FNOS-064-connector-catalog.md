@@ -923,3 +923,14 @@ DSH `skills/list` 不跳过 `.name.disabled`，同根改名仍会被注入。改
   - 不再把多步授权拼成一个不可观测的 shell 脚本。
 - 后续新增 CLI 来源只需产出 `AuthStep[]`，不需要改执行器。
 - 远程 MCP OAuth 作为另一种 AuthFlow 实现，与 CLI 执行器解耦。
+
+
+## 63. CLI HOME 隔离与飞书配置成功但未完成（2026-12-11）
+
+- 飞书 `lark-cli config init --new` 的浏览器页面显示“配置成功”后，CLI 还需要把
+  App ID/Secret 写入 `~/.lark-cli/config.json`。
+- DSH workspace-write sandbox 不能写用户 home，CLI 配置落盘失败，进程无法进入后续
+  `auth scopes` / `auth login`，因此一直等待授权。
+- `CliInstaller.commandEnv` 为非 Windows CLI 设置连接器私有 HOME：
+  `<DSH_HOME>/connector/cache/cli-home`，并确保目录存在；lark-cli 的配置写入该目录。
+- 注意：这会隔离已有 `~/.lark-cli` 配置；飞书首次使用需要重新完成一次应用配置。
