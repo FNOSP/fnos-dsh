@@ -292,7 +292,7 @@ export function MidsceneSettingsSection({ t, load, update }: MidsceneSettingsSec
                       style={{ width: 420 }}
                       value={value === '' ? undefined : value}
                       placeholder={t(intent === 'default' ? 'modelsNoneSelected' : 'intentInheritPlaceholder')}
-                      onChange={(next?: string) => { applyModel(intent, next ?? '') }}
+                      onChange={(next) => { applyModel(intent, typeof next === 'string' ? next : '') }}
                     >
                       {selectableModels.map(entry => (
                         <DshSelect.Option key={entry.id} value={entry.id}>

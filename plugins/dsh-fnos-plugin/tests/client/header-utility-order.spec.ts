@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots'
+import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots/src/client/index.ts'
 import { FNOS_OPEN_IN_APP_SEAT, FNOS_SESSION_LOG_SEAT } from '../../src/client/header-utility-seats.ts'
 
 /**
@@ -15,13 +15,19 @@ import { FNOS_OPEN_IN_APP_SEAT, FNOS_SESSION_LOG_SEAT } from '../../src/client/h
 
 const Comp = (() => null) as never
 
+/** 测试里只用到 register/entries 两个方法；SlotCore 的完整泛型签名要求声明合并，这里收窄到够用即可。 */
+type TestSlotCore = {
+  register: (options: object, component: unknown) => () => void
+  entries: (name: string) => readonly { options?: { id?: string } }[]
+}
+
 function orderOf(seats: readonly object[]): string[] {
-  const core = new SlotCore()
+  const core = new SlotCore() as unknown as TestSlotCore
   core.register({
     name: 'root',
     children: { 'conversation.session.header.utilities': { kind: 'list', scope: 'session' } },
   }, Comp)
-  for (const seat of seats) core.register(seat as never, Comp)
+  for (const seat of seats) core.register(seat, Comp)
   return core.entries('conversation.session.header.utilities')
     .map(entry => (entry.options as { id: string }).id)
 }

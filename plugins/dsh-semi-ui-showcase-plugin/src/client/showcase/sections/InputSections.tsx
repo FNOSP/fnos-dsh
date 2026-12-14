@@ -65,7 +65,7 @@ export function SliderSection(): ReactNode {
       <p className={sectionText}>滑动选择一个数值，当前值为 {sliderValue}。</p>
       <DemoCard source={'<Slider value={value} onChange={setValue} step={1} />'}>
         <div className="dsh-semi-showcase-slider">
-          <DshSlider value={sliderValue} onChange={(value: number | [number, number]) => { if (typeof value === 'number') setSliderValue(value) }} />
+          <DshSlider value={sliderValue} onChange={(value) => { if (typeof value === 'number') setSliderValue(value) }} />
         </div>
       </DemoCard>
       <h2 id="slider-states" className={sectionTitle}>范围与刻度</h2>
@@ -125,7 +125,7 @@ export function FormSection(): ReactNode {
           </DshForm.Slot>
           <DshForm.Slot label={<span className="dsh-semi-showcase-form-preference-label"><strong>余量告警百分比</strong><span>已用百分比达到此值时，进度条变为红色提醒。</span></span>}>
             <div className="dsh-semi-showcase-form-slider">
-              <DshSlider value={dangerPercentage} onChange={(value: number | [number, number]) => { if (typeof value === 'number') setDangerPercentage(value) }} />
+              <DshSlider value={dangerPercentage} onChange={(value) => { if (typeof value === 'number') setDangerPercentage(value) }} />
               <span className="dsh-semi-showcase-form-slider-value">{dangerPercentage}%</span>
             </div>
           </DshForm.Slot>

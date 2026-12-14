@@ -1,3 +1,9 @@
+import type { ComponentProps } from 'react'
+import type { DshTable } from '@tnnevol/dsh-semi-ui'
+
+/** 展示表格列：直接取共享 DshTable 的 columns 属性类型，避免与 Semi 内部类型漂移。 */
+type TableColumns = NonNullable<ComponentProps<typeof DshTable>['columns']>
+
 // 各 demo 区块共享的静态演示数据。带交互状态的演示数据放在对应区块文件里。
 
 export const cascaderData = [
@@ -71,7 +77,7 @@ export const navHorizontalItems = [
   { itemKey: 'more', text: '更多', items: [{ itemKey: 'log', text: '日志' }, { itemKey: 'setting', text: '设置' }] },
 ]
 
-export const tableColumns = [
+export const tableColumns: TableColumns = [
   { title: '名称', dataIndex: 'name' },
   { title: '大小', dataIndex: 'size', sorter: (a: { size: number }, b: { size: number }) => a.size - b.size },
   { title: '所有者', dataIndex: 'owner' },

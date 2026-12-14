@@ -1,5 +1,5 @@
 import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
-import type { ModelProviderGroup } from '@deepseek-ai/dsh-api-session-controller/types'
+import type { ModelProviderGroup } from '@deepseek-ai/dsh-api-settings-controller/types'
 
 interface CatalogFailure {
   id: string
@@ -29,8 +29,8 @@ interface LegacyConnection {
 }
 
 interface ModernRemote {
-  session?: {
-    modelCatalog?: () => Promise<{
+  models?: {
+    catalog?: () => Promise<{
       ok: true
       value: CodexModelCatalog
     } | {
@@ -53,7 +53,7 @@ export async function loadCodexModelCatalog(
   connection: ConnectionHandle,
   remote: unknown,
 ): Promise<CodexModelCatalog> {
-  const modern = (remote as ModernRemote | undefined)?.session?.modelCatalog
+  const modern = (remote as ModernRemote | undefined)?.models?.catalog
   if (typeof modern === 'function') {
     const result = await modern()
     if (!result.ok) throw new Error(errorMessage(result.error, 'DSH model catalog request failed'))

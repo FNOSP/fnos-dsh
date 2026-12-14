@@ -56,8 +56,8 @@
     "locale"
   ],
   "engines": {
-    "node": ">=24.9.0",
-    "dsh": "0.2.2-rc.5"
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": "0.3.0-rc.1"
   },
   "scripts": {
     "build": "tsdown",
@@ -75,7 +75,6 @@
     "client": {
       "inject": [
         "@deepseek-ai/dsh-api-remotes",
-        "@deepseek-ai/dsh-api-session-controller",
         "@deepseek-ai/dsh-client-connection",
         "@deepseek-ai/dsh-client-ui-conversation",
         "@deepseek-ai/dsh-client-ui-model-selection",
@@ -84,7 +83,6 @@
         "@deepseek-ai/dsh-client-ui-renderer",
         "@deepseek-ai/dsh-client-ui-session",
         "@deepseek-ai/dsh-client-ui-settings",
-        "@deepseek-ai/dsh-client-ui-settings-plugins",
         "@deepseek-ai/dsh-client-locale"
       ],
       "platform": "web"
@@ -94,7 +92,7 @@
     "@deepseek-ai/cordis": "catalog:",
     "@deepseek-ai/dsh-agent-default-model": "catalog:dsh",
     "@deepseek-ai/dsh-api-remotes": "catalog:dsh",
-    "@deepseek-ai/dsh-api-session-controller": "catalog:dsh",
+    "@deepseek-ai/dsh-api-settings-controller": "catalog:dsh",
     "@deepseek-ai/dsh-atomic-write": "catalog:dsh",
     "@deepseek-ai/dsh-attachment": "catalog:dsh",
     "@deepseek-ai/dsh-client-locale": "catalog:dsh",
@@ -103,7 +101,6 @@
     "@deepseek-ai/dsh-client-ui-renderer": "catalog:dsh",
     "@deepseek-ai/dsh-client-ui-session": "catalog:dsh",
     "@deepseek-ai/dsh-client-ui-settings": "catalog:dsh",
-    "@deepseek-ai/dsh-client-ui-settings-plugins": "catalog:dsh",
     "@deepseek-ai/dsh-client-ui-slots": "catalog:dsh",
     "@deepseek-ai/dsh-credentials": "catalog:dsh",
     "@deepseek-ai/dsh-home-paths": "catalog:dsh",
@@ -119,7 +116,7 @@
     "@deepseek-ai/cordis": "catalog:",
     "@deepseek-ai/dsh-agent-default-model": "catalog:dsh",
     "@deepseek-ai/dsh-api-remotes": "catalog:dsh",
-    "@deepseek-ai/dsh-api-session-controller": "catalog:dsh",
+    "@deepseek-ai/dsh-api-settings-controller": "catalog:dsh",
     "@deepseek-ai/dsh-atomic-write": "catalog:dsh",
     "@deepseek-ai/dsh-attachment": "catalog:dsh",
     "@deepseek-ai/dsh-client-connection": "catalog:dsh",
@@ -131,7 +128,6 @@
     "@deepseek-ai/dsh-client-ui-renderer": "catalog:dsh",
     "@deepseek-ai/dsh-client-ui-session": "catalog:dsh",
     "@deepseek-ai/dsh-client-ui-settings": "catalog:dsh",
-    "@deepseek-ai/dsh-client-ui-settings-plugins": "catalog:dsh",
     "@deepseek-ai/dsh-client-ui-slots": "catalog:dsh",
     "@deepseek-ai/dsh-credentials": "catalog:dsh",
     "@deepseek-ai/dsh-home-paths": "catalog:dsh",

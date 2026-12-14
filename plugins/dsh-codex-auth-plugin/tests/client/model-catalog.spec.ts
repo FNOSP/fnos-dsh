@@ -7,11 +7,11 @@ const catalog = {
 }
 
 describe('Codex model catalog transport compatibility', () => {
-  it('uses the alpha.4 Remote catalog when available', async () => {
+  it('uses the 0.3 models Remote catalog when available', async () => {
     const modelCatalog = vi.fn(async () => ({ ok: true as const, value: catalog }))
     const connection = {} as never
 
-    await expect(loadCodexModelCatalog(connection, { session: { modelCatalog } })).resolves.toBe(catalog)
+    await expect(loadCodexModelCatalog(connection, { models: { catalog: modelCatalog } })).resolves.toBe(catalog)
     expect(modelCatalog).toHaveBeenCalledTimes(1)
   })
 
@@ -26,8 +26,8 @@ describe('Codex model catalog transport compatibility', () => {
   it('surfaces a modern catalog error instead of leaving the page in an invalid state', async () => {
     const connection = {} as never
     const remote = {
-      session: {
-        modelCatalog: async () => ({ ok: false as const, error: { message: 'catalog unavailable' } }),
+      models: {
+        catalog: async () => ({ ok: false as const, error: { message: 'catalog unavailable' } }),
       },
     }
 

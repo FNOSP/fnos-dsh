@@ -15,11 +15,11 @@ async function workspaceRuntimeBaseline(): Promise<string> {
 }
 
 describe('dsh-fnos package contract', () => {
-  it('declares the remote session namespace before using it', async () => {
+  it('declares the remote desktopFiles namespace before using it', async () => {
     const source = await readFile(new URL('../../src/client/index.ts', import.meta.url), 'utf8')
 
-    expect(source).toMatch(/export const inject = \[[\s\S]*'remote', 'remote\.session'/u)
-    expect(source).toContain('ctx.remote.session')
+    expect(source).toMatch(/export const inject = \[[\s\S]*'remote', 'remote\.desktopFiles'/u)
+    expect(source).toContain('ctx.remote.desktopFiles')
   })
 
   /**

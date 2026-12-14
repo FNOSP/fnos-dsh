@@ -194,19 +194,19 @@ export function FnosAccountLoginOverlay({ t }: FnosAccountLoginOverlayProps): Re
     框、官方仍停在等待态）就不再显示；节点消失说明这一轮结束了，标记自然失效
     ——用 `WeakRef` 语义的弱引用没必要，节点被替换时引用比对会自动不相等。
   */
-  const dismissedNodeRef = useRef<Element>()
+  const dismissedNodeRef = useRef<Element>(undefined)
   /*
     当前被我们压下去的官方宿主。关闭时**必须放出来**，否则官方框会一直停在
     `display: none`：用户已经把这次登录取消了，官方那边也该回到可操作状态。
   */
-  const hiddenHostRef = useRef<Element>()
+  const hiddenHostRef = useRef<Element>(undefined)
   /*
     等着在我们的关闭动画结束后再关掉的官方弹框。
 
     我们的 Modal 有淡出动画。若在触发关闭的同一帧就把官方节点摘掉，视觉上会
     「遮罩突然消失又出现」——先把要关的那一屏记下来，等 `afterClose` 再动手。
   */
-  const pendingDismissRef = useRef<{ dialog: Element, host: Element }>()
+  const pendingDismissRef = useRef<{ dialog: Element, host: Element }>(undefined)
 
   const close = useCallback((): void => {
     const found = findSignInDialog()

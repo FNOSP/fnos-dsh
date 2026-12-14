@@ -9,7 +9,6 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 // 会话作用域座位的标准套件才不会是空对象。
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
-import type {} from '@deepseek-ai/dsh-client-ui-settings-plugins/client'
 // Type-only: 拉入插件管理页对 `plugins.detail.section` 的登记契约
 // （`PluginDetailProps`）。该包只在类型层使用，运行时不 import。
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
@@ -17,7 +16,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-slots'
 import { installSemiDshTheme } from '@tnnevol/dsh-semi-ui'
 import { OpenCodeSection } from '../components/OpenCodeSection.tsx'
 import { OpenCodeUsageStatus } from '../components/OpenCodeUsageStatus.tsx'
-import type { OpenCodeUsageStatusInjected } from '../components/OpenCodeUsageStatus.tsx'
+import type { OpenCodeUsageStatusInjected, OpenCodeUsageStatusProps } from '../components/OpenCodeUsageStatus.tsx'
 import { en, zh } from './locales.ts'
 import { de } from './locales.de.ts'
 import { es } from './locales.es.ts'
@@ -106,6 +105,6 @@ export function apply(ctx: ClientContext): void {
     name: OPENCODE_USAGE_SLOT,
     id: OPENCODE_USAGE_ID,
     order: OPENCODE_USAGE_ORDER,
-    inject: (): OpenCodeUsageStatusInjected => ({ t, timer, preferences }),
-  }, OpenCodeUsageStatus))
+  }, (props: Omit<OpenCodeUsageStatusProps, keyof OpenCodeUsageStatusInjected>) =>
+    <OpenCodeUsageStatus {...props} t={t} timer={timer} preferences={preferences} />))
 }

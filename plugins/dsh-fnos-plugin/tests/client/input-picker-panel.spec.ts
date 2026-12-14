@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots'
+import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots/src/client/index.ts'
 import { createPickerOpenStore } from '../../src/client/input-references/picker-store.ts'
 import { displayName, selectedPaths, toTreeNode, updateChildren } from '../../src/client/input-references/picker-tree.ts'
 import type { AuthorizedEntry } from '../../src/contracts/authorized-directories-contract.ts'
@@ -12,6 +12,12 @@ import type { AuthorizedEntry } from '../../src/contracts/authorized-directories
  */
 
 const Comp = (() => null) as never
+
+/** 测试里只用到 register/entries；SlotCore 的泛型声明要求完整 SlotMap，这里收窄。 */
+type TestSlotCore = {
+  register: (options: object, component: unknown) => () => void
+  entries: (name: string) => readonly { options?: { id?: string } }[]
+}
 
 describe('FNOS-034-02-AC-03 开关按会话隔离', () => {
   it('展开一个会话不影响另一个会话', () => {
@@ -122,7 +128,7 @@ describe('FNOS-034-01-AC-01 槽位注册', () => {
    * 复用指令面板的 id 会直接替换掉官方菜单。
    */
   function slotFixture() {
-    const core = new SlotCore()
+    const core = new SlotCore() as unknown as TestSlotCore
     core.register({
       name: 'root',
       children: {

@@ -160,6 +160,8 @@ afterEach(async () => {
 /** Boot the real plugin against the real webserver and settings services. */
 async function boot() {
   const root = new Context()
+  // DSH 0.3 的 WebServer 默认按 required 鉴权；本用例只验证插件路由，用最小 Peer 放行。
+  root.on('webserver/authorize', () => ({ kind: 'allow' as const, peer: { signal: new AbortController().signal } as never }))
   const harness = settingsHarness(root, home)
   const webserver = new WebServer(root, { host: '127.0.0.1', port: 0, compression: 'none' })
   const settings: SettingsForms = new SettingsForms(root)

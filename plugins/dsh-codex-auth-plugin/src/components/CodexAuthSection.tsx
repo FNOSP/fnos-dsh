@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
-import type {} from '@deepseek-ai/dsh-client-ui-settings-plugins/client'
 import { DshButton, DshIconCheckCircle, DshTypography } from '@tnnevol/dsh-semi-ui'
 import type { CodexAuthLocaleKey } from '../client/locales.ts'
 import { openAuthorizationWindow } from '../client/window-opener.ts'

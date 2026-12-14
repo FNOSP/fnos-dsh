@@ -9,7 +9,6 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 // 会话作用域座位的标准套件才不会是空对象。
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
-import type {} from '@deepseek-ai/dsh-client-ui-settings-plugins/client'
 // Type-only: 拉入插件管理页对 `plugins.detail.section` 的登记契约
 // （`PluginDetailProps`）。该包只在类型层使用，运行时不 import。
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
@@ -107,6 +106,6 @@ export function apply(ctx: ClientContext): void {
     name: ZCODE_USAGE_SLOT,
     id: ZCODE_USAGE_ID,
     order: ZCODE_USAGE_ORDER,
-    inject: (): ZCodeUsageStatusInjected => ({ t, timer, preferences }),
-  }, ZCodeUsageStatus))
+  }, (props: Omit<Parameters<typeof ZCodeUsageStatus>[0], keyof ZCodeUsageStatusInjected>) =>
+    <ZCodeUsageStatus {...props} t={t} timer={timer} preferences={preferences} />))
 }

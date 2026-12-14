@@ -38,6 +38,8 @@
     "@miletorix/vitepress-image-viewer": "catalog:",
     "@tnnevol/fnos-dsh-cli": "workspace:*",
     "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
     "@wasm-fmt/shfmt": "catalog:",
     "eslint": "catalog:",
     "eslint-plugin-react-refresh": "catalog:",

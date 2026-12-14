@@ -80,20 +80,30 @@ export function resolveOfficialOptions(deps: OfficialFallbackDeps): DeepSeekSear
   const apiKeyEnv = credentialRef(readText(section.apiKeyEnv) ?? OFFICIAL_API_KEY_ENV)
 
   return {
-    resolveApiKey: async () => {
+    authorize: async (_endpoint) => {
       const credentials = deps.credentials
+      let apiKey: string | undefined
       if (credentials !== undefined) {
         try {
           const resolved = await credentials.resolve(apiKeyEnv)
-          if (resolved !== undefined && resolved.value.length > 0) return resolved.value
+          if (resolved !== undefined && resolved.value.length > 0) apiKey = resolved.value
         } catch (error) {
           // 凭据存储不可用不是「没有凭据」：继续回落启动环境，避免兜底级因解析异常
           // 直接失败，也避免把异常文本当作凭据。
           deps.logger.warn('[failover-search] 凭据解析失败，回落启动环境：%s', error instanceof Error ? error.message : String(error))
         }
       }
-      const ambient = deps.launch.get(apiKeyEnv)
-      return ambient !== undefined && ambient.value.length > 0 ? ambient.value : undefined
+      if (apiKey === undefined) {
+        const ambient = deps.launch.get(apiKeyEnv)
+        if (ambient !== undefined && ambient.value.length > 0) apiKey = ambient.value
+      }
+      if (apiKey === undefined) return undefined
+      // 与官方提供方的 `apiKey` 分支保持同一组请求头：官方端点认 `x-api-key`，
+      // Anthropic 兼容代理认 `Authorization: Bearer`。
+      return {
+        kind: 'api-key',
+        headers: { 'x-api-key': apiKey, 'authorization': `Bearer ${apiKey}` },
+      }
     },
     apiKeyEnv,
     baseURL: readText(section.baseURL) ?? deps.launch.get(SEARCH_BASE_URL_ENV)?.value ?? DEEPSEEK_DEFAULT_BASE_URL,

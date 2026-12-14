@@ -83,7 +83,7 @@ export function TableSection(): ReactNode {
           className="dsh-semi-showcase-table"
           columns={tableColumns}
           dataSource={tableData}
-          rowSelection={{ fixed: true, selectedRowKeys: tableSelectedKeys, onChange: (keys: Array<string | number>) => { setTableSelectedKeys(keys) } }}
+          rowSelection={{ fixed: true, selectedRowKeys: tableSelectedKeys, onChange: (keys) => { setTableSelectedKeys(keys ?? []) } }}
           pagination={{ pageSize: 3 }}
         />
       </DemoCard>

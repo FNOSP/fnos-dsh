@@ -87,7 +87,7 @@ export function FnosAccountLoginDialog({ open, t, onClose, onAfterClose, onRetri
     授权页地址。用 ref 而不是 state：它只在点击时读一次，不参与渲染——文案是常显
     的，不按有无地址分支。
   */
-  const authorizeUrlRef = useRef<string>()
+  const authorizeUrlRef = useRef<string>(undefined)
   const closedRef = useRef(false)
 
   /**

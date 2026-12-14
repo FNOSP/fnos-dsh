@@ -4,7 +4,7 @@
 
 ## 安装
 
-插件发布在 npm，要求 DSH `0.2.2-rc.5` 。安装命令：
+插件发布在 npm，要求 DSH `0.3.0-rc.1` 。安装命令：
 
 ```sh
 dsh plugin --profile web add @tnnevol/dsh-semi-ui-showcase@8.3.36

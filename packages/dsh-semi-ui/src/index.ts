@@ -9,6 +9,7 @@ export {
   DshTree,
   DshCascader,
   DshDropdown,
+  type DshDropdownMenuItem,
   DshIconButton,
   DshInput,
   DshInputNumber,

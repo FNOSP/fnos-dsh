@@ -1,0 +1,248 @@
+---
+id: PLAN-FNOS-066
+title: PLAN-FNOS-066 DSH 0.3.0-rc.1 基线升级
+description: 把仓库运行基线从 0.2.2-rc.5 推进到 0.3.0-rc.1：catalog 三段、安装回调常量与 Node 门槛、七插件锚定、依赖重装、Host/Client 接缝适配、字面量补丁复核，最后完成本地全量测试、构建与版本提交；真实 NAS 与双客户端验收等待用户通知。
+status: in-progress
+owner: tnnevol
+planDate: 2026-12-14
+targetVersion: 9.0.0
+lastVerified: 2026-12-14
+---
+
+# PLAN-FNOS-066 DSH 0.3.0-rc.1 基线升级
+
+| 项目 | 内容 |
+| --- | --- |
+| 计划编号 | PLAN-FNOS-066 |
+| 计划日期 | 2026-12-14 |
+| 对应需求 | [FNOS-066 DSH 0.3.0-rc.1 基线升级](/requirements/FNOS-066-dsh-030-rc1-adaptation) |
+| 计划状态 | 实施中（T01–T16、T18–T20 完成；T17 本地冒烟被残留 profile 阻塞；T21 等待用户通知） |
+
+## 计划目标
+
+在 `main` 分支把仓库运行基线、应用与七个入库插件迁移到 DSH `0.3.0-rc.1`，完成本地可自动化的
+包级测试、typecheck、lint、构建与文档检查，并按仓库规范生成版本提交；真实 fnOS NAS 安装、
+DSH Web 与 DSH Desktop 走查作为待执行验收项，等用户通知后执行。
+
+## 背景与判断
+
+上游本次跨 5000 个非合并提交，包集合与客户端运行时都有破坏性变化，不能按 FNOS-057 的
+「只改版本号」流程处理。本计划把工作分为「基线承载处 → 依赖与契约 → Host/Client 接缝 →
+本地验证 → 版本与文档」五段，每段有独立出口条件。
+
+可直接复用的既有资产：
+
+| 资产 | 位置 | 复用方式 |
+| --- | --- | --- |
+| 三处 catalog 基线改写 | `tooling/fnos-dsh-cli/src/commands/version.ts` 的 `writeDshBaselineEverywhere()` | 以其同一实现改写，避免手工漏段；改写后 `grep -c` 断言旧基线零残留 |
+| 基线一致性守卫 | `tooling/fnos-dsh-cli/tests/fnos-007-baseline.spec.ts` | 断言默认 catalog / 命名 catalog / 豁免清单 / install_callback 常量一致；补七个插件锚定断言 |
+| 插件锚定清单 | `plugins/*/package.json` 的 `engines.dsh`、`plugins/*/compatibility.json` 的 `dshPluginApi` | 同流程，目标值改为 0.3.0-rc.1 |
+| `attachment-local` 补丁 | `packages/fnos-gateway/src/install-callback-helper/attachment-patch.ts` | 在 0.3.0-rc.1 产物上逐锚点计数后复核 |
+| DSH Web 本地启动 | `pnpm run start -- --web` | 本地运行验收（真实设备测试等待通知） |
+
+## 阶段划分
+
+### 阶段一：基线承载处
+
+**T01 改写 catalog 三段**
+
+- 用 `writeDshBaselineEverywhere()` 的同一实现把 `pnpm-workspace.yaml` 的默认 catalog、
+  `catalogs.dsh`、`minimumReleaseAgeExclude` 从 `0.2.2-rc.5` 改到 `0.3.0-rc.1`。
+- 同步 vendor 版本：`@deepseek-ai/cordis` → `^4.2.0`、`@deepseek-ai/schemastery` → `3.20.0`、
+  `@earendil-works/pi-ai` → `^1.9.0`；从 catalog 与豁免清单移除上游已删除且本仓库不再引用的包。
+- 验证：`grep -c '0.2.2-rc.5' pnpm-workspace.yaml` 为 0；`readDshBaselineFromCatalog()` 读到
+  `0.3.0-rc.1`；删除包名不再出现。
+
+**T02 同步安装回调常量**
+
+- `apps/fn-deepseek-harness/cmd/install_callback` 的 `DSH_VERSION` 改为 `0.3.0-rc.1`。
+- `DSH_MIN_NODE_VERSION` 改为 `24.22.3`（对齐上游 `engines.node`）。
+- 验证：基线守卫用例通过；`bash -n` 通过。
+
+**T03 七插件锚定**
+
+- 七个 `plugins/*/package.json` 的 `engines.dsh` 改为 `0.3.0-rc.1`，`engines.node` 改为
+  `^24.22.3 || >=26.13.1`。
+- 七个 `plugins/*/compatibility.json` 的 `dshPluginApi.version` 改为 `0.3.0-rc.1`，
+  `engines.node` 同步。
+- 验证：逐文件 `git diff` 仅版本相关行；守卫断言全绿。
+
+**T04 插件清单清理**
+
+- 删除七个插件（及共享包）对 `@deepseek-ai/dsh-client-ui-settings-plugins` 的类型导入、
+  `dsh.client.inject` 条目与 `peerDependencies`/`devDependencies` 声明。
+- 如新基线要求，补充 `@deepseek-ai/dsh-client-ui-responsive`、`@deepseek-ai/dsh-client-ui-plugin-manager`
+  等新客户端包的行与依赖。
+- 验证：`grep -rn dsh-client-ui-settings-plugins` 零命中；`pnpm install` 成功。
+
+### 阶段二：依赖与契约比对
+
+**T05 重装依赖**
+
+- `pnpm install` 重锁并安装 0.3.0-rc.1 依赖。
+- 验证：退出码 0；`pnpm ls @deepseek-ai/dsh` 报 `0.3.0-rc.1`；`@earendil-works/pi-ai` 为 1.9.x。
+
+**T06 包级契约比对**
+
+- 对七个插件实际 import 的 DSH 包，比对 0.2.2-rc.5 与 0.3.0-rc.1 的导出符号与类型声明；
+  重点：`dsh-session`/`dsh-session-store`/`dsh-session-data`、`dsh-tools`/`dsh-tool-registry-*`、
+  `dsh-llm`/`dsh-llm-pi-ai`、`dsh-client-ui-slots`、`dsh-client-ui-plugin-manager`、
+  `dsh-client-ui-settings`、`dsh-client-ui-theme`、`dsh-client-ui-responsive`。
+- 验证：输出「保留 / 改名 / 删除 / 新增」清单；被删符号先更新需求再改代码。
+
+**T07 安装期字面量复核**
+
+- 下载 `@deepseek-ai/dsh-attachment-local@0.3.0-rc.1` tarball，对
+  `packages/fnos-gateway/src/install-callback-helper/attachment-patch.ts` 的三处锚点逐字节计数。
+- 复核 fnOS 插件 `src/host/home-theme.ts`（或等价实现）对宿主首页内联脚本的主题替换目标。
+- 验证：目标文本各命中恰好一次；不命中时先更新补丁与测试再进入阶段三。
+
+### 阶段三：Host 侧接缝适配
+
+**T08 Session 与 SessionData**
+
+- 按 `session-store-package`、`session-data-package`、`session-construction-data`、
+  `session-data-service-binding`、`session-state-map` 指南，迁移插件对 `@deepseek-ai/dsh-session`
+  的插件行、类型导入与 `ctx.sessionData` 使用。
+- 涉及：fnos（会话日志导出）、midscene（SessionId）、opencode/zcode/codex-auth（会话状态读取）。
+- 验证：相关包 typecheck 与单测通过。
+
+**T09 工具注册表**
+
+- 按 `tool-registry-roots` 指南迁移 `ctx.tools` / 工具执行器包名；补充 `dsh-tool-registry-*` 依赖。
+- 验证：工具注册与调用单测通过。
+
+**T10 LLM 与 pi-ai**
+
+- 按 `pi-ai-model-catalog`、`pi-ai-request-defaults`、`pi-ai-1-9-model-catalog`、
+  `invalid-tool-arguments-code` 指南复核 Provider 适配：模型目录、请求默认值、错误码与图片上限。
+- 验证：opencode/zcode/codex-auth 的 provider 单测全绿。
+
+**T11 其他 Host 契约**
+
+- `ctx.emit()` 错误隔离、`ctx.sessionPanelActivities` 改名、`models` Remote、目录选择器组合、
+  `workspace-changes.timeoutMs`、`dsh-working-directory-context` 等按指南逐条复核；
+  只改受影响处，不做无关重构。
+- 验证：全仓 typecheck 通过。
+
+### 阶段四：Client 侧接缝适配
+
+**T12 React 19 与客户端包形态**
+
+- 按 `react-19-client-runtime`、`client-packages-dynamic-plugins` 指南，把三种客户端包的引用
+  改为 `/client` 子路径，测试运行时补 `themeHooks()` / `responsiveHooks()`；React 类型升级到 19。
+- 验证：客户端测试与 typecheck 通过。
+
+**T13 标准 props 与 slot 契约**
+
+- 按 `theme-standard-prop`、`responsive-standard-props`、`slot-class-name-props`、
+  `list-item-roots`、`hoc-slot-children-outlet`、`factory-content-roots` 指南迁移：
+  补 `useTheme` / `useMediaQuery` / `useMobile` / `useDocumentPortal` / `useDocumentViewport`，
+  调整 className 与依赖直接子元素的选择器。
+- 验证：亮/暗主题与响应式快照测试通过；视觉回归不出现布局错位。
+
+**T14 插件配置页迁移**
+
+- 把 codex-auth、opencode、zcode 等插件的配置入口从已删除的 `settings.plugins.tab` 迁移到
+  `@deepseek-ai/dsh-client-ui-plugin-manager` 的 `plugins.row.config` / `plugins.detail.section`
+  契约；删除 `dsh-client-ui-settings-plugins` 依赖。
+- 验证：插件管理页出现配置入口并能打开配置表单；关闭/开启插件后入口同步。
+
+### 阶段五：本地验证
+
+**T15 全量测试**
+
+- 七个插件逐个 `pnpm --filter <包名> run check`。
+- `pnpm run typecheck`、`pnpm run test`、`pnpm run lint`。
+- `pnpm run check -- --all`（SDD、i18n、docs、packages、plugins、tooling）。
+
+**T16 构建验证**
+
+- `pnpm run build -- --fpk --app fn-deepseek-harness --platform x86 --skip-bundle-dsh-plugins`
+  验证应用构建链路；插件包 `tsdown` 构建通过。
+- 记录产物命名中的 DSH 基线段为 `0.3.0-rc.1`。
+
+**T17 DSH Web 本地冒烟**
+
+- `pnpm run start -- --web`，确认插件加载、插件管理页、代表插件配置页与会话可用。
+- 记录到测试文档；不将本地通过当作真实 NAS 验收。
+
+### 阶段六：版本、文档与交接
+
+**T18 文案与 changelog**
+
+- 九语言 `apps/fn-deepseek-harness/i18n/*` 的 `desc` 基线字样改为 `0.3.0-rc.1`；
+  六个插件 README 与应用文档页同步。
+- `manifest` 的 `desc` / `changelog` 按仓库规范更新。
+
+**T19 SDD 文档与索引**
+
+- 新建 `docs/tests/FNOS-066-dsh-030-rc1-adaptation.md`，回填测试结果。
+- 更新 `docs/requirements/index.md`、`docs/plans/index.md`、`docs/tests/index.md` 与
+  `docs/.vitepress/config.mts` 三处侧栏。
+
+**T20 版本提交**
+
+- 功能改动提交后执行 `pnpm run version -- major --yes`（基线变更走 major；catalog 已在阶段一
+  改到目标基线时不再带 `--baseline`，否则命令会因「与当前基线相同」拒绝）。
+- 检查 `git log <上一个 tag>..HEAD --no-merges` 业务提交同属 FNOS-066；Tag 只留本地不推送。
+
+**T21 用户通知后的真机与双客户端验收**
+
+- 真实 fnOS NAS 应用中心安装/升级、DSH Web 与 DSH Desktop 走查、三处版本对齐与安装日志核对。
+- 在用户明确通知前不执行、不宣称通过。
+
+## 任务清单
+
+| 编号 | 任务 | 状态 |
+| --- | --- | --- |
+| T01 | 改写 catalog 三段与 vendor 版本 | ✅ 已完成 |
+| T02 | 同步安装回调常量与 Node 下限 | ✅ 已完成 |
+| T03 | 七插件 `engines.dsh` / `compatibility.json` 锚定 | ✅ 已完成 |
+| T04 | 清理已删除客户端包引用 | ✅ 已完成 |
+| T05 | `pnpm install` 重装依赖 | ✅ 已完成 |
+| T06 | 包级契约比对 | ✅ 已完成 |
+| T07 | 安装期字面量补丁复核 | ✅ 已完成 |
+| T08 | Session 与 SessionData 迁移 | ✅ 已完成 |
+| T09 | 工具注册表迁移 | ✅ 已完成 |
+| T10 | LLM 与 pi-ai 适配 | ✅ 已完成 |
+| T11 | 其他 Host 契约复核 | ✅ 已完成 |
+| T12 | React 19 与客户端包形态 | ✅ 已完成 |
+| T13 | 标准 props 与 slot 契约 | ✅ 已完成 |
+| T14 | 插件配置页迁移 | ✅ 已完成 |
+| T15 | 全量测试 | ✅ 已完成 |
+| T16 | 构建验证 | ✅ 已完成 |
+| T17 | DSH Web 本地冒烟 | ⛔ 环境阻塞（`.dsh/profiles/web` 残留 `@tnnevol/dsh-connector`） |
+| T18 | 文案与 changelog | ✅ 已完成 |
+| T19 | SDD 文档与索引 | ✅ 已完成 |
+| T20 | 版本提交 | ✅ 已完成 |
+| T21 | 真机与双客户端验收（等待用户通知） | 待执行 |
+
+## 风险与回滚
+
+| 风险 | 影响 | 应对 |
+| --- | --- | --- |
+| 上游跨 5000 提交，隐藏契约变化多 | 插件运行期缺符号 | 全量 typecheck/单测/构建 + 契约比对 + 指南逐条复核 |
+| Node 门槛 24.22.3 | 旧 `nodejs_v24` 安装后启动失败 | 安装回调常量与守卫；真机验收先读 Node 版本 |
+| React 19 客户端类型与标准 props | 客户端组件编译失败/运行缺 hook | 按指南迁移测试运行时与组件注入 |
+| 插件配置页 slot 被移除 | 配置入口消失 | 迁到 `plugins.row.config` / `plugins.detail.section` |
+| attachment-local 补丁锚点漂移 | 安装失败或附件耐久性回退 | 产物级逐锚点计数，更新补丁与测试 |
+| 真实设备测试延后 | 本地通过不代表真机通过 | 文档登记待执行，不提前宣称验收完成 |
+
+回滚方式：基线升级集中在版本号、依赖与少量接缝代码；按提交粒度 `git revert` 即可回到
+`0.2.2-rc.5` 状态，不涉及用户数据迁移。
+
+## 测试、打包、发布和回滚
+
+测试用例在任务完成后回填至 `docs/tests/FNOS-066-dsh-030-rc1-adaptation.md`，按
+[测试用例文档规范](/charter/tests-spec)与需求同编号。真实 fnOS NAS、DSH Web 与 DSH Desktop
+走查按用户要求等待通知后执行；本地验证只登记包级、构建与文档检查结果。
+
+
+## 完成状态
+
+| 项 | 状态 |
+| --- | --- |
+| T01–T16、T18–T20 | ✅ 已完成（基线承载处、依赖与接缝、本地全量测试、构建、文案与版本） |
+| T17 DSH Web 本地冒烟 | ⛔ 环境阻塞：`.dsh/profiles/web` 仍引用主分支不存在的 `@tnnevol/dsh-connector` bundle，另有三个三方插件的旧基线兼容警告；清理本地 profile 后可重跑 |
+| T21 真实 NAS 与双客户端验收 | 待执行（等待用户通知） |

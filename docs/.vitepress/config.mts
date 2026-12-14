@@ -472,6 +472,10 @@ const requirementsSidebar = [
         text: 'FNOS-065 插件路由同源判定误拒修复',
         link: '/requirements/FNOS-065-plugin-route-origin-trust'
       },
+      {
+        text: 'FNOS-066 DSH 0.3.0-rc.1 基线升级',
+        link: '/requirements/FNOS-066-dsh-030-rc1-adaptation'
+      },
       ]
   }
 ]
@@ -705,6 +709,10 @@ const plansSidebar = [
         text: 'PLAN-FNOS-065 插件路由同源判定误拒修复',
         link: '/plans/PLAN-FNOS-065-plugin-route-origin-trust'
       },
+      {
+        text: 'PLAN-FNOS-066 DSH 0.3.0-rc.1 基线升级',
+        link: '/plans/PLAN-FNOS-066-dsh-030-rc1-adaptation'
+      },
     ]
   }
 ]
@@ -902,6 +910,10 @@ const testsSidebar = [
       {
         text: 'FNOS-065 插件路由同源判定误拒修复',
         link: '/tests/FNOS-065-plugin-route-origin-trust'
+      },
+      {
+        text: 'FNOS-066 DSH 0.3.0-rc.1 基线升级',
+        link: '/tests/FNOS-066-dsh-030-rc1-adaptation'
       },
     ]
   }

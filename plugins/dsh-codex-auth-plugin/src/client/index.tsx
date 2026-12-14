@@ -11,7 +11,6 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 // 会话作用域座位的标准套件才不会是空对象。
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
-import type {} from '@deepseek-ai/dsh-client-ui-settings-plugins/client'
 // Type-only: 拉入插件管理页对 `plugins.bundle.config` 的登记契约
 // （`PluginConfigViewProps`）。该包只在类型层使用，运行时不 import——
 // 客户端模块表里没有它，运行时引入会直接报模块缺失。

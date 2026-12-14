@@ -23,7 +23,7 @@ export interface PathOpenerOptions {
 
 /** The alpha.4 remote face used by DSH's chat and tool views to open paths. */
 export interface PathOpenerRemote {
-  openWorkspacePath(request: { path: string }, signal?: AbortSignal): Promise<unknown>
+  open(request: { path: string }, signal?: AbortSignal): Promise<unknown>
 }
 
 const defaultMessages: Record<PathOpenerMessageKey, string> = {
@@ -104,13 +104,13 @@ export function installFnosPathOpener(
 /**
  * Route the alpha.4 session path remote through fnOS while preserving DSH's
  * result contract for the chat view. The old workspace service exposed
- * `openPath`; alpha.4 moved the operation to `remote.session`.
+ * `openPath`; alpha.4 moved the operation to `remote.session`; 0.3 再迁到 `remote.desktopFiles.open`。
  */
 export function installFnosRemotePathOpener(
   remote: PathOpenerRemote,
   options: PathOpenerOptions,
 ): () => void {
-  const originalOpenWorkspacePath = remote.openWorkspacePath
+  const originalOpenWorkspacePath = remote.open
   const createSdk = options.createSdk
   let sdkPromise: Promise<PathOpenerSdk> | undefined
 
@@ -164,8 +164,8 @@ export function installFnosRemotePathOpener(
     }
   }
 
-  remote.openWorkspacePath = wrappedOpenWorkspacePath
+  remote.open = wrappedOpenWorkspacePath
   return () => {
-    if (remote.openWorkspacePath === wrappedOpenWorkspacePath) remote.openWorkspacePath = originalOpenWorkspacePath
+    if (remote.open === wrappedOpenWorkspacePath) remote.open = originalOpenWorkspacePath
   }
 }

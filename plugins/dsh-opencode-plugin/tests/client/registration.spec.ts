@@ -149,8 +149,9 @@ describe('插件 UI 规范', () => {
 
   it('详情页与胶囊共享同一个偏好 store，保存后立即生效', async () => {
     const client = await readSource('client/index.tsx')
-    const injected = client.match(/inject: \(\): OpenCodeUsageStatusInjected => \((\{.*?\})\)/su)?.[1] ?? ''
-    expect(injected).toContain('preferences')
+    // 0.3 的 list 座位不再接受 inject；胶囊改为在注册闭包里注入业务面。
+    const usageRegistration = client.match(/OPENCODE_USAGE_SLOT[\s\S]*?<OpenCodeUsageStatus[^>]*preferences=\{preferences\}/u)?.[0] ?? ''
+    expect(usageRegistration).toContain('preferences={preferences}')
     expect(client).toContain('<OpenCodeSection t={t} preferences={preferences} timer={timer}')
   })
 })

@@ -1,6 +1,8 @@
 // 基础与浮层类组件 demo：Button、Tooltip、Dropdown、Popover。
 import { useMemo } from 'react'
 import type { MouseEvent, ReactNode } from 'react'
+
+import type { DshDropdownMenuItem } from '@tnnevol/dsh-semi-ui'
 import {
   DshButton,
   DshButtonGroup,
@@ -88,7 +90,7 @@ export function DropdownSection(): ReactNode {
       <DshDropdown.Item onContextMenu={(event: MouseEvent<HTMLLIElement>) => { event.preventDefault(); setDropdownEvent('onContextMenu：右键菜单项') }}>右键事件</DshDropdown.Item>
     </DshDropdown.Menu>
   ), [])
-  const dropdownJsonMenu = [
+  const dropdownJsonMenu: DshDropdownMenuItem[] = [
     { node: 'title', name: '快捷操作' },
     { node: 'item', name: '新建文件', type: 'primary', active: true, icon: <DshIconFile />, onClick: () => { setDropdownEvent('JSON 菜单：新建文件') } },
     { node: 'item', name: '打开目录', type: 'secondary', icon: <DshIconFolderOpen />, onClick: () => { setDropdownEvent('JSON 菜单：打开目录') } },

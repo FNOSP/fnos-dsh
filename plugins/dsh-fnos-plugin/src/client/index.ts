@@ -70,7 +70,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 }
 
 export const name = 'dsh-fnos-plugin-client'
-export const inject = ['theme', 'slots', 'locale', 'sessions', 'inputTriggers', 'commandUi', 'remote', 'remote.session', 'configForms', 'sessionLogDownload', 'shortcuts']
+export const inject = ['theme', 'slots', 'locale', 'sessions', 'inputTriggers', 'commandUi', 'remote', 'remote.desktopFiles', 'configForms', 'sessionLogDownload', 'shortcuts']
 
 type SessionLogDownloadState = {
   bySession: Record<string, { open: boolean, status: 'downloading' | 'success' | 'error', error: string | null } | undefined>
@@ -136,7 +136,7 @@ export function apply(ctx: ClientContext): void {
   }, 'dsh-fnos: fnOS language sync')
   const t = ctx.locale.bind(namespace) as (key: FnosLocaleKey) => string
 
-  ctx.effect(() => installFnosRemotePathOpener(ctx.remote.session, {
+  ctx.effect(() => installFnosRemotePathOpener(ctx.remote.desktopFiles, {
     createSdk: createTrimApp,
     message: key => t(key),
   }), 'dsh-fnos: fnOS path opener')

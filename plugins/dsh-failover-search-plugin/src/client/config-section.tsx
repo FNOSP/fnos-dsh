@@ -180,7 +180,7 @@ export function FailoverConfigSection({ t, form, model, loadSummaries, copyKey }
         checked={values[name]}
         disabled={!shell.writable}
         aria-label={t(labelKey)}
-        onChange={next => { writeOps(form, [{ op: 'set', path: [name], value: next }]) }}
+        onChange={(next: boolean) => { writeOps(form, [{ op: 'set', path: [name], value: next }]) }}
       />
     </div>
   )
@@ -370,14 +370,14 @@ function AccountList({ platform, title, accounts, summaries, t, disabled, onAdd,
                               disabled={disabled}
                               placeholder={t('accountEditKeyPlaceholder')}
                               aria-label={t('accountKey')}
-                              onChange={value => { setEditKey(value) }}
+                              onChange={(value: string) => { setEditKey(value) }}
                             />
                             <DshInput
                               value={editLabel}
                               disabled={disabled}
                               placeholder={formatLabelPlaceholder(t(labelPlaceholderKey(platform)), index + 1)}
                               aria-label={t('accountLabel')}
-                              onChange={value => { setEditLabel(value) }}
+                              onChange={(value: string) => { setEditLabel(value) }}
                             />
                           </div>
                           <div className="dsh-failover-accounts__editactions">
@@ -449,7 +449,7 @@ function AccountList({ platform, title, accounts, summaries, t, disabled, onAdd,
           // 已有账号时用当前掩码作占位：输入框不再是空白，用户能看出这一行接着哪个 key。
           placeholder={accounts.length === 0 ? t('accountKeyPlaceholder') : (rows[accounts.length - 1]?.maskedKey ?? t('accountKeyPlaceholder'))}
           aria-label={t('accountKey')}
-          onChange={value => { setDraftKey(value) }}
+          onChange={(value: string) => { setDraftKey(value) }}
         />
         <DshInput
           value={draftLabel}
@@ -457,7 +457,7 @@ function AccountList({ platform, title, accounts, summaries, t, disabled, onAdd,
           // 新增行的示例跟着「第几个」走：已有 N 个时提示 tinyfish-(N+1)（FNOS-061）。
           placeholder={formatLabelPlaceholder(t(labelPlaceholderKey(platform)), accounts.length + 1)}
           aria-label={t('accountLabel')}
-          onChange={value => { setDraftLabel(value) }}
+          onChange={(value: string) => { setDraftLabel(value) }}
         />
         <DshButton theme="solid" size="small" disabled={!canAdd} onClick={add}>{t('accountAdd')}</DshButton>
       </div>

@@ -37,7 +37,7 @@ export type OpenCodeReasoningLevel = typeof OPENCODE_REASONING_LEVELS[number]
  * 缺省键表示按协议默认处理。语义与 pi-ai 的 `thinkingLevelMap` 一致，
  * 直接投影到模型对象上。
  */
-export type OpenCodeThinkingLevelMap = Partial<Record<OpenCodeReasoningLevel, string | null>>
+export type OpenCodeThinkingLevelMap = Partial<Record<OpenCodeReasoningLevel, string | null | undefined>>
 
 /** 每百万 token 的美元价格，仅用于展示与客户端估算。 */
 export interface OpenCodeModelCost {

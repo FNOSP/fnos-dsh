@@ -140,11 +140,11 @@ export function RuntimeStatusCard({ t }: RuntimeStatusCardProps): React.ReactNod
   const [frames, setFrames] = useState<readonly Frame[]>([])
   const [error, setError] = useState<string>()
   const hostRef = useRef<HTMLDivElement>(null)
-  const chartRef = useRef<ECharts>()
+  const chartRef = useRef<ECharts>(undefined)
   /** 上一帧的累计读写字节，用来求速率；跨渲染保留，所以放 ref。 */
-  const lastIoRef = useRef<{ read: number, write: number, at: number }>()
+  const lastIoRef = useRef<{ read: number, write: number, at: number }>(undefined)
   /** 上一帧的累计网络字节，同上。 */
-  const lastNetRef = useRef<{ read: number, write: number, at: number }>()
+  const lastNetRef = useRef<{ read: number, write: number, at: number }>(undefined)
 
   /** 轮询：每秒取一帧。 */
   const sample = useCallback(async () => {

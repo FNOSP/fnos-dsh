@@ -27,7 +27,7 @@ export function CodeBuddyPrefsSection(): ReactNode {
                   </DshForm.Slot>
                   <DshForm.Slot label={<span className="dsh-semi-showcase-form-preference-label"><strong>余量告警百分比</strong><span>已用百分比达到此值时，进度条变为红色提醒。</span></span>}>
                     <div className="dsh-semi-showcase-form-slider">
-                      <DshSlider value={cbPrefDangerPct} min={1} max={100} step={1} onChange={(value: number | [number, number]) => { if (typeof value === 'number') setCbPrefDangerPct(value) }} aria-label="余量告警百分比" />
+                      <DshSlider value={cbPrefDangerPct} min={1} max={100} step={1} onChange={(value) => { if (typeof value === 'number') setCbPrefDangerPct(value) }} aria-label="余量告警百分比" />
                       <span className="dsh-semi-showcase-form-slider-value">{cbPrefDangerPct}%</span>
                     </div>
                   </DshForm.Slot>

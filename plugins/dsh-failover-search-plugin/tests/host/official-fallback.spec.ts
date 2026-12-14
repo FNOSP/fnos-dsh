@@ -29,6 +29,12 @@ function launchStub(values: Record<string, string> = {}) {
   return { get: (name: string) => (values[name] === undefined ? undefined : { value: values[name] }) }
 }
 
+/** 从官方提供方选项里解析本次搜索实际发送的 API Key。 */
+async function resolveKey(options: ReturnType<typeof resolveOfficialOptions>) {
+  const auth = await options.authorize?.('https://api.deepseek.com/anthropic/v1/messages')
+  return auth?.headers['x-api-key']
+}
+
 describe('FNOS-010-03 官方兜底级沿用用户既有配置', () => {
   it('读取 web-search-deepseek 命名空间里的端点、模型与凭据引用', () => {
     const settings = settingsStub([{
@@ -73,7 +79,7 @@ describe('FNOS-010-03 官方兜底级沿用用户既有配置', () => {
       logger: { warn: () => {} },
     })
 
-    await expect(options.resolveApiKey?.()).resolves.toBe('from-store')
+    await expect(resolveKey(options)).resolves.toBe('from-store')
   })
 
   it('credentials 服务没有值时使用启动环境里的同名变量', async () => {
@@ -85,7 +91,7 @@ describe('FNOS-010-03 官方兜底级沿用用户既有配置', () => {
       logger: { warn: () => {} },
     })
 
-    await expect(options.resolveApiKey?.()).resolves.toBe('from-env')
+    await expect(resolveKey(options)).resolves.toBe('from-env')
   })
 
   it('两处都没有凭据时返回 undefined（由官方提供方给出缺凭据提示）', async () => {
@@ -96,7 +102,7 @@ describe('FNOS-010-03 官方兜底级沿用用户既有配置', () => {
       logger: { warn: () => {} },
     })
 
-    await expect(options.resolveApiKey?.()).resolves.toBeUndefined()
+    await expect(resolveKey(options)).resolves.toBeUndefined()
   })
 
   it('settings 服务缺席时不抛错，直接用默认值', () => {
@@ -132,6 +138,6 @@ describe('FNOS-010-03 官方兜底级沿用用户既有配置', () => {
       logger: { warn: () => {} },
     })
 
-    await expect(options.resolveApiKey?.()).resolves.toBe('from-env')
+    await expect(resolveKey(options)).resolves.toBe('from-env')
   })
 })

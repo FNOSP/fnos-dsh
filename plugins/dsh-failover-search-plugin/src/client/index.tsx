@@ -250,12 +250,13 @@ export function apply(ctx: ClientContext): void {
     id: 'dsh-failover-search-toggle',
     order: 10,
     locale: NS,
-    inject: (sessionId: string) => ({
-      t,
-      load: () => loadToggle(sessionId),
-      set: (enabled: boolean) => setToggle(sessionId, enabled),
-    }),
-  }, SmartSearchToggle))
+  }, (props: { sessionId: string }) => (
+    <SmartSearchToggle
+      t={t}
+      load={() => loadToggle(props.sessionId)}
+      set={(enabled: boolean) => setToggle(props.sessionId, enabled)}
+    />
+  )))
 }
 
 /** `plugins.detail.section` 的 owner props 子集：只关心正在打开的页面主题。 */

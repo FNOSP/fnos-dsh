@@ -217,7 +217,7 @@ export function RuntimeLogPanel({ t }: RuntimeLogPanelProps): React.ReactNode {
           className="dsh-fnos-logs-level"
           size="small"
           value={level}
-          onChange={(value: string | number | (string | number)[]) => { setLevel(value as 'all' | RuntimeLogLevel) }}
+          onChange={(value) => { if (typeof value === 'string') setLevel(value as 'all' | RuntimeLogLevel) }}
           /*
             **`showTick: false`——选中项不显示勾。**
 
@@ -237,7 +237,7 @@ export function RuntimeLogPanel({ t }: RuntimeLogPanelProps): React.ReactNode {
           className="dsh-fnos-logs-refresh"
           size="small"
           value={String(refreshSeconds)}
-          onChange={(value: string | number | (string | number)[]) => { setRefreshSeconds(Number(value)) }}
+          onChange={(value) => { setRefreshSeconds(Number(value ?? 0)) }}
           optionList={REFRESH_OPTIONS.map(seconds => ({
             value: String(seconds),
             label: seconds === 0 ? t('runtimeLogRefreshOff') : `${String(seconds)}s`,
