@@ -251,4 +251,9 @@ DSH Web 与 DSH Desktop 走查作为待执行验收项，等用户通知后执�
 
 - 清理 `.dsh/profiles/web` 中主分支不存在的 `@tnnevol/dsh-connector` 后启动 DSH Web，Chrome 157 通过 chrome-devtools MCP 实点。
 - 测试覆盖：插件管理列表与详情、OpenCode 账号/额度/模型目录/设置、Failover Search 账号与用量、Semi UI Button/Table 与暗色切换、fnOS 侧栏入口/文件面板/设置对话框与运行、日志页签、智能搜索开关。
-- 发现并修复：failover-search 的 `toggle` / `toggle-set` 路由仍调用 0.3 已移除的 `connection.requestRejection()`，导致空 body 400；改为依赖 WebServer 内置鉴权后实测 200，状态正确翻转。鉴权边界另行验证：无 cookie 401、外部 Origin 403、同源 200。
+- 发现并修复：
+  1. failover-search 的 `toggle` / `toggle-set` 路由仍调用 0.3 已移除的 `connection.requestRejection()`，导致空 body 400；改为依赖 WebServer 内置鉴权后实测 200。鉴权边界：无 cookie 401、外部 Origin 403、同源 200。
+  2. failover-search 的开关组件在迁移到标准 `sessionId` props 后，每次渲染新建 `load`/`set` 闭包，触发 `useEffect` 死循环（6 秒内 150+ 次 `/toggle`）；用 `useCallback` 固定后恢复为每次加载 1 次。
+  3. codex-auth 的客户端 `inject` 缺少 `remote.models`，新版全局模型目录读取失败；补齐后 Codex 全局模型下拉正常列出 GPT-6-Luna / GPT-5.6-Luna。
+- 受限项：Codex 真实会话返回 `Provider is not configured`（账号月度额度 0%）；ZCode 真实会话返回「额度不可用」（账号未返回 Start Plan 额度）。两者均已在详情页如实展示，属上游账号额度/配置限制。
+- 测试使用临时 `@deepseek-ai/dsh-llm-mock` 验证 provider 注册路径，测试后已从本地 profile 移除；本地 profile 的插件开关已恢复测试前状态。

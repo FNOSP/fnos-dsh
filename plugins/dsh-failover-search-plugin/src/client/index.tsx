@@ -8,6 +8,7 @@
  *
  * 搜索本身完全在 host 侧（复合提供方），浏览器不参与检索。
  */
+import { useCallback } from 'react'
 import '../styles/index.scss'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -250,13 +251,13 @@ export function apply(ctx: ClientContext): void {
     id: 'dsh-failover-search-toggle',
     order: 10,
     locale: NS,
-  }, (props: { sessionId: string }) => (
-    <SmartSearchToggle
-      t={t}
-      load={() => loadToggle(props.sessionId)}
-      set={(enabled: boolean) => setToggle(props.sessionId, enabled)}
-    />
-  )))
+  }, (props: { sessionId: string }) => {
+    // `SmartSearchToggle` 的 effect 依赖 `load`；每次渲染新建箭头函数会让
+    // 读取 → setState → 重渲染形成死循环，表现为持续 POST /toggle。
+    const load = useCallback(() => loadToggle(props.sessionId), [props.sessionId])
+    const set = useCallback((enabled: boolean) => setToggle(props.sessionId, enabled), [props.sessionId])
+    return <SmartSearchToggle t={t} load={load} set={set} />
+  }))
 }
 
 /** `plugins.detail.section` 的 owner props 子集：只关心正在打开的页面主题。 */

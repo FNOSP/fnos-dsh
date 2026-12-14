@@ -17,7 +17,7 @@ describe('dsh-codex-auth-plugin client registration', () => {
     expect(client).not.toContain("settings.plugin.item")
     expect(client).not.toContain("installCodexModelEditorPresentation")
     expect(client).toContain("installSemiDshTheme(), 'dsh-codex-auth-plugin: Semi DSH theme'")
-    expect(client).toContain("'connection', 'remote', 'remote.llm', 'remote.session', 'timer'")
+    expect(client).toContain("'connection', 'remote', 'remote.llm', 'remote.models', 'remote.session', 'timer'")
     expect(client).toContain('const remote = ctx.remote as unknown')
     expect(client).toContain('installCodexModelDiscoveryBridge')
     expect(client).not.toContain('settingsScope')

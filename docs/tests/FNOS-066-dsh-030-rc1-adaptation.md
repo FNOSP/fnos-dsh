@@ -15,7 +15,7 @@ lastVerified: 2026-12-14
 | 项目 | 内容 |
 | --- | --- |
 | 需求编号 | FNOS-066 |
-| 测试状态 | DSH Web 真实交互通过；真实 fnOS NAS 与 DSH Desktop 走查等待用户通知 |
+| 测试状态 | DSH Web 真实交互通过；2 条会话用例受上游账号额度/配置限制未通过；真实 fnOS NAS 与 DSH Desktop 走查等待用户通知 |
 | 执行日期 | 2026-12-14 |
 | 执行环境 | 本仓库 `main` 工作区；Node.js `v24.23.0`；pnpm `11.16.0`；DSH `0.3.0-rc.1`（本地 npm 依赖）；Chrome 157 + chrome-devtools MCP（DSH Web `http://127.0.0.1:8070`）；上游对照检出 `fork-pj/deepseek-harness` 的 `dsh-v0.3.0-rc.1` |
 | 真实设备 | 未执行（按用户要求等待通知） |
@@ -53,6 +53,17 @@ lastVerified: 2026-12-14
 | TC-026 | OpenCode 详情页接口 | auth/status、usage、catalog 均 200 | 通过 | Network：`/plugins/dsh-opencode/auth/status`、`/usage`、`/catalog` 均 200；页面显示账号、套餐额度与模型目录 |
 | TC-027 | Semi UI 组件总览与暗色主题 | Button/Table 页面渲染，暗色切换生效 | 通过 | `#/plugins/semi-ui/button` 与 `/table` 正常渲染；暗色切换后 `body[theme-mode=dark]`，按钮文案变为「切换到亮色模式」 |
 | TC-028 | fnOS 插件客户端入口（启用后） | 侧栏入口、文件管理面板、设置对话框与运行/日志页签可用，非 fnOS 环境降级不崩溃 | 通过 | 启用后出现「飞牛 OS」侧栏菜单与「文件管理」按钮；文件面板显示空态并可关；飞牛设置对话框显示运行页（端口/进程号/内存）与日志页；授权目录接口在非 fnOS 环境返回 502，界面以空态提示而非崩溃；测试后已恢复为停用 |
+
+| TC-029 | OpenCode 真实会话 | 新建会话、流式回复与用量统计正常 | 通过 | 新建会话发送「请只回复一行：DSH 0.3 Web 会话测试通过。」，7 秒后返回完全一致的文本；会话列表新增条目，用量 31.7K tok |
+| TC-030 | Failover Search 真实搜索会话 | web_search 经本插件链路返回结果并生成带来源回答 | 通过 | 同一会话发送联网搜索请求，14 秒完成；回答引用 GitHub 官方 Release、Pandaily、AI123；搜索工具调用正常 |
+| TC-031 | Failover 开关结构稳定（回归） | 渲染后不再反复请求 `/toggle` | 通过（修复后） | 修复前 6 秒内出现 150+ 次 `/toggle`；把注册闭包的 `load`/`set` 用 `useCallback` 固定后，页面加载仅 1 次、6 秒后仍为 1 次 |
+| TC-032 | Codex 详情与全局模型目录 | 详情页不再报「加载 Codex 模型目录失败」 | 通过（修复后） | 客户端 `inject` 增加 `remote.models` 后，全局模型下拉列出 GPT-6-Luna、GPT-5.6-Luna，选择后「设置为全局模型」启用 |
+| TC-033 | Codex 真实会话 | 选择 Codex 模型发送消息得到回复 | 未通过（账号/配置限制） | 发送「请只回复：CODEX_OK」返回 `Provider is not configured: openai-codex`（`PI_AI_ERROR`），同时界面显示「每月使用限额 · 剩余 0%」；属上游账号额度/提供方配置限制，非 UI 崩溃 |
+| TC-034 | ZCode 详情与模型页 | 账号、额度、模型与设置完整渲染 | 通过 | 已登录 `gr****ew@foxmail.com`；额度页显示「账号没有返回额度记录」并回落内置 3 个模型；刷新按钮 `/plugins/dsh-zcode/catalog/refresh` 200 |
+| TC-035 | ZCode 真实会话 | 选择 ZCode 模型发送消息得到回复 | 未通过（账号额度限制） | 在旧服务上选择 GLM-5.3-Flash 发送消息，界面立即显示「额度不可用」且无回复；详情页同期显示「账号可能尚未订阅 Start Plan」 |
+| TC-036 | Midscene 桥接服务 | `/v1/health`、`/v1/models`、`/v1/midscene-env` 与 `/v1/chat/completions` 可用 | 通过 | 8804 健康检查返回 resolvedModel `dsh-opencode/go:deepseek-v4.1-flash`、11 个模型；带接入密钥的 chat completion 返回 `MIDSCENE_BRIDGE_OK` |
+| TC-037 | fnOS 会话日志导出 | 菜单「下载 Session 日志」启动 ZIP 下载 | 通过 | 点击后弹出「Session 导出已开始下载」，写明 session id 与浏览器 ZIP 下载 |
+| TC-038 | 测试后状态还原 | 测试启用的插件恢复停用、智能搜索恢复开启、临时 mock provider 移除 | 通过 | Codex/ZCode/Midscene/fnOS 开关均恢复为 false；mock provider 已从 profile 移除 |
 
 ## 说明
 
