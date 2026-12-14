@@ -7,7 +7,7 @@
 插件发布在 npm，要求 DSH `0.3.0-rc.1` 。安装命令：
 
 ```sh
-dsh plugin --profile web add @tnnevol/dsh-semi-ui-showcase@9.0.6
+dsh plugin --profile web add @tnnevol/dsh-semi-ui-showcase@9.0.7
 ```
 
 装完重启 Web profile 即可。
