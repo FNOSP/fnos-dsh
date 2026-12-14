@@ -32,6 +32,35 @@
     for (var candidate of customPaths) if (boundary(pathname, candidate)) return true;
     return false;
   }
+  /*
+    Resolve a relative reference against the app prefix rather than the page URL.
+
+    DSH's client bundles emit asset references through `require.asset(...)`,
+    which returns a **relative** path such as
+    `plugins/@deepseek-ai/dsh-client-ui-connectors/assets/feishu-2a508b0a2958.svg`
+    (no leading slash). The browser resolves that against `window.location.href`,
+    and RFC 3986 drops the last segment when the base has no trailing slash:
+    page `/app/fn-deepseek-harness` yields `/app/plugins/...` — the app segment
+    silently disappears, the fnOS host answers 404, and every connector icon
+    renders broken (measured: `naturalWidth === 0`, 2026-12-14).
+
+    Only references that actually lost the prefix are rewritten. `raw` stays the
+    caller's original string so an absolute URL is never touched here: for an
+    absolute value `new URL(raw, base)` ignores the base entirely.
+  */
+  function resolveRelative(value) {
+    var raw = String(value);
+    // Absolute URLs, protocol-relative URLs, and fragments/dot segments need no help.
+    if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(raw) || raw.slice(0, 2) === "//" || raw.charAt(0) === "/" || raw === "") return null;
+    if (prefix === "") return null;
+    // Already prefixed textually (some call sites pre-join the prefix).
+    if (raw === prefix.slice(1) || raw.indexOf(prefix.slice(1) + "/") === 0) return null;
+    try {
+      // A base with a trailing slash keeps every segment of the prefix.
+      return new URL(raw, new URL(window.location.href).origin + prefix + "/");
+    } catch (_) { return null; }
+  }
+
   function mapUrl(value) {
     var url;
     try { url = new URL(String(value), window.location.href); } catch (_) { return null; }
@@ -46,6 +75,14 @@
       sameWebSocketOrigin = url.hostname === page.hostname
         && (urlPort === pagePort || (!url.port && !page.port));
     }
+    /*
+      A relative reference resolved against the slash-less page URL loses the app
+      prefix entirely; recover it before deciding whether the gateway owns the
+      path. This must run before `alreadyPrefixed` is computed, because the
+      recovered URL is already prefixed.
+    */
+    var recovered = resolveRelative(value);
+    if (recovered !== null && recovered.origin === window.location.origin) url = recovered;
     var alreadyPrefixed = prefix !== "" && boundary(url.pathname, prefix);
     var gatewayCandidate = alreadyPrefixed ? (url.pathname.slice(prefix.length) || "/") : url.pathname;
     if ((url.origin !== window.location.origin && !sameWebSocketOrigin) || !gatewayPath(gatewayCandidate)) return null;

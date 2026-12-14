@@ -56,6 +56,83 @@ describe('browser bridge artifact', () => {
 
     expect(requests).toEqual(['http://nas.example/app/fn-deepseek-harness/dsh-market/registry'])
   })
+  it('keeps the app prefix on relative asset references from a slash-less page URL', async () => {
+    /*
+      官方连接器插件的图标走 DSH 的 `require.asset()`，返回**相对**路径
+      （`plugins/@scope/pkg/assets/x.svg`，无前导斜杠）。真机上页面地址是
+      `/app/fn-deepseek-harness`（**没有结尾斜杠**），按 RFC 3986 解析会丢掉最后
+      一段，得到 `/app/plugins/...`——少了应用段，宿主回 404，连接器图标全部损坏
+      （2026-12-14 实测 `naturalWidth === 0`）。
+
+      这里刻意用**无结尾斜杠**的 href 复现真机条件：既有的桥用例都用带斜杠的
+      href，恰好遮住了这个 bug。
+    */
+    const requests: string[] = []
+    const window: Record<string, unknown> = {
+      location: { href: 'http://nas.example/app/fn-deepseek-harness', origin: 'http://nas.example' },
+      fetch(input: unknown) {
+        requests.push(String(input))
+        return Promise.resolve()
+      },
+    }
+    function Xhr(): void {}
+    Xhr.prototype.open = function (): void {}
+    function Node(): void {}
+    Node.prototype.appendChild = function (node: unknown): unknown { return node }
+    Node.prototype.insertBefore = function (node: unknown): unknown { return node }
+    function Element(): void {}
+    Element.prototype.append = function (): void {}
+
+    runInNewContext(`window.__FNOS_GATEWAY_CONFIG__ = ${JSON.stringify({ prefix: '/app/fn-deepseek-harness', customPaths: [], eventsPath: '/__fnos-gateway/path-allowlist/events' })};${source}`, {
+      window,
+      XMLHttpRequest: Xhr,
+      Node,
+      Element,
+      URL,
+    })
+
+    const asset = 'plugins/@deepseek-ai/dsh-client-ui-connectors/assets/feishu-2a508b0a2958.svg'
+    await (window.fetch as (input: unknown) => Promise<void>)(asset)
+
+    // 必须补回应用段；原实现会得到 /app/plugins/... 而 404。
+    expect(requests).toEqual([`http://nas.example/app/fn-deepseek-harness/${asset}`])
+  })
+  it('leaves absolute URLs and foreign origins untouched', async () => {
+    // 相对路径修复不能顺手改写绝对地址或第三方地址。
+    const requests: string[] = []
+    const window: Record<string, unknown> = {
+      location: { href: 'http://nas.example/app/fn-deepseek-harness', origin: 'http://nas.example' },
+      fetch(input: unknown) {
+        requests.push(String(input))
+        return Promise.resolve()
+      },
+    }
+    function Xhr(): void {}
+    Xhr.prototype.open = function (): void {}
+    function Node(): void {}
+    Node.prototype.appendChild = function (node: unknown): unknown { return node }
+    Node.prototype.insertBefore = function (node: unknown): unknown { return node }
+    function Element(): void {}
+    Element.prototype.append = function (): void {}
+
+    runInNewContext(`window.__FNOS_GATEWAY_CONFIG__ = ${JSON.stringify({ prefix: '/app/fn-deepseek-harness', customPaths: [], eventsPath: '/__fnos-gateway/path-allowlist/events' })};${source}`, {
+      window,
+      XMLHttpRequest: Xhr,
+      Node,
+      Element,
+      URL,
+    })
+    const chrome = window.fetch as (input: unknown) => Promise<void>
+    // 外部地址不是本应用资源，桥不接管。
+    await chrome('https://example.com/plugins/x/client.js')
+    // 站点根绝对路径按原有语义处理（这是 DSH 自己的 /plugins 载体）。
+    await chrome('/plugins/@deepseek-ai/dsh-client-ui-modules/client.js')
+
+    expect(requests).toEqual([
+      'https://example.com/plugins/x/client.js',
+      'http://nas.example/app/fn-deepseek-harness/plugins/@deepseek-ai/dsh-client-ui-modules/client.js',
+    ])
+  })
   it('maps the built-in open-in-app routes without any configured path', async () => {
     const requests: string[] = []
     const window: Record<string, unknown> = {
