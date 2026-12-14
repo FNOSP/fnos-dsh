@@ -1,10 +1,11 @@
 ---
-id: FNOS-065
+id: PLAN-FNOS-065
 title: PLAN-FNOS-065 插件路由同源判定误拒修复
 description: 把 OpenCode / ZCode 插件的同源信任判定改为只按网关改写后的 host 比较权威，补齐回归用例并修正 ZCode 固化的错误期望。
 requirement: /requirements/FNOS-065-plugin-route-origin-trust
 status: in-progress
 owner: tnnevol
+targetVersion: 8.3.36
 lastVerified: 2026-12-04
 ---
 
@@ -12,6 +13,7 @@ lastVerified: 2026-12-04
 
 | 项目 | 内容 |
 | --- | --- |
+| 计划编号 | PLAN-FNOS-065 |
 | 关联需求 | [FNOS-065](/requirements/FNOS-065-plugin-route-origin-trust) |
 | 目标版本 | 8.3.36 |
 | 影响插件 | `@tnnevol/dsh-opencode`、`@tnnevol/dsh-zcode`、`@tnnevol/dsh-codex-auth` |

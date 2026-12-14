@@ -15,6 +15,7 @@ lastVerified: 2026-12-07
 | 需求编号 | FNOS-065 |
 | 提出日期 | 2026-12-04 |
 | 需求状态 | 待验收（包级 384 / 171 / 139 条通过、typecheck 与 lint 通过、`lib/` 已重建；本地实例以网关形态调用 `POST /auth/logout` 返回 200；随 8.3.36 发布；真实 fnOS 远程域名待验证） |
+| 关联计划 | [PLAN-FNOS-065 插件路由同源判定误拒修复](/plans/PLAN-FNOS-065-plugin-route-origin-trust) |
 | 关联需求 | [FNOS-017](/requirements/FNOS-017-fnos-route-403)（同形缺陷，已修 `@tnnevol/dsh-fnos`） |
 | 影响插件 | `@tnnevol/dsh-opencode`、`@tnnevol/dsh-zcode`、`@tnnevol/dsh-codex-auth` |
 | 适用范围 | 三个账号插件的同源 HTTP 路由信任边界 |
