@@ -1,3 +1,5 @@
+import './react19-adapter.ts'
+
 export {
   DshButton,
   DshButtonGroup,

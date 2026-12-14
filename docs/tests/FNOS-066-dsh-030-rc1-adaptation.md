@@ -15,9 +15,9 @@ lastVerified: 2026-12-14
 | 项目 | 内容 |
 | --- | --- |
 | 需求编号 | FNOS-066 |
-| 测试状态 | DSH Web 与 DSH Desktop 真实交互均通过；2 条会话用例受上游账号额度/配置限制未通过；真实 fnOS NAS 验收等待用户通知 |
+| 测试状态 | 真实 fnOS NAS 升级安装通过；DSH Web 与 DSH Desktop 真实交互均通过；2 条会话用例受上游账号额度/配置限制未通过 |
 | 执行日期 | 2026-12-14 |
-| 执行环境 | 本仓库 `main` 工作区；Node.js `v24.23.0`；pnpm `11.16.0`；DSH `0.3.0-rc.1`；Chrome 157 + chrome-devtools MCP（DSH Web）与 CDP `9333`（DSH Desktop）；上游对照检出 `fork-pj/deepseek-harness` 的 `dsh-v0.3.0-rc.1` |
+| 执行环境 | 本仓库 `main` 工作区；Node.js `v24.23.0`；pnpm `11.16.0`；DSH `0.3.0-rc.1`；Chrome 157 + chrome-devtools MCP（DSH Web）、CDP `9333`（DSH Desktop）与真实 fnOS NAS 应用中心（手动安装）；上游对照检出 `fork-pj/deepseek-harness` 的 `dsh-v0.3.0-rc.1` |
 | 真实设备 | 未执行（按用户要求等待通知） |
 
 ## 测试结果
@@ -74,6 +74,12 @@ lastVerified: 2026-12-14
 | TC-045 | DSH Desktop 智能搜索开关 | 点击后状态翻转，无重复请求 | 通过 | 连续两次点击在「已开启/已关闭」间翻转；12 秒网络采样仅 1 个请求、0 次 `/toggle` 风暴 |
 | TC-046 | DSH Desktop 主题切换 | Semi UI 总览暗色/亮色往返 | 通过 | 点击「切换到暗色模式」后 `theme-mode=dark`，再点击恢复 `light` |
 | TC-047 | DSH Desktop Midscene 桥接 | 桥接服务可用，账号额度限制如实报错 | 通过（受限项一致） | 8789 端口 `/v1/health` 返回 resolvedModel `openai-codex/gpt-6-luna`；`/v1/chat/completions` 返回 `Codex error: The usage limit has been reached`，与 Web 端 Codex 额度 0% 一致 |
+
+| TC-048 | 真实 fnOS NAS 升级安装（9.0.3） | 应用中心手动安装上传 FPK，向导默认值直接下一步，安装成功 | 通过 | 192.168.0.19 上从 8.3.35（DSH 0.2.2-rc.5）升级到 9.0.3（DSH 0.3.0-rc.1）；安装位置为默认「存储空间2」；向导端口 3080、可信访问地址 `xiaomi-cn.fnos.net,192.168.0.19:5666`、npm 源均沿用现值未改动；安装进度 55% 后完成，应用详情页「当前版本」显示 9.0.3 |
+| TC-049 | NAS 上 DSH 运行基线 | 应用启动后 DSH 报告 0.3.0-rc.1 | 通过 | `/app/fn-deepseek-harness` 入口可正常打开会话界面；插件详情页 fnOS 插件显示 `v9.0.3`，应用介绍已更新为「运行基线 DSH 0.3.0-rc.1」 |
+| TC-050 | NAS 上 `dshmarket` 兼容性判定 | 不兼容插件被跳过而非崩溃 | 通过 | 「已安装插件」列表里 dshmarket 标为「未运行」，并提示与当前 DSH 版本不兼容；fnOS 插件正常运行 |
+| TC-051 | NAS 上「复制 Session ID」（真机回归） | 点击后复制成功且不报 createRoot 错误 | 通过（修复后） | 首轮点击报 `[Semi UI] createRoot is not available`（React 19 下 Toast 无法渲染）；在共享半包层注入 `@douyinfe/semi-ui/react19-adapter` 并热更后，Toast 正常显示「Session ID 已复制」，createRoot 报错消失 |
+| TC-052 | fnOS 插件热替换通道 | 上传产物 + 重启应用即可生效 | 通过 | 用 `fnos-cli` 上传 `lib/client.js`、`lib/index.js`、`lib/style.css` 到 `/vol2/@apphome/fn-deepseek-harness/profiles/web/node_modules/@tnnevol/dsh-fnos/lib`，`app restart` 后刷新页面即生效，未重装 FPK |
 
 ## 说明
 

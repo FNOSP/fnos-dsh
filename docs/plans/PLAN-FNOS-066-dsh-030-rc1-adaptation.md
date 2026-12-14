@@ -16,7 +16,7 @@ lastVerified: 2026-12-14
 | 计划编号 | PLAN-FNOS-066 |
 | 计划日期 | 2026-12-14 |
 | 对应需求 | [FNOS-066 DSH 0.3.0-rc.1 基线升级](/requirements/FNOS-066-dsh-030-rc1-adaptation) |
-| 计划状态 | 实施中（T01–T20 完成；DSH Web 真实交互通过；T21 真实 NAS 与 DSH Desktop 等待用户通知） |
+| 计划状态 | 已完成（T01–T21；DSH Web、DSH Desktop 与真实 fnOS NAS 均通过） |
 
 ## 计划目标
 
@@ -216,7 +216,7 @@ DSH Web 与 DSH Desktop 走查作为待执行验收项，等用户通知后执�
 | T18 | 文案与 changelog | ✅ 已完成 |
 | T19 | SDD 文档与索引 | ✅ 已完成 |
 | T20 | 版本提交 | ✅ 已完成 |
-| T21 | 真机 fnOS NAS 验收（等待用户通知） | 待执行 |
+| T21 | 真机 fnOS NAS 验收 | ✅ 已完成（9.0.3 升级安装 + 插件热替换） |
 
 ## 风险与回滚
 
@@ -267,3 +267,10 @@ DSH Web 与 DSH Desktop 走查作为待执行验收项，等用户通知后执�
   2. Desktop profile 的 `agent-default-model` 曾配置 `reasoningEffort: max`，而 ZCode 模型不支持该等级，首轮会话以 `UNSUPPORTED_REASONING_EFFORT` 失败；移除该字段后恢复正常。属本地 profile 配置，非仓库代码问题。
   3. Desktop profile 的仓库插件改为实体副本（`catalog:dsh` 规范化为 `0.3.0-rc.1`）后才在「已安装插件」分组列出；测试后已恢复原依赖声明并删除副本。
 - fnOS「更多操作」新增「复制 Session ID」，与官方 `ui-workspace` 同一实现（共享 `writeClipboard` + Toast 反馈），Web 与 Desktop 均实测可复制完整 ID。
+
+## 真实 fnOS NAS 补充（2026-12-14）
+
+- 目标设备为内网测试 NAS，安装位置沿用默认「存储空间2」，向导三项（端口 3080、可信访问地址、npm 源）按现值未改动。版本从 8.3.35（DSH 0.2.2-rc.5）升到 9.0.3（DSH 0.3.0-rc.1）。
+- 真机发现并修复一个只在 NAS 上暴露的缺陷：Semi 2.105 在 React 19 下要求显式注入 `createRoot`，否则命令式浮层（Toast / Notification / Modal.confirm）取不到渲染入口，控制台报 `[Semi UI] createRoot is not available` 且浮层不出现。本地 DSH Web 与 Desktop 走查时该路径未被触发，因此未暴露。修复方式是在共享半包层 `@tnnevol/dsh-semi-ui` 入口注入官方 `@douyinfe/semi-ui/react19-adapter`，六个依赖它的插件一并受益；并补一条守卫单测锁定「必须先注入再导出组件」。
+- 热替换通道验证：本轮插件修复用 `fnos-cli` 上传 `lib/*` 到 profile 内已解压目录后 `app restart`，约半分钟看到真机效果，未重装 FPK。
+- 后续约定：fnOS 插件自身的 bug 修完直接热更插件；只有涉及应用壳、`manifest`、生命周期脚本或依赖变更时才需要重新构建并安装 FPK。

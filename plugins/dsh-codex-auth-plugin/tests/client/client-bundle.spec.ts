@@ -28,6 +28,10 @@ describe('dsh-codex-auth-plugin client artifact', () => {
     const exports = handoff?.factory(specifier => {
       if (specifier === 'react') return React
       if (specifier === 'react-dom') return {}
+      // Semi 的 React 19 适配器从 react-dom/client 取 createRoot（共享半包层注入，
+      // 见 packages/dsh-semi-ui/src/react19-adapter.ts）。这里只验证产物可加载，
+      // 给一个空实现即可。
+      if (specifier === 'react-dom/client') return { createRoot: () => ({ render() {}, unmount() {} }) }
       if (specifier === 'react/jsx-runtime') return ReactJsxRuntime
       if (specifier === '@deepseek-ai/dsh-client-ui-primitives') {
         return { IconChevronDownOutlineRegular: () => null }
