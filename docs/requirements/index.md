@@ -122,6 +122,6 @@ flowchart TD
 | FNOS-063 | [OpenCode Go 模型目录改用官方 limits 口径](/requirements/FNOS-063-opencode-go-limits-catalog) | 待验收（只收 31 个 chat 模型；按官方 console/go#limits 预计 5 小时请求数倒序；删除内置额度快照；包级 375 条与 **DSH Web 运行通过**——31 条、∞ 置顶、Kimi K3 末尾，额度 30/31 与官方一致；Gemini 4 Argon 促销价差异已记录；DSH Desktop 待走查） |
 
 | FNOS-065 | [插件路由同源判定误拒修复](/requirements/FNOS-065-plugin-route-origin-trust) | 待验收（经 fnOS 远程域名访问时 OpenCode / ZCode / Codex Auth 插件写路由 403 误拒；同源判定改为只按网关改写后的 `host` 比较权威，`x-forwarded-*` 不再参与，并保留 cross-site 拒绝；OpenCode 384 条、ZCode 171 条、Codex Auth 139 条、typecheck/lint/构建通过；本地实例网关形态退出登录 200；真实 fnOS 远程域名待验证） |
-| FNOS-066 | [DSH 0.3.0-rc.1 基线升级](/requirements/FNOS-066-dsh-030-rc1-adaptation) | 待验收（运行基线、七插件锚定、Node 24.22.3 门槛、React 19 客户端、客户端包动态插件化与插件配置页迁移；本地全仓 typecheck、2614 条单测、`check --all`、文档站与 FPK 构建通过；真实 NAS 与双客户端验收等待用户通知） |
+| FNOS-066 | [DSH 0.3.0-rc.1 基线升级](/requirements/FNOS-066-dsh-030-rc1-adaptation) | 待验收（基线、七插件锚定、Node 24.22.3、React 19、插件配置页迁移；本地 typecheck、2614 条单测、`check --all`、文档站与 FPK 构建通过；**DSH Web Chrome 真实交互通过**；真实 NAS 与 DSH Desktop 等待用户通知） |
 
 新增需求先登记在本页和对应需求文档，确认进入实施后再创建或调整对应计划。

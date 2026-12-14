@@ -270,12 +270,11 @@ export function apply(ctx: Context, config: FailoverSearchConfig = Config({}) as
   //
   // 不用 `connection.rpc.handle()`：该接缝在 fnOS 部署下注册的频道没有进 web 路由
   // 表，请求落到 frontend-static 兜底，非 GET 一律 405（实测详情页三个端点全 405）。
-  ctx.inject(['connection', 'webServer'], connectionCtx => {
+  ctx.inject(['webServer'], connectionCtx => {
     const injected = connectionCtx as unknown as {
-      connection?: { requestRejection: (request: unknown) => number | undefined }
       webServer?: { register: (route: { kind: 'exact', path: string, handler: (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => void | Promise<void> }) => () => void }
     }
-    if (injected.connection === undefined || injected.webServer === undefined) return
+    if (injected.webServer === undefined) return
 
     /** 统一出口：信任判定 → 解析请求体 → 业务处理 → `{ ok, value }` 信封。 */
     const register = (
@@ -286,8 +285,9 @@ export function apply(ctx: Context, config: FailoverSearchConfig = Config({}) as
         kind: 'exact',
         path: failoverRoutePath(endpoint),
         handler: async (req, res) => {
-          const rejection = injected.connection!.requestRejection(req)
-          if (rejection !== undefined) { res.statusCode = rejection; res.end(); return }
+          // DSH 0.3 起，路由鉴权由 WebServer 自己完成：默认 auth 为 required，
+          // 同源与登录态在进入 handler 前已判过，此前的 `connection.requestRejection`
+          // / `connection.admit` 手工判定已不再需要。
           if (req.method !== 'POST') {
             res.statusCode = 405
             res.setHeader('allow', 'POST')

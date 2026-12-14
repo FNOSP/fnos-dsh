@@ -16,7 +16,7 @@ lastVerified: 2026-12-14
 | 计划编号 | PLAN-FNOS-066 |
 | 计划日期 | 2026-12-14 |
 | 对应需求 | [FNOS-066 DSH 0.3.0-rc.1 基线升级](/requirements/FNOS-066-dsh-030-rc1-adaptation) |
-| 计划状态 | 实施中（T01–T16、T18–T20 完成；T17 本地冒烟被残留 profile 阻塞；T21 等待用户通知） |
+| 计划状态 | 实施中（T01–T20 完成；DSH Web 真实交互通过；T21 真实 NAS 与 DSH Desktop 等待用户通知） |
 
 ## 计划目标
 
@@ -212,11 +212,11 @@ DSH Web 与 DSH Desktop 走查作为待执行验收项，等用户通知后执�
 | T14 | 插件配置页迁移 | ✅ 已完成 |
 | T15 | 全量测试 | ✅ 已完成 |
 | T16 | 构建验证 | ✅ 已完成 |
-| T17 | DSH Web 本地冒烟 | ⛔ 环境阻塞（`.dsh/profiles/web` 残留 `@tnnevol/dsh-connector`） |
+| T17 | DSH Web 本地冒烟与 Chrome 真实交互 | ✅ 已完成（清理残留 profile 后启动；修复 failover 路由 400） |
 | T18 | 文案与 changelog | ✅ 已完成 |
 | T19 | SDD 文档与索引 | ✅ 已完成 |
 | T20 | 版本提交 | ✅ 已完成 |
-| T21 | 真机与双客户端验收（等待用户通知） | 待执行 |
+| T21 | 真机与 DSH Desktop 验收（等待用户通知） | 待执行 |
 
 ## 风险与回滚
 
@@ -244,5 +244,11 @@ DSH Web 与 DSH Desktop 走查作为待执行验收项，等用户通知后执�
 | 项 | 状态 |
 | --- | --- |
 | T01–T16、T18–T20 | ✅ 已完成（基线承载处、依赖与接缝、本地全量测试、构建、文案与版本） |
-| T17 DSH Web 本地冒烟 | ⛔ 环境阻塞：`.dsh/profiles/web` 仍引用主分支不存在的 `@tnnevol/dsh-connector` bundle，另有三个三方插件的旧基线兼容警告；清理本地 profile 后可重跑 |
+| T17 DSH Web 本地冒烟与 Chrome 真实交互 | ✅ 已完成（`http://127.0.0.1:8070`；插件管理、OpenCode/Failover/fnOS 详情、Semi UI 暗色、智能搜索开关均实测；发现并修复 failover 路由 400） |
 | T21 真实 NAS 与双客户端验收 | 待执行（等待用户通知） |
+
+## DSH Web 真实交互补充（2026-12-14）
+
+- 清理 `.dsh/profiles/web` 中主分支不存在的 `@tnnevol/dsh-connector` 后启动 DSH Web，Chrome 157 通过 chrome-devtools MCP 实点。
+- 测试覆盖：插件管理列表与详情、OpenCode 账号/额度/模型目录/设置、Failover Search 账号与用量、Semi UI Button/Table 与暗色切换、fnOS 侧栏入口/文件面板/设置对话框与运行、日志页签、智能搜索开关。
+- 发现并修复：failover-search 的 `toggle` / `toggle-set` 路由仍调用 0.3 已移除的 `connection.requestRejection()`，导致空 body 400；改为依赖 WebServer 内置鉴权后实测 200，状态正确翻转。鉴权边界另行验证：无 cookie 401、外部 Origin 403、同源 200。

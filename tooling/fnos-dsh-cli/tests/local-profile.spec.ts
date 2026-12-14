@@ -120,9 +120,47 @@ describe('local profile plugins', () => {
     expect(addCalls.length).toBeGreaterThanOrEqual(1)
   })
 
-  it('normalizes catalog peer aliases only in the linked profile copy', async () => {
+  it('does not rewrite the source manifest when the profile links it', async () => {
     const profilePackagePath = join(repositoryRoot, '.dsh/profiles/web/package.json')
     const linkedPackagePath = join(repositoryRoot, '.dsh/profiles/web/node_modules/@tnnevol/dsh-codex-auth/package.json')
+    mocks.readFile.mockImplementation(async (path: string) => {
+      if (path === profilePackagePath) {
+        return JSON.stringify({
+          dependencies: {
+            '@tnnevol/dsh-codex-auth': `link:${codexDirectory}`,
+          },
+          dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@tnnevol/dsh-codex-auth'] } },
+        })
+      }
+      if (path === linkedPackagePath) {
+        return JSON.stringify({
+          name: '@tnnevol/dsh-codex-auth',
+          peerDependencies: {
+            '@deepseek-ai/dsh-llm': 'catalog:dsh',
+            react: 'catalog:',
+          },
+        })
+      }
+      throw new Error('ENOENT')
+    })
+
+    // 默认 realpath 对两者返回同一个值：profile 的 node_modules 只是指向源码的
+    // 符号链接，此时写 package.json 会穿透链接污染受版本管理的清单。
+    mocks.realpath.mockResolvedValue('/same-source')
+
+    await ensureLocalProfilePlugins()
+
+    expect(mocks.writeFile).not.toHaveBeenCalledWith(linkedPackagePath, expect.anything(), 'utf8')
+    // codex-auth 已在 bundle layer 里，不该被重复 add；fnos 不在，因此整体会有
+    // 一次调用。这里断言的是「没有为 codex-auth 再调一次」。
+    const addCalls = mocks.runRepoDsh.mock.calls.map(([args]) => args as string[])
+    expect(addCalls.some(args => String(args[4] ?? '').includes('dsh-codex-auth'))).toBe(false)
+  })
+
+  it('normalizes catalog peer aliases when the profile holds a real copy', async () => {
+    const profilePackagePath = join(repositoryRoot, '.dsh/profiles/web/package.json')
+    const linkedPackagePath = join(repositoryRoot, '.dsh/profiles/web/node_modules/@tnnevol/dsh-codex-auth/package.json')
+    mocks.realpath.mockImplementation(async (path: string) => path.includes('/node_modules/') ? '/profile-copy' : '/source-checkout')
     mocks.readFile.mockImplementation(async (path: string) => {
       if (path === profilePackagePath) {
         return JSON.stringify({
@@ -148,14 +186,9 @@ describe('local profile plugins', () => {
 
     expect(mocks.writeFile).toHaveBeenCalledWith(
       linkedPackagePath,
-      // 归一化目标就是运行时基线本身，从源码常量读取而不是在此重述版本。
       expect.stringContaining(`"@deepseek-ai/dsh-llm": "${LOCAL_DSH_VERSION}"`),
       'utf8',
     )
-    // codex-auth 已在 bundle layer 里，不该被重复 add；fnos 不在，因此整体会有
-    // 一次调用。这里断言的是「没有为 codex-auth 再调一次」。
-    const addCalls = mocks.runRepoDsh.mock.calls.map(([args]) => args as string[])
-    expect(addCalls.some(args => String(args[4] ?? '').includes('dsh-codex-auth'))).toBe(false)
   })
 
   it('removes dangling profile symlinks before the watch scans the profile', async () => {

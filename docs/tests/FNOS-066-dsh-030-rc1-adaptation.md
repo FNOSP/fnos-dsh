@@ -15,9 +15,9 @@ lastVerified: 2026-12-14
 | 项目 | 内容 |
 | --- | --- |
 | 需求编号 | FNOS-066 |
-| 测试状态 | 部分通过：本地包级、构建与文档检查通过；真实 fnOS NAS 与双客户端走查等待用户通知 |
+| 测试状态 | DSH Web 真实交互通过；真实 fnOS NAS 与 DSH Desktop 走查等待用户通知 |
 | 执行日期 | 2026-12-14 |
-| 执行环境 | 本仓库 `main` 工作区；Node.js `v24.23.0`；pnpm `11.16.0`；DSH `0.3.0-rc.1`（本地 npm 依赖）；上游对照检出 `fork-pj/deepseek-harness` 的 `dsh-v0.3.0-rc.1` |
+| 执行环境 | 本仓库 `main` 工作区；Node.js `v24.23.0`；pnpm `11.16.0`；DSH `0.3.0-rc.1`（本地 npm 依赖）；Chrome 157 + chrome-devtools MCP（DSH Web `http://127.0.0.1:8070`）；上游对照检出 `fork-pj/deepseek-harness` 的 `dsh-v0.3.0-rc.1` |
 | 真实设备 | 未执行（按用户要求等待通知） |
 
 ## 测试结果
@@ -43,12 +43,19 @@ lastVerified: 2026-12-14
 | TC-017 | attachment-local 补丁锚点 | `0.3.0-rc.1` 产物三处锚点各命中 1 次 | 通过 | 下载 `@deepseek-ai/dsh-attachment-local@0.3.0-rc.1`，`path imports` / `durability boundary` / `attachment root and cache` 计数均为 1 |
 | TC-018 | fnOS 首页主题替换锚点 | `const preference = "system"` 仍存在于 ui-theme 启动脚本 | 通过 | 上游 `packages/client/ui-theme/src/boot-theme.ts` 与 `tests/config.host.spec.ts` 仍断言该文本 |
 | TC-019 | DSH CLI 版本 | 本地 CLI 报告 `0.3.0-rc.1` | 通过 | `./node_modules/.bin/dsh --version` 输出 `0.3.0-rc.1` |
-| TC-020 | DSH Web 本地冒烟 | 插件加载、插件管理页与代表插件配置页可用 | 未执行（环境阻塞） | `pnpm run start -- --web` 在写入本地 profile 时失败：`.dsh/profiles/web` 仍引用主分支不存在的 `@tnnevol/dsh-connector` bundle；另有 `dsh-subagent-codex`、`dsh-mcp-connector`、`dshmarket` 三个 profile 内三方插件的兼容性警告。属本地 profile 状态，不是本次代码失败 |
+| TC-020 | DSH Web 本地启动 | 插件加载、插件管理页与代表插件配置页可用 | 通过（修正 profile 后） | 清理 `.dsh/profiles/web` 中不存在的 `@tnnevol/dsh-connector` 后 `pnpm run start -- --web` 启动成功（`http://127.0.0.1:8070`，DSH `0.3.0-rc.1`）；三个三方插件的兼容警告只导致其被跳过，不影响本仓库七插件 |
 | TC-021 | 真实 fnOS NAS 安装/升级 | 应用中心安装后服务启动、版本报告 `0.3.0-rc.1` | 待执行 | 等待用户通知 |
-| TC-022 | DSH Web 与 DSH Desktop 人工走查 | 插件加载、配置入口、主题与核心功能正常 | 待执行 | 等待用户通知 |
+| TC-022 | DSH Web 与 DSH Desktop 人工走查 | 插件加载、配置入口、主题与核心功能正常 | DSH Web 通过；DSH Desktop 待执行 | Chrome DevTools 真实交互见 TC-023～TC-028；DSH Desktop 等待用户通知 |
+
+| TC-023 | failover-search「智能搜索」开关（真实点击） | 点击后写入 200，按钮状态与 `aria-pressed` 翻转 | 通过（修复后） | 首轮发现 `toggle`/`toggle-set` 返回 400：插件仍调用 0.3 已移除的 `connection.requestRejection()`；改为依赖 WebServer 内置鉴权后，两次点击均 `200`，标签在「已开启/已关闭」间正确切换 |
+| TC-024 | failover-search 路由鉴权与同源拒绝 | 无 cookie 401、外部 Origin 403、同源 Origin 200 | 通过 | curl 实测：无 cookie `401`；`Origin: http://evil.example` `403`；同源 `200 {"ok":true,"value":{"enabled":false}}` |
+| TC-025 | 插件管理页与七个插件详情 | 已安装列表列全七插件，详情页版本 `9.0.0` 且不崩溃 | 通过 | Chrome 实点：Codex、Failover Search、fnOS、Midscene、OpenCode、Semi UI、ZCode 均在列表；OpenCode 与 Failover 详情页完整渲染账号/用量/设置区 |
+| TC-026 | OpenCode 详情页接口 | auth/status、usage、catalog 均 200 | 通过 | Network：`/plugins/dsh-opencode/auth/status`、`/usage`、`/catalog` 均 200；页面显示账号、套餐额度与模型目录 |
+| TC-027 | Semi UI 组件总览与暗色主题 | Button/Table 页面渲染，暗色切换生效 | 通过 | `#/plugins/semi-ui/button` 与 `/table` 正常渲染；暗色切换后 `body[theme-mode=dark]`，按钮文案变为「切换到亮色模式」 |
+| TC-028 | fnOS 插件客户端入口（启用后） | 侧栏入口、文件管理面板、设置对话框与运行/日志页签可用，非 fnOS 环境降级不崩溃 | 通过 | 启用后出现「飞牛 OS」侧栏菜单与「文件管理」按钮；文件面板显示空态并可关；飞牛设置对话框显示运行页（端口/进程号/内存）与日志页；授权目录接口在非 fnOS 环境返回 502，界面以空态提示而非崩溃；测试后已恢复为停用 |
 
 ## 说明
 
 - 本地通过不等于真机验收完成；TC-021、TC-022 必须在用户通知后执行并回填证据。
-- TC-020 的失败原因来自本地 `.dsh/profiles/web` 的残留依赖（`@tnnevol/dsh-connector` 只在 `feature-connector-plugin` 分支存在），清理该 profile 后可重新执行；本次不改写用户本地 profile。
+- TC-020 的本地 profile 清理仅删除 `.dsh/profiles/web` 中主分支不存在的 `@tnnevol/dsh-connector`（已备份到 `tmp/profile-web-package.json.bak`）；测试后 fnOS 插件已切回停用、智能搜索已恢复开启。
 - 三个三方插件（`dsh-subagent-codex`、`dsh-mcp-connector`、`dshmarket`）的兼容性警告属 profile 内既有安装，需按[发布流程](/build/release)在真实基线上升级或授予精确版本豁免；不影响本仓库七插件与应用的适配结论。

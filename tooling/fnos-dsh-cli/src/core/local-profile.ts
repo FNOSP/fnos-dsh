@@ -135,7 +135,21 @@ async function normalizeLinkedPluginManifest(directory: string, target: PluginTa
       changed = true
     }
   }
-  if (changed) await writeFile(packageJsonPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
+  if (!changed) return
+  /*
+    本地 profile 通过 `link:` 指向源码目录，`node_modules/@scope/pkg` 是指向仓库插件的
+    符号链接。直接写这个 package.json 会穿透链接改到**受版本管理的源码清单**，把
+    `catalog:dsh` 永久改写成具体版本。归一化只对真正落在 profile 内的副本生效；
+    源码链接保持 catalog 声明，DSH 对链接包会给出 peer 警告但能正常加载。
+  */
+  try {
+    const linked = await realpath(packageJsonPath)
+    const source = await realpath(join(pluginDirectory(target), 'package.json'))
+    if (linked === source) return
+  } catch {
+    // 解析失败时按旧的副本路径处理，交给 writeFile 暴露真实错误。
+  }
+  await writeFile(packageJsonPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
 }
 
 /**
