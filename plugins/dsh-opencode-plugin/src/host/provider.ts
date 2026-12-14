@@ -239,7 +239,14 @@ export function createOpenCodeProfile(
     maxImageBytes: OPENCODE_REQUEST_IMAGE_MAX_BYTES,
     requestImageBudgetCount: 20,
     retryPolicy: resolveRetryPolicy(undefined, 'dsh-opencode retryPolicy'),
-    configuredMaxTokens: new Map(),
+    /*
+      `configuredMaxTokens` 必须按模型补齐：DSH 的压缩阈值用
+      `reservedCompletionTokens(header, info.defaultMaxTokens)` 扣掉输出预算。
+      空 Map 会让 defaultMaxTokens 缺失、预留退到 0，阈值只受 0.8 比例限制
+      （1M → 800,000）；官方 opencode-go 把模型的 384,000 作为默认输出预算，
+      阈值是 min(800,000, 1M-384,000-65,536) = 550,464。补上以后压缩时机一致。
+    */
+    configuredMaxTokens: new Map(models.map(entry => [modelKey(entry.plan, entry.id), entry.maxTokens])),
     headers: { 'user-agent': OPENCODE_USER_AGENT, ...headers },
     piProvider: createOpenCodeProvider(models, resolveAccessToken),
     modelErrors: new Map(),

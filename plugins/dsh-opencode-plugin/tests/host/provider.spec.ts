@@ -161,6 +161,19 @@ describe('pi-ai 适配器集成', () => {
     expect(info.reasoning?.efforts.map(effort => effort.id)).toEqual(['off', 'low', 'medium', 'high', 'max'])
   })
 
+  it('输出预算按模型能力进入适配器，压缩才能按真实 maxTokens 预留', async () => {
+    const profile = createOpenCodeProfile([
+      model({ id: 'deepseek', plan: 'go', contextWindow: 1_000_000, maxTokens: 384_000 }),
+    ], async () => 'token')
+    expect(profile.configuredMaxTokens.get('go:deepseek')).toBe(384_000)
+    const adapter = createOpenCodePiAdapter({
+      profiles: () => new Map([[OPENCODE_PROVIDER, profile]]),
+      resolveAccessToken: async () => 'token',
+    })
+    const info = await adapter.resolveModel(OPENCODE_PROVIDER, 'go:deepseek')
+    expect(info.defaultMaxTokens).toBe(384_000)
+  })
+
   it('目录更新后适配器读到新的模型集合', async () => {
     let mode: 'a' | 'b' = 'a'
     const profiles = () => new Map([
