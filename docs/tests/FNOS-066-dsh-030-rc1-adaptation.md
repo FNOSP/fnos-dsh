@@ -15,9 +15,9 @@ lastVerified: 2026-12-14
 | 项目 | 内容 |
 | --- | --- |
 | 需求编号 | FNOS-066 |
-| 测试状态 | DSH Web 真实交互通过；2 条会话用例受上游账号额度/配置限制未通过；真实 fnOS NAS 与 DSH Desktop 走查等待用户通知 |
+| 测试状态 | DSH Web 与 DSH Desktop 真实交互均通过；2 条会话用例受上游账号额度/配置限制未通过；真实 fnOS NAS 验收等待用户通知 |
 | 执行日期 | 2026-12-14 |
-| 执行环境 | 本仓库 `main` 工作区；Node.js `v24.23.0`；pnpm `11.16.0`；DSH `0.3.0-rc.1`（本地 npm 依赖）；Chrome 157 + chrome-devtools MCP（DSH Web `http://127.0.0.1:8070`）；上游对照检出 `fork-pj/deepseek-harness` 的 `dsh-v0.3.0-rc.1` |
+| 执行环境 | 本仓库 `main` 工作区；Node.js `v24.23.0`；pnpm `11.16.0`；DSH `0.3.0-rc.1`；Chrome 157 + chrome-devtools MCP（DSH Web）与 CDP `9333`（DSH Desktop）；上游对照检出 `fork-pj/deepseek-harness` 的 `dsh-v0.3.0-rc.1` |
 | 真实设备 | 未执行（按用户要求等待通知） |
 
 ## 测试结果
@@ -64,6 +64,16 @@ lastVerified: 2026-12-14
 | TC-036 | Midscene 桥接服务 | `/v1/health`、`/v1/models`、`/v1/midscene-env` 与 `/v1/chat/completions` 可用 | 通过 | 8804 健康检查返回 resolvedModel `dsh-opencode/go:deepseek-v4.1-flash`、11 个模型；带接入密钥的 chat completion 返回 `MIDSCENE_BRIDGE_OK` |
 | TC-037 | fnOS 会话日志导出 | 菜单「下载 Session 日志」启动 ZIP 下载 | 通过 | 点击后弹出「Session 导出已开始下载」，写明 session id 与浏览器 ZIP 下载 |
 | TC-038 | 测试后状态还原 | 测试启用的插件恢复停用、智能搜索恢复开启、临时 mock provider 移除 | 通过 | Codex/ZCode/Midscene/fnOS 开关均恢复为 false；mock provider 已从 profile 移除 |
+
+| TC-039 | fnOS「更多操作」复制 Session ID | 点击后剪贴板得到完整 Session ID | 通过 | DSH Web 与 DSH Desktop 均实测：菜单出现「复制 Session ID」，点击后 `navigator.clipboard.readText()` 返回 `session-f0346744-…` / `session-d00037f6-…`，与当前会话一致 |
+| TC-040 | DSH Desktop 插件页与详情页 | 六个插件卡片与详情页渲染，版本 `9.0.2` | 通过 | Desktop 插件页出现「已安装插件」分组与 Codex / Failover Search / Midscene / OpenCode / Semi UI / ZCode 六张卡片；逐个进入详情页均渲染账号/设置/模型区 |
+| TC-041 | DSH Desktop 真实会话 | 新建会话并收到模型回复 | 通过 | 默认 ZCode 模型首轮返回「DESKTOP_SESSION_OK」；切换 OpenCode 模型后同会话再发一轮，5 秒返回，用量 23.2K tok |
+| TC-042 | DSH Desktop 模型选择器 | 三个 provider 的模型全部可选 | 通过 | 选择器列出 GPT-6-Luna、GPT-5.6-Luna、GLM-5.3-Flash/5.2/Turbo 与 6 个 OpenCode 模型；切换后输入区标签与推理等级同步刷新 |
+| TC-043 | DSH Desktop Codex 全局模型 | 级联选择器可展开并列出模型 | 通过 | Codex 详情页「全局模型」显示「请选择模型 · 提供方默认」，展开后列出「模型 / 思考强度 / GPT-6-Luna / GPT-5.6-Luna」 |
+| TC-044 | DSH Desktop OpenCode 模型目录 | 搜索按模型名过滤 | 通过 | 详情页 31 个模型；搜索框输入 `kimi` 后仅剩 Kimi K3.1 Pro 与 Kimi K3 |
+| TC-045 | DSH Desktop 智能搜索开关 | 点击后状态翻转，无重复请求 | 通过 | 连续两次点击在「已开启/已关闭」间翻转；12 秒网络采样仅 1 个请求、0 次 `/toggle` 风暴 |
+| TC-046 | DSH Desktop 主题切换 | Semi UI 总览暗色/亮色往返 | 通过 | 点击「切换到暗色模式」后 `theme-mode=dark`，再点击恢复 `light` |
+| TC-047 | DSH Desktop Midscene 桥接 | 桥接服务可用，账号额度限制如实报错 | 通过（受限项一致） | 8789 端口 `/v1/health` 返回 resolvedModel `openai-codex/gpt-6-luna`；`/v1/chat/completions` 返回 `Codex error: The usage limit has been reached`，与 Web 端 Codex 额度 0% 一致 |
 
 ## 说明
 

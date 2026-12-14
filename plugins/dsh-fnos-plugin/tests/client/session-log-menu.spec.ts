@@ -29,8 +29,8 @@ describe('FNOS-042 Session 日志菜单结构', () => {
   })
 
   it('不再把两个导出项平铺成同级条目', () => {
-    // 顶层现在只有 copy / download / feedback 三项；computer 与 nas 必须留在
-    // download 的 submenu 里，不能成为并列的顶层项。
+    // 顶层是 copy / copySessionId / download / feedback；computer 与 nas 必须
+    // 留在 download 的 submenu 里，不能成为并列的顶层项。
     const sub = ACTION.slice(ACTION.indexOf("submenu: ["), ACTION.indexOf(']', ACTION.indexOf("submenu: [")))
     // 两个导出项必须在 submenu 里。
     expect(sub).toContain("id: 'computer'")
@@ -57,6 +57,17 @@ describe('FNOS-042 Session 日志菜单结构', () => {
     expect(block).not.toContain('restartItem')
     expect(ACTION).not.toContain('restartWeb')
     expect(ACTION).not.toContain('restarting')
+  })
+
+  it('提供复制 Session ID，与官方会话菜单同一实现', () => {
+    expect(ACTION).toContain("id: 'copySessionId'")
+    expect(ACTION).toContain("label: t('sessionLogCopySessionId')")
+    // 官方 ui-workspace 的 copySessionId 走共享 writeClipboard，再用 toast 报告结果。
+    expect(ACTION).toContain('writeClipboard(String(sessionId))')
+    expect(ACTION).toContain("DshToast.success({ content: t('sessionIdCopied') })")
+    expect(ACTION).toContain("DshToast.error({ content: t('sessionIdCopyFailed') })")
+    expect(ACTION).toContain("else if (id === 'copySessionId') void copySessionId()")
+    expect(LOCALES).toContain("sessionLogCopySessionId: 'Copy Session ID'")
   })
 
   it('第二项是反馈，指向本仓库', () => {
@@ -86,6 +97,8 @@ describe('FNOS-042 Session 日志菜单结构', () => {
     expect(LOCALES.match(/sessionLogFeedback: /gu)?.length ?? 0).toBe(2)
     expect(LOCALES).toContain("sessionLogDownload: '下载 Session 日志'")
     expect(LOCALES).toContain("sessionLogFeedback: '反馈'")
+    expect(LOCALES).toContain("sessionLogCopySessionId: '复制 Session ID'")
+    expect(LOCALES).toContain("sessionIdCopied: 'Session ID 已复制'")
   })
 })
 

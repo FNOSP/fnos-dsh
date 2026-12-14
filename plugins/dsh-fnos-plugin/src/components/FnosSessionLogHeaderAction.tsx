@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import { IconCopyOutlineRegular, IconDownloadOutlineRegular, IconEllipsisOutlineRegular, IconFolderOpenOutlineRegular, IconPaperPlaneOutlineRegular, IconRightUpOutlineRegular, Menu } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconCopyOutlineRegular, IconDownloadOutlineRegular, IconEllipsisOutlineRegular, IconFolderOpenOutlineRegular, IconPaperPlaneOutlineRegular, IconRightUpOutlineRegular, Menu, writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
-import { DshEmpty, DshIconFolder, DshModal, DshTooltip, DshTree } from '@tnnevol/dsh-semi-ui'
+import { DshEmpty, DshIconFolder, DshModal, DshToast, DshTooltip, DshTree } from '@tnnevol/dsh-semi-ui'
 import { FnosEmptyIllustration } from './FnosEmptyIllustration.tsx'
 import { FnosFileManagerIcon } from './FnosFileManagerIcon.tsx'
 import { requestAuthorizedEntries, type AuthorizedEntriesResult } from '../client/services/authorized-directories-client.ts'
@@ -186,6 +186,13 @@ export function FnosSessionLogHeaderAction({ sessionId, exportToComputer, useSes
       ...(copying ? { disabled: true } : {}),
     },
     {
+      // 官方会话菜单把「复制 Session ID」放在复制 Markdown 之后；这里保持同一
+      // 顺序与同一枚复制图标，让本插件的「更多操作」与 DSH 原生会话菜单一致。
+      id: 'copySessionId',
+      label: t('sessionLogCopySessionId'),
+      icon: <IconCopyOutlineRegular />,
+    },
+    {
       id: 'download',
       label: t('sessionLogDownload'),
       icon: <IconDownloadOutlineRegular />,
@@ -262,6 +269,22 @@ export function FnosSessionLogHeaderAction({ sessionId, exportToComputer, useSes
     }
   }, [sessionId])
 
+  /**
+   * 复制完整 Session ID。
+   *
+   * 与官方 `ui-workspace` 的 `copySessionId` 同一实现：走共享的
+   * `writeClipboard`，成功/失败都用 Toast 告知，不改按钮状态。
+   */
+  const copySessionId = useCallback(async (): Promise<void> => {
+    try {
+      const copied = await writeClipboard(String(sessionId))
+      if (copied) DshToast.success({ content: t('sessionIdCopied') })
+      else DshToast.error({ content: t('sessionIdCopyFailed') })
+    } catch {
+      DshToast.error({ content: t('sessionIdCopyFailed') })
+    }
+  }, [sessionId, t])
+
   return (
     <>
       <Menu
@@ -276,6 +299,7 @@ export function FnosSessionLogHeaderAction({ sessionId, exportToComputer, useSes
         onSelect={(id) => {
           setOpen(false)
           if (id === 'copy') void copyMarkdown()
+          else if (id === 'copySessionId') void copySessionId()
           else if (id === 'computer') void exportToComputer(sessionId)
           else if (id === 'nas') openNasDialog()
           else if (id === 'fileManager') void openSessionDirectoryInFileManager(cwd, t)

@@ -216,7 +216,7 @@ DSH Web 与 DSH Desktop 走查作为待执行验收项，等用户通知后执�
 | T18 | 文案与 changelog | ✅ 已完成 |
 | T19 | SDD 文档与索引 | ✅ 已完成 |
 | T20 | 版本提交 | ✅ 已完成 |
-| T21 | 真机与 DSH Desktop 验收（等待用户通知） | 待执行 |
+| T21 | 真机 fnOS NAS 验收（等待用户通知） | 待执行 |
 
 ## 风险与回滚
 
@@ -257,3 +257,13 @@ DSH Web 与 DSH Desktop 走查作为待执行验收项，等用户通知后执�
   3. codex-auth 的客户端 `inject` 缺少 `remote.models`，新版全局模型目录读取失败；补齐后 Codex 全局模型下拉正常列出 GPT-6-Luna / GPT-5.6-Luna。
 - 受限项：Codex 真实会话返回 `Provider is not configured`（账号月度额度 0%）；ZCode 真实会话返回「额度不可用」（账号未返回 Start Plan 额度）。两者均已在详情页如实展示，属上游账号额度/配置限制。
 - 测试使用临时 `@deepseek-ai/dsh-llm-mock` 验证 provider 注册路径，测试后已从本地 profile 移除；本地 profile 的插件开关已恢复测试前状态。
+
+## DSH Desktop 交互补充（2026-12-14）
+
+- 客户端：上游检出 `fork-pj/deepseek-harness` 的开发态 Desktop（`0.3.0-rc.1-bb6cdc3`），CDP `9333`，`DSH_HOME` 指向项目根 `.dsh`。
+- 覆盖：插件页六个卡片与详情页、模型选择器三 provider、真实会话（ZCode 默认模型 + OpenCode 模型各一轮）、Codex 全局模型级联、OpenCode 模型搜索、智能搜索开关、语义主题往返、Midscene 桥接健康检查与限额报错。
+- 环境处置：
+  1. Electron 运行时首次启动失败（官方下载被中断），改用镜像产物安装到该检出的 `node_modules`；属检出环境状态，不是插件缺陷。
+  2. Desktop profile 的 `agent-default-model` 曾配置 `reasoningEffort: max`，而 ZCode 模型不支持该等级，首轮会话以 `UNSUPPORTED_REASONING_EFFORT` 失败；移除该字段后恢复正常。属本地 profile 配置，非仓库代码问题。
+  3. Desktop profile 的仓库插件改为实体副本（`catalog:dsh` 规范化为 `0.3.0-rc.1`）后才在「已安装插件」分组列出；测试后已恢复原依赖声明并删除副本。
+- fnOS「更多操作」新增「复制 Session ID」，与官方 `ui-workspace` 同一实现（共享 `writeClipboard` + Toast 反馈），Web 与 Desktop 均实测可复制完整 ID。
