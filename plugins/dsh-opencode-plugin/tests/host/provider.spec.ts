@@ -167,17 +167,30 @@ describe('pi-ai 适配器集成', () => {
     expect(profile.requestImageBudgetCount).toBe(20)
   })
 
-  it('输出预算按模型能力进入适配器，压缩才能按真实 maxTokens 预留', async () => {
+  it('每个动态模型的输出预算都进入 configuredMaxTokens，不挑模型', () => {
     const profile = createOpenCodeProfile([
-      model({ id: 'deepseek', plan: 'go', contextWindow: 1_000_000, maxTokens: 384_000 }),
+      model({ id: 'a', plan: 'console', maxTokens: 128_000 }),
+      model({ id: 'a', plan: 'go', maxTokens: 384_000 }),
+      model({ id: 'b', plan: 'go', maxTokens: 65_536 }),
     ], async () => 'token')
-    expect(profile.configuredMaxTokens.get('go:deepseek')).toBe(384_000)
-    const adapter = createOpenCodePiAdapter({
-      profiles: () => new Map([[OPENCODE_PROVIDER, profile]]),
-      resolveAccessToken: async () => 'token',
-    })
-    const info = await adapter.resolveModel(OPENCODE_PROVIDER, 'go:deepseek')
-    expect(info.defaultMaxTokens).toBe(384_000)
+    expect([...profile.configuredMaxTokens]).toEqual([
+      ['console:a', 128_000],
+      ['go:a', 384_000],
+      ['go:b', 65_536],
+    ])
+  })
+
+  it('目录刷新改掉 maxTokens 后默认输出预算跟着变', async () => {
+    let maxTokens = 128_000
+    const profiles = () => new Map([
+      [OPENCODE_PROVIDER, createOpenCodeProfile([
+        model({ id: 'dynamic', plan: 'go', contextWindow: 1_000_000, maxTokens }),
+      ], async () => 'token')],
+    ])
+    const adapter = createOpenCodePiAdapter({ profiles, resolveAccessToken: async () => 'token' })
+    expect((await adapter.resolveModel(OPENCODE_PROVIDER, 'go:dynamic')).defaultMaxTokens).toBe(128_000)
+    maxTokens = 384_000
+    expect((await adapter.resolveModel(OPENCODE_PROVIDER, 'go:dynamic')).defaultMaxTokens).toBe(384_000)
   })
 
   it('目录更新后适配器读到新的模型集合', async () => {
