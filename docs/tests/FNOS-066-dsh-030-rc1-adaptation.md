@@ -81,6 +81,10 @@ lastVerified: 2026-12-14
 | TC-051 | NAS 上「复制 Session ID」（真机回归） | 点击后复制成功且不报 createRoot 错误 | 通过（修复后） | 首轮点击报 `[Semi UI] createRoot is not available`（React 19 下 Toast 无法渲染）；在共享半包层注入 `@douyinfe/semi-ui/react19-adapter` 并热更后，Toast 正常显示「Session ID 已复制」，createRoot 报错消失 |
 | TC-052 | fnOS 插件热替换通道 | 上传产物 + 重启应用即可生效 | 通过 | 用 `fnos-cli` 上传 `lib/client.js`、`lib/index.js`、`lib/style.css` 到 `/vol2/@apphome/fn-deepseek-harness/profiles/web/node_modules/@tnnevol/dsh-fnos/lib`，`app restart` 后刷新页面即生效，未重装 FPK |
 
+| TC-053 | 会话头部「更多操作」去重（真机） | 只出现一个「更多操作」入口 | 通过（修复后） | 首轮真机截图确认并排出现两个「…」：官方那颗被 Semi `Tooltip` 包了一层无类名 `<span>`，而插件样式用的是 `headerUtilities >` 直接子选择器，一条都匹配不到，规则从未生效。改为后代选择器并连带隐藏那层空 `span` 后，官方按钮与其包裹层计算样式均为 `display: none`，可见按钮数由 2 降为 1 |
+| TC-054 | 一级菜单顺序对齐官方（真机） | 与官方会话头部菜单同序 | 通过（修复后） | 官方按注册 order 排列（复制 Markdown/下载 100 → 复制 Session ID 200 → 在应用中打开 500 → 反馈 600）；插件菜单原把「复制 Session ID」放在「下载」之后，调整为 `复制会话为 Markdown → 下载 Session 日志 → 复制 Session ID → 反馈`，真机实测一致 |
+| TC-055 | 去重后功能不回退（真机） | 唯一入口点击可用 | 通过 | 点击「复制 Session ID」弹出「Session ID 已复制」，无 createRoot 报错；两项修复均按热替换通道生效，未重装 FPK |
+
 ## 说明
 
 - 本地通过不等于真机验收完成；TC-021、TC-022 必须在用户通知后执行并回填证据。

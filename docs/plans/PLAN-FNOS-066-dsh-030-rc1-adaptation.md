@@ -274,3 +274,7 @@ DSH Web 与 DSH Desktop 走查作为待执行验收项，等用户通知后执�
 - 真机发现并修复一个只在 NAS 上暴露的缺陷：Semi 2.105 在 React 19 下要求显式注入 `createRoot`，否则命令式浮层（Toast / Notification / Modal.confirm）取不到渲染入口，控制台报 `[Semi UI] createRoot is not available` 且浮层不出现。本地 DSH Web 与 Desktop 走查时该路径未被触发，因此未暴露。修复方式是在共享半包层 `@tnnevol/dsh-semi-ui` 入口注入官方 `@douyinfe/semi-ui/react19-adapter`，六个依赖它的插件一并受益；并补一条守卫单测锁定「必须先注入再导出组件」。
 - 热替换通道验证：本轮插件修复用 `fnos-cli` 上传 `lib/*` 到 profile 内已解压目录后 `app restart`，约半分钟看到真机效果，未重装 FPK。
 - 后续约定：fnOS 插件自身的 bug 修完直接热更插件；只有涉及应用壳、`manifest`、生命周期脚本或依赖变更时才需要重新构建并安装 FPK。
+- 头部菜单两处真机修正：
+  1. 「更多操作」出现两个。官方那颗不在插槽里，只能样式层隐藏；但官方按钮被 Semi `Tooltip` 包了一层无类名 `<span>`，原 `headerUtilities > button[...]` 直接子选择器一条都匹配不到，规则从未生效。改为后代选择器并连带隐藏空 `span` 后去重成功。
+  2. 一级菜单顺序与官方不一致。官方按注册 order 排列（100 复制/下载 → 200 复制 Session ID → 500 在应用中打开 → 600 反馈），插件原把「复制 Session ID」放在「下载」后面；已调整为同序。
+  两处均补了守卫单测（含「不得写回直接子选择器」的反例断言）。

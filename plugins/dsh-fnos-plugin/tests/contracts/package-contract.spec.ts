@@ -367,9 +367,20 @@ describe('dsh-fnos package contract', () => {
       多重属性组合选择器，且作用域限定在会话头部容器内，避免误伤工作区行等
       其它右键菜单触发器。
     */
-    /* 选择器空格是格式差异（2026-11-26 SCSS 重排去掉了它），按正则匹配。 */
-    expect(style).toMatch(/\[class\*='headerUtilities'\]\s*>\s*button\[data-context-menu-trigger\]\[aria-haspopup='menu'\]/u)
-    expect(style).toMatch(/\[class\*='headerUtilities'\]\s*>\s*button\[class\*='headerMenuButton'\]\[data-context-menu-trigger\]/u)
+    /*
+      选择器必须是**后代**而不是直接子元素（2026-12-14 真机修正）。
+
+      官方那颗按钮被 Semi 的 `Tooltip` 包了一层无类名 `<span>`，真机 DOM 是
+      `div.headerUtilities > span > button[data-context-menu-trigger]`。原先用
+      `>` 直接子选择器，一条都匹配不到，界面上因此并排出现两个「…」——规则看着
+      在，但从没生效过。守卫同时钉住「隐藏 button」与「隐藏那层空 span」，只隐
+      button 会留下占位把本插件按钮挤偏。
+    */
+    expect(style).toMatch(/\[class\*='headerUtilities'\]\s*button\[data-context-menu-trigger\]/u)
+    expect(style).toMatch(/\[class\*='headerUtilities'\]\s*button\[class\*='headerMenuButton'\]\[data-context-menu-trigger\]/u)
+    expect(style).toMatch(/\[class\*='headerUtilities'\]\s*>\s*span:has\(>\s*button\[data-context-menu-trigger\]\)/u)
+    // 反例守卫：直接子选择器连不上被 Tooltip 包裹的官方按钮，写回去必然失效。
+    expect(style).not.toMatch(/\[class\*='headerUtilities'\]\s*>\s*button\[data-context-menu-trigger\]/u)
     expect(style).not.toMatch(/^\[data-context-menu-trigger\]/mu)
     expect(action).not.toContain('treeCheckable')
     // 上游取数走 DSH 自己的 /api/session.export。早前走 ctx.get('apiProxy')

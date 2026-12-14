@@ -186,13 +186,6 @@ export function FnosSessionLogHeaderAction({ sessionId, exportToComputer, useSes
       ...(copying ? { disabled: true } : {}),
     },
     {
-      // 官方会话菜单把「复制 Session ID」放在复制 Markdown 之后；这里保持同一
-      // 顺序与同一枚复制图标，让本插件的「更多操作」与 DSH 原生会话菜单一致。
-      id: 'copySessionId',
-      label: t('sessionLogCopySessionId'),
-      icon: <IconCopyOutlineRegular />,
-    },
-    {
       id: 'download',
       label: t('sessionLogDownload'),
       icon: <IconDownloadOutlineRegular />,
@@ -202,6 +195,16 @@ export function FnosSessionLogHeaderAction({ sessionId, exportToComputer, useSes
           ? [{ id: 'nas', label: t('sessionLogExportNas'), icon: <IconFolderOpenOutlineRegular /> }]
           : []),
       ],
+    },
+    {
+      // 一级顺序对齐官方会话头部菜单的注册 order：
+      // 复制 Markdown + 下载（session-log-export，order 100）→
+      // 复制 Session ID（ui-workspace session.id，order 200）→
+      // 在应用中打开（ui-open-in-app，order 500）→ 反馈（session-log-export，order 600）。
+      // 因此「复制 Session ID」必须排在「下载」之后，与官方一致。
+      id: 'copySessionId',
+      label: t('sessionLogCopySessionId'),
+      icon: <IconCopyOutlineRegular />,
     },
     /*
       「在应用中打开」：与官方 `open-in-app` 的同名项对齐，但二级只保留

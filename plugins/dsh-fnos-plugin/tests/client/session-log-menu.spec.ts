@@ -59,6 +59,25 @@ describe('FNOS-042 Session 日志菜单结构', () => {
     expect(ACTION).not.toContain('restarting')
   })
 
+  it('一级菜单顺序与官方会话头部菜单一致', () => {
+    /*
+      官方按注册 order 排列：`session-log-export` 的复制 Markdown 与下载在
+      order 100，`ui-workspace` 的复制 Session ID 在 order 200，
+      `ui-open-in-app` 在 order 500，反馈在 order 600。本插件的菜单要与它一致，
+      否则同一个人在两颗「更多操作」里看到两种顺序（2026-12-14 真机提出）。
+    */
+    const start = ACTION.indexOf('const menuItems: MenuEntry[] = [')
+    const end = ACTION.indexOf('  ]\n\n  /**', start)
+    const block = ACTION.slice(start, end === -1 ? undefined : end)
+    const at = (id: string): number => block.indexOf(`id: '${id}'`)
+    expect(at('copy')).toBeGreaterThan(-1)
+    // 复制 Markdown → 下载 → 复制 Session ID → 在应用中打开 → 反馈
+    expect(at('copy')).toBeLessThan(at('download'))
+    expect(at('download')).toBeLessThan(at('copySessionId'))
+    expect(at('copySessionId')).toBeLessThan(at('openInApp'))
+    expect(at('openInApp')).toBeLessThan(at('feedback'))
+  })
+
   it('提供复制 Session ID，与官方会话菜单同一实现', () => {
     expect(ACTION).toContain("id: 'copySessionId'")
     expect(ACTION).toContain("label: t('sessionLogCopySessionId')")

@@ -209,13 +209,29 @@ img.dsh-fnos-file-manager-icon {
   | `class*='headerUtilities'` | 需要依赖父子关系，且类名带构建哈希 |
 
   三条同时成立才唯一确定「会话头部那个更多操作」：它既是菜单触发器、又带
-  `aria-haspopup`、还直接挂在会话头部容器下。类名用 `[class*='headerMenuButton']`
+  `aria-haspopup`、还挂在会话头部容器下。类名用 `[class*='headerMenuButton']`
   做属性包含匹配（真机为 `wSkVaW_headerMenuButton`），不依赖哈希前缀。
 
   再加 `button` 标签限定，避免将来同容器里出现非按钮的同名标记被误伤。
+
+  ## 为什么是后代选择器而不是直接子元素
+
+  官方那颗按钮**不是** `headerUtilities` 的直接子元素：它被 Semi 的 `Tooltip`
+  包了一层 `<span>`（无类名），真机 DOM 是
+  `div.headerUtilities > span > button[data-context-menu-trigger]`。此前写的
+  `>` 直接子选择器因此一条都匹配不到，表现为「两个『…』并排出现」——样式在，
+  但从不生效（2026-12-14 真机截图确认）。
+
+  改为后代选择器后要连带隐藏那层 `span`：只把 `button` 设 `display:none` 会留下
+  一个空的 Tooltip 包裹层，仍占位并把本插件按钮挤偏。用 `:has()` 精确挑出
+  「子元素就是官方触发器」的那层包裹，不影响同容器里本插件自己的按钮。
 */
-[class*='headerUtilities']>button[data-context-menu-trigger][aria-haspopup='menu'],
-[class*='headerUtilities']>button[class*='headerMenuButton'][data-context-menu-trigger] {
+[class*='headerUtilities'] button[data-context-menu-trigger],
+[class*='headerUtilities'] button[class*='headerMenuButton'][data-context-menu-trigger] {
+  display: none !important;
+}
+
+[class*='headerUtilities']>span:has(> button[data-context-menu-trigger]) {
   display: none !important;
 }
 
