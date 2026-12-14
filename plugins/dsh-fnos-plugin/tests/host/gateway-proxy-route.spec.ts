@@ -116,9 +116,33 @@ describe('fnOS gateway proxy path route', () => {
     register({ describe: describe_, update })
     const res = await invoke('PUT', { version: 1, paths: ['/store/api/', ' /alpha '] })
     expect(res.statusCode).toBe(200)
-    // `auto` 由宿主路由表决定：测试夹具里没有三方路由，因此是空数组。
-    // 断言用 toMatchObject 而不是 toEqual，避免把「自动区段」钉死在这里。
-    expect(JSON.parse(String(res.body))).toMatchObject({ version: 1, paths: ['/alpha', '/store/api'], auto: [] })
+    /*
+      PUT 响应里的 `auto` 必须与 GET **同形**：完整识别结果对象
+      （available / reason / groups / prefixes），不是落盘文档里的纯字符串数组。
+
+      回归背景（2026-12-14 真机）：PUT 曾直接回传落盘文档，`auto` 是 `[]`；
+      卡片保存后拿它 `setAuto()`，`available` 为 undefined，界面立刻翻成
+      「已关闭 / 读不到宿主路由表」——而同一时刻 GET 报的是 available:true 与
+      6 个真实前缀。用户看到的是「保存一次就坏了」。
+
+      夹具里没有三方路由，所以 prefixes 为空，但**形状**必须是对象。
+    */
+    const body = JSON.parse(String(res.body)) as { version: number, paths: string[], auto: Record<string, unknown> }
+    expect(body).toMatchObject({ version: 1, paths: ['/alpha', '/store/api'] })
+    expect(Array.isArray(body.auto)).toBe(false)
+    // 夹具没有 webServer，探测如实返回 available:false + 原因——这也正是要点：
+    // 形状是「识别结果对象」，真假由探测决定，而不是退化成一个数组。
+    expect(body.auto).toMatchObject({ available: false, groups: [], prefixes: [] })
+    expect(typeof body.auto.reason).toBe('string')
+  })
+
+  it('answers the same auto shape for GET and PUT', async () => {
+    // 同一份识别结果，两条路径给出的字段集必须一致；分叉就是上面那个假告警的成因。
+    register({ describe: describe_, update })
+    const getBody = JSON.parse(String((await invoke('GET', undefined)).body)) as { auto: unknown }
+    const putBody = JSON.parse(String((await invoke('PUT', { version: 1, paths: ['/alpha'] })).body)) as { auto: unknown }
+    const keysOf = (value: unknown): string[] => Object.keys(value as Record<string, unknown>).sort()
+    expect(keysOf(putBody.auto)).toEqual(keysOf(getBody.auto))
   })
 
   it('persists the accepted snapshot into the gateway allowlist file', async () => {

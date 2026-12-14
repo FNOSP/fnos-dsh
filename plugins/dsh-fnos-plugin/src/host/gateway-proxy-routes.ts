@@ -660,7 +660,7 @@ export function registerGatewayProxyRoutes(ctx: Context, settingsNamespace: stri
         if (req.method !== 'PUT') return send(res, 405, { error: 'method-not-allowed' })
         const paths = validateGatewayProxyPaths(await body(req))
         if (paths === undefined) return send(res, 400, { error: 'invalid-gateway-proxy-paths' })
-        // 保留 auto：用户保存手动项不该把自动区段清掉。
+        // 保留 auto：用户保存手动项不该把自动区段清掉。落盘仍写纯数组（网关只关心前缀）。
         const document: GatewayProxyPathsDocument = { version: 1, paths, auto: autoPrefixes() }
         const previous = await readDocument(file)
         await writeDocument(file, document)
@@ -670,7 +670,23 @@ export function registerGatewayProxyRoutes(ctx: Context, settingsNamespace: stri
           await writeDocument(file, previous)
           throw error
         }
-        send(res, 200, document)
+        /*
+          **响应里的 `auto` 必须与 GET 同形**（完整识别结果对象）。
+
+          这里原先直接回传落盘文档，于是 `auto` 是纯字符串数组；卡片保存后拿它
+          `setAuto()`，`available` 自然是 undefined，界面立刻翻成「已关闭 / 读不到
+          宿主路由表」——而实际上自动识别完全正常（GET 同时返回 available:true 与
+          6 个前缀）。2026-12-14 真机复现：保存一次手动前缀就必然出现该假告警。
+
+          落盘形态与响应形态本就是两件事：文件给网关看（只关心前缀数组），响应给
+          界面看（要 available / reason / groups）。因此在响应里重新探测一次。
+        */
+        send(res, 200, {
+          version: 1,
+          paths,
+          auto: detectProxyPrefixes(ctx.webServer, ownerOf),
+          builtin: FNOS_GATEWAY_BUILTIN_PREFIXES,
+        })
       } catch (error: unknown) {
         // An escaping rejection becomes an empty-body 400 from the DSH
         // webserver, which hides the real cause from the browser and from the
