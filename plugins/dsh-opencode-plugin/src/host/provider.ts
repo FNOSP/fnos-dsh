@@ -234,6 +234,11 @@ export function createOpenCodeProfile(
     maxRequestImages: OPENCODE_MAX_REQUEST_IMAGES,
     imageOffloadCountQuantum: OPENCODE_IMAGE_OFFLOAD_COUNT_QUANTUM,
     requestImagePixelBudget: OPENCODE_REQUEST_IMAGE_PIXEL_BUDGET,
+    /*
+      不设置 maxImageBytes：官方 opencode-go 的 provider 配置同样不设置，DSH 会按
+      模型 inputLimits 与 maxRequestImageBytes / requestImageBudgetCount 取小。
+      20MB / 20 份即每图 786,432 字节，与官方默认一致。
+    */
     requestImageBudgetCount: 20,
     retryPolicy: resolveRetryPolicy(undefined, 'dsh-opencode retryPolicy'),
     /*

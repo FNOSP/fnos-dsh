@@ -161,10 +161,14 @@ describe('pi-ai 适配器集成', () => {
     expect(info.reasoning?.efforts.map(effort => effort.id)).toEqual(['off', 'low', 'medium', 'high', 'max'])
   })
 
-  it('不覆盖模型自带的单图字节上限，按官方 opencode-go 的 inputLimits 走', () => {
+  it('图片预算沿用官方 opencode-go 的默认值，不写死 maxImageBytes', () => {
     const profile = createOpenCodeProfile([model({ id: 'demo' })], async () => 'token')
+    // 官方 provider 配置不设置 requestImageMaxBytes，因此 resolved profile 不携带
+    // maxImageBytes；DSH 会按 20MB / 20 份的每图额度与模型 inputLimits 取小。
     expect(profile.maxImageBytes).toBeUndefined()
+    expect(profile.maxRequestImageBytes).toBe(20 * 1024 * 1024)
     expect(profile.requestImageBudgetCount).toBe(20)
+    expect(Math.floor(profile.maxRequestImageBytes / profile.requestImageBudgetCount / 4) * 3).toBe(786_432)
   })
 
   it('每个动态模型的输出预算都进入 configuredMaxTokens，不挑模型', () => {
