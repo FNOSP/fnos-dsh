@@ -60,8 +60,6 @@ export const OPENCODE_MAX_REQUEST_IMAGES = 50
 export const OPENCODE_IMAGE_OFFLOAD_COUNT_QUANTUM = 10
 /** 每张请求图片的像素预算（2048 × 2048）。 */
 export const OPENCODE_REQUEST_IMAGE_PIXEL_BUDGET = 2048 * 2048
-/** 每张请求图片的编码后字节目标。 */
-export const OPENCODE_REQUEST_IMAGE_MAX_BYTES = 1024 * 1024
 
 function costOf(cost: OpenCodeModelCost | undefined): Model<Api>['cost'] {
   return {
@@ -236,7 +234,6 @@ export function createOpenCodeProfile(
     maxRequestImages: OPENCODE_MAX_REQUEST_IMAGES,
     imageOffloadCountQuantum: OPENCODE_IMAGE_OFFLOAD_COUNT_QUANTUM,
     requestImagePixelBudget: OPENCODE_REQUEST_IMAGE_PIXEL_BUDGET,
-    maxImageBytes: OPENCODE_REQUEST_IMAGE_MAX_BYTES,
     requestImageBudgetCount: 20,
     retryPolicy: resolveRetryPolicy(undefined, 'dsh-opencode retryPolicy'),
     /*

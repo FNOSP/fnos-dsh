@@ -161,6 +161,12 @@ describe('pi-ai 适配器集成', () => {
     expect(info.reasoning?.efforts.map(effort => effort.id)).toEqual(['off', 'low', 'medium', 'high', 'max'])
   })
 
+  it('不覆盖模型自带的单图字节上限，按官方 opencode-go 的 inputLimits 走', () => {
+    const profile = createOpenCodeProfile([model({ id: 'demo' })], async () => 'token')
+    expect(profile.maxImageBytes).toBeUndefined()
+    expect(profile.requestImageBudgetCount).toBe(20)
+  })
+
   it('输出预算按模型能力进入适配器，压缩才能按真实 maxTokens 预留', async () => {
     const profile = createOpenCodeProfile([
       model({ id: 'deepseek', plan: 'go', contextWindow: 1_000_000, maxTokens: 384_000 }),
