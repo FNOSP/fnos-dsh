@@ -2,7 +2,7 @@
 id: PLAN-FNOS-068
 title: PLAN-FNOS-068 插件发布 latest 与 next 同指最新版本
 description: 改造 fnos-dsh-cli publish 链路：发布成功后用 pnpm dist-tag 把 latest 与 next 都指向本次版本，鉴权自检改为 pnpm whoami，删除代际 latest 维护逻辑并更新测试与文档。
-status: in-progress
+status: accepted-pending-user
 owner: tnnevol
 planDate: 2026-12-15
 targetVersion: 10.0.1
@@ -16,7 +16,7 @@ lastVerified: 2026-12-15
 | 计划编号 | PLAN-FNOS-068 |
 | 计划日期 | 2026-12-15 |
 | 对应需求 | [FNOS-068 插件发布 latest 与 next 同指最新版本](/requirements/FNOS-068-publish-latest-next-same-version) |
-| 计划状态 | 实施中（T01–T04 完成；T05 真实发布核对待执行） |
+| 计划状态 | 实施完成（T01–T05 全部完成：七个插件已发布 10.0.1，`latest` 与 `next` 均指向 10.0.1） |
 
 ## 当前与目标设计
 
@@ -42,7 +42,7 @@ lastVerified: 2026-12-15
 | T02 | 鉴权自检改为仅 pnpm whoami | 完成 |
 | T03 | 删除 `publish-latest.ts` 与旧测试，更新 `publish.ts` 与测试 | 完成 |
 | T04 | 更新 release.md 与 commands-and-scripts.md | 完成 |
-| T05 | 版本提交后执行真实发布并核对 dist-tags | 待执行 |
+| T05 | 版本提交后执行真实发布并核对 dist-tags | 完成 |
 
 ## 验证
 

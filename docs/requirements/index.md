@@ -124,6 +124,6 @@ flowchart TD
 | FNOS-065 | [插件路由同源判定误拒修复](/requirements/FNOS-065-plugin-route-origin-trust) | 待验收（经 fnOS 远程域名访问时 OpenCode / ZCode / Codex Auth 插件写路由 403 误拒；同源判定改为只按网关改写后的 `host` 比较权威，`x-forwarded-*` 不再参与，并保留 cross-site 拒绝；OpenCode 384 条、ZCode 171 条、Codex Auth 139 条、typecheck/lint/构建通过；本地实例网关形态退出登录 200；真实 fnOS 远程域名待验证） |
 | FNOS-066 | [DSH 0.3.0-rc.1 基线升级](/requirements/FNOS-066-dsh-030-rc1-adaptation) | 已验收（基线、七插件锚定、Node 24.22.3、React 19、插件配置页迁移；全仓 typecheck、2614 条单测、`check --all`、文档站与 FPK 构建通过；**DSH Web、DSH Desktop 与真实 fnOS NAS 升级安装均通过**） |
 | FNOS-067 | [DSH 0.3.0-rc.2 基线升级](/requirements/FNOS-067-dsh-030-rc2-adaptation) | 待用户验收（基线、七插件锚定、cua-bundle 清理、2625 条单测与 check --all 通过；**DSH Web、DSH Desktop 六个非 fnOS 插件与真实 fnOS NAS 升级及 fnOS 插件全部通过**） |
-| FNOS-068 | [插件发布 latest 与 next 同指最新版本](/requirements/FNOS-068-publish-latest-next-same-version) | 实施中（发布后 latest 与 next 同指最新版本；发布/鉴权/dist-tag 全部使用 pnpm CLI；包级 169 条通过，真实发布核对待执行） |
+| FNOS-068 | [插件发布 latest 与 next 同指最新版本](/requirements/FNOS-068-publish-latest-next-same-version) | 待用户验收（发布后 latest 与 next 同指最新版本；发布/鉴权/dist-tag 全部使用 pnpm CLI；已发布七个插件 10.0.1，npm 上 latest 与 next 均为 10.0.1） |
 
 新增需求先登记在本页和对应需求文档，确认进入实施后再创建或调整对应计划。

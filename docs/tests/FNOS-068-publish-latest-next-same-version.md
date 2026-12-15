@@ -4,7 +4,7 @@ title: FNOS-068 插件发布 latest 与 next 同指最新版本测试用例
 description: 验证发布后 latest 与 next 统一指向本次版本、发布链路仅使用 pnpm CLI、dist-tag 同步失败不中断整批发布，以及文档与全仓检查通过。
 requirement: /requirements/FNOS-068-publish-latest-next-same-version
 plan: /plans/PLAN-FNOS-068-publish-latest-next-same-version
-status: 部分通过
+status: passed
 owner: tnnevol
 targetVersion: 10.0.1
 lastVerified: 2026-12-15
@@ -53,7 +53,7 @@ verifiedAt: 2026-12-15
 | --- | --- | --- |
 | TC-068-01 ~ TC-068-07 | 通过 | `tooling/fnos-dsh-cli` vitest 17 文件 / 169 条通过（含 `publish-tags.spec.ts`、`publish.spec.ts`、`npm-auth.spec.ts`） |
 | TC-068-08 | 通过 | 全仓 `pnpm run typecheck` 12/12、`pnpm run test` 25/25 任务（12 包 2612 条）、`pnpm run check -- --all` 退出码 0（SDD 67/67/56、i18n 9×46） |
-| 真实发布核对 | 待执行 | 需发布者确认后执行 `pnpm run publish -- --all` 并用 `pnpm dist-tag ls` 核对 latest/next |
+| 真实发布核对 | 通过 | `pnpm run publish -- --all` 发布七个插件 10.0.1；`pnpm view <包> dist-tags --json` 七个均返回 `{"latest":"10.0.1","next":"10.0.1"}`；`pnpm view <包>@10.0.1 engines.dsh` 均为 `0.3.0-rc.2` |
 
 ## 问题记录
 
@@ -61,4 +61,4 @@ verifiedAt: 2026-12-15
 
 ## 最终结论
 
-代码实现与包级用例通过：发布后 `latest` 与 `next` 统一指向本次版本，发布链路（pack/publish/whoami/dist-tag）全部使用 pnpm CLI，标签同步失败降级为警告不中断整批发布。真实 npm 发布与标签核对待发布者确认后执行，结论暂记**部分通过**。
+实现与真实发布均通过：`pnpm run publish -- --all` 发布七个插件 10.0.1 后，`latest` 与 `next` 统一指向 10.0.1；发布链路（pack/publish/whoami/dist-tag）全部使用 pnpm CLI；标签同步失败降级为警告不中断整批发布。结论**通过**。
