@@ -93,6 +93,21 @@ lastVerified: 2026-12-14
 | TC-060 | 网关反代卡片·自动识别展示（真机） | 自动识别状态与识别到的前缀可见 | 通过 | 显示「自动识别 已启用」并列出 6 个前缀：`/connect` 1 条、`/dsh-market` 66 条、`/fnos-plugins` 2 条、`/open-in-app` 3 条、`/pairing` 4 条、`/timeline` 1 条 |
 | TC-061 | 网关反代卡片·保存手动前缀（真机） | 保存成功且自动识别状态不被误降级 | 通过（修复后） | 首轮发现真实缺陷：PUT 响应的 `auto` 是字符串数组，而 GET 是识别结果对象；卡片保存后 `setAuto()` 拿到数组，`available` 为 undefined，界面立刻翻成「已关闭 / 读不到宿主路由表」，而同时 GET 仍报 `available: true`。服务端改为 PUT 也返回完整识别结果后，保存后仍显示「已启用」、无假告警，且 `paths` 正确落盘 |
 
+| TC-062 | 真实 WebSocket 转发（真机） | `/api/remote.mux` 握手成功 | 通过 | iframe 内用真实 `WebSocket` 连 DSH 会话流端点，bridge 改写为 `ws://…/app/fn-deepseek-harness/api/remote.mux` 后进入 `OPEN`。这是会话流的核心通道，握手成功说明 upgrades 表里的前缀确实被转发 |
+| TC-063 | 真实 SSE 事件流（真机） | 插件事件流可建立 | 通过 | 用真实 `EventSource` 连 `installed-updates-stream` 与网关 allowlist 事件流，均进入 `OPEN`，后者收到 `{version:1, paths:[…]}` 推送 |
+| TC-064 | 自动识别·动态生效（真机） | 装/启插件后前缀自动出现 | 通过 | 已装插件 `dshmarket` 的 66 条路由被识别为 `/dsh-market`，直接请求 `/dsh-market/api/v1/capabilities` 返回 200 + `marketVersion 1.88.2`——这是「三方插件绝对路径经网关自动代理」最直接的证据 |
+| TC-065 | 自动识别·生命周期回收（真机） | 停用插件后前缀撤销、启用后恢复 | 通过 | 停用 `dshmarket` 后 6 秒内 `/dsh-market` 从识别集合消失（6→5 个前缀）；重新启用后自动恢复（5→6），接口重新 200 |
+| TC-066 | 三层路径判定（真机） | 已识别 / 手动 / 未登记 三者行为可区分 | 通过 | 已识别：改写为 `/app/…/dsh-market/…` → 200 JSON；手动前缀但插件未装：改写为 `/app/…/dsh-taskboard/…` → 404 无 content-type（已到达 DSH）；完全未登记：`/no-such-plugin/api` 不改写 → 404 + `text/html`（宿主拦截）。三种响应特征互不相同，证明改写只对登记前缀生效 |
+| TC-067 | bridge 注入形态（真机） | 配置交接变量不残留、补丁生效 | 通过 | `xhr.open` 已被包装、`__FNOS_GATEWAY_CONFIG__` 在执行后被主动删除——`hasBridgeConfig: false` 是设计行为，不是注入失败 |
+
+| TC-068 | 授权目录·添加（真机） | 选择目录并确认授权，列表新增该目录 | 通过 | 点「添加授权目录」弹出 fnOS 选择器（我的文件/外接存储/远程挂载/他人共享/我的收藏，列 Files、fnos-fpk、harness workspace 等）；选中 `harness workspace` 后「确认授权」由禁用变可用；确认后接口 `authorized-directories` 已含该目录，重开设置可见。注：选择器渲染在 fnOS 宿主层（顶层文档），不在 DSH iframe 内 |
+| TC-069 | 授权目录·打开（真机） | 点「打开」弹出文件管理器并定位到目录 | 通过 | 程序化点击无反应（缺用户手势），用真实点击后文件管理器窗口弹出并进入 `/Files`，列出左岸、xiaomi、win11 三个目录 |
+| TC-070 | 授权目录·取消授权（真机） | 二次确认后目录被移除 | 通过 | 「取消授权」弹出 Semi 确认框（放弃/确认）；点「确认」后接口返回的目录列表里 `harness workspace` 消失，恢复为原有 5 个目录。注：确认框渲染在 body 末尾，只看设置弹框文本会误判为「点了没反应」 |
+| TC-071 | `/fn` 文件引用（真机） | 输入区 fnOS 图标打开文件面板并可插入/移除引用 | 通过 | 点输入区「文件管理」展开 `dsh-fnos-path-panel`；目录树按需加载（展开 Files 出现 fygonas/win11/左岸）；勾选节点即在输入区插入 `q44v1G_reference yAWgPa_chip` 引用 chip，取消勾选即移除——双向对账正常 |
+| TC-072 | 会话日志导出到 NAS（真机） | 菜单导出到 NAS 并生成 zip | 通过 | 更多操作 →「下载 Session 日志」→「导出到 NAS」弹目录选择；选目录并「导出」后对话框关闭，NAS 上 `/vol2/1000/Files` 实际生成 `dsh-session-session-444556ef-…-1797298222433.zip`（15252 字节） |
+| TC-073 | npm 镜像切换（真机） | 切到其它源再切回 | 通过 | 点「切换」后界面与 `/npm/mirrors` 接口都变为 `yarn`（current:true）；再用 `mirror-use` 切回 `npm`，接口确认当前源为 npm |
+| TC-074 | 依赖修复诊断（真机） | 诊断返回可修复条目 | 通过 | `dependency-repair/diagnose` 返回 `available:true` 与 4 条 `pipe-union` 范围条目，profileDirectory 指向 `/vol2/@apphome/fn-deepseek-harness/profiles/web` |
+
 ## 说明
 
 - 本地通过不等于真机验收完成；TC-021、TC-022 必须在用户通知后执行并回填证据。
