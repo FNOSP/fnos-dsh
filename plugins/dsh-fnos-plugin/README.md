@@ -4,7 +4,7 @@
 
 ## 安装
 
-插件随 `fn-deepseek-harness` 自动安装。其他 DSH 环境手动安装，要求 DSH `0.3.0-rc.1` ：
+插件随 `fn-deepseek-harness` 自动安装。其他 DSH 环境手动安装，要求 DSH `0.3.0-rc.2` ：
 
 ```sh
 dsh plugin --profile web add @tnnevol/dsh-fnos@9.0.7

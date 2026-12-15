@@ -4,7 +4,7 @@
     "node": "^24.22.3 || >=26.13.1"
   },
   "dshPluginApi": {
-    "version": "0.3.0-rc.1",
+    "version": "0.3.0-rc.2",
     "packages": [
       "@deepseek-ai/dsh-client-ui-conversation",
       "@deepseek-ai/dsh-client-ui-layout",
