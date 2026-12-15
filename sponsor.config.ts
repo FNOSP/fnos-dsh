@@ -18,6 +18,9 @@ export default defineConfig({
   cacheFile: './sponsorkit.cache.json',
 
   tiers: [
+    // 爱发电的一次性赞助/已过期订阅会被 SponsorKit 记为 monthlyDollars: -1；
+    // 必须保留一个负档位，否则 includePastSponsors 自动为 false，名单会被过滤成空图。
+    { title: '历史支持者', monthlyDollars: -1, preset: tierPresets.xs },
     { title: '支持者', preset: tierPresets.base },
     { title: '赞助者', monthlyDollars: 10, preset: tierPresets.medium },
     { title: '银牌赞助者', monthlyDollars: 50, preset: tierPresets.large },
