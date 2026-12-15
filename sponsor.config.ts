@@ -49,8 +49,8 @@ interface LayoutItem {
 async function composeSponsors(composer: SvgComposer, sponsors: Sponsorship[], config: SponsorkitConfig): Promise<void> {
   const exchangeRate = config.afdian?.exchangeRate ?? 6.5
   const weights = new Map(sponsors.map(sponsor => [sponsor, sponsorWeight(sponsor, exchangeRate)]))
-  // 以当前名单的最高金额为参考，金额最高的赞助者使用最大头像；名单为空时兜底 1。
-  const reference = Math.max(1, ...weights.values())
+  // 以当前名单的最高金额为参考，金额最高的赞助者使用最大头像；全为 0 时 avatarSize 兜底最小头像。
+  const reference = Math.max(0, ...weights.values())
   const availableWidth = composer.config.width - SIDE_PADDING * 2
 
   composer.addSpan(config.padding?.top ?? 20)
