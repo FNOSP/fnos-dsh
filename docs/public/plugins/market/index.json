@@ -42,10 +42,20 @@
           "session-log"
         ],
         "sortKeys": {
-          "npm_weekly_downloads": 4905
+          "npm_weekly_downloads": 4597
         }
       },
       "versions": [
+        {
+          "version": "9.0.7",
+          "publishTimestamp": 1797299233,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": "0.3.0-rc.1"
+          }
+        },
         {
           "version": "8.3.35",
           "publishTimestamp": 1796264499,
@@ -486,10 +496,20 @@
           "usage"
         ],
         "sortKeys": {
-          "npm_weekly_downloads": 1291
+          "npm_weekly_downloads": 790
         }
       },
       "versions": [
+        {
+          "version": "9.0.7",
+          "publishTimestamp": 1797299178,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": "0.3.0-rc.1"
+          }
+        },
         {
           "version": "8.3.35",
           "publishTimestamp": 1796264367,
@@ -982,7 +1002,7 @@
         "en": "Composite web-search provider that fails over TinyFish → Tavily → official DeepSeek, spreads requests across multiple accounts per platform, and shows platform usage on the plugin page.",
         "zh": "复合网页搜索提供方：按 TinyFish → Tavily → 官方 DeepSeek 的顺序转移，同一平台的多个账号之间轮转分摊请求，并在插件详情页展示各平台用量。"
       },
-      "icon": "icons/4a57534a0d3937f3.png",
+      "icon": "icons/071ee896a2e06391.png",
       "author": "tnnevol",
       "homepage": "https://fnapps-doc.tnnevol.cn/plugins/dsh-failover-search.html",
       "repository": {
@@ -1000,10 +1020,20 @@
           "fallback"
         ],
         "sortKeys": {
-          "npm_weekly_downloads": 1100
+          "npm_weekly_downloads": 425
         }
       },
       "versions": [
+        {
+          "version": "9.0.7",
+          "publishTimestamp": 1797299283,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": "0.3.0-rc.1"
+          }
+        },
         {
           "version": "8.3.35",
           "publishTimestamp": 1796264488,
@@ -1333,10 +1363,20 @@
           "openai-compatible"
         ],
         "sortKeys": {
-          "npm_weekly_downloads": 692
+          "npm_weekly_downloads": 340
         }
       },
       "versions": [
+        {
+          "version": "9.0.7",
+          "publishTimestamp": 1797299153,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": "0.3.0-rc.1"
+          }
+        },
         {
           "version": "8.3.35",
           "publishTimestamp": 1796264416,
@@ -1635,10 +1675,20 @@
           "design-system"
         ],
         "sortKeys": {
-          "npm_weekly_downloads": 678
+          "npm_weekly_downloads": 288
         }
       },
       "versions": [
+        {
+          "version": "9.0.7",
+          "publishTimestamp": 1797299234,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": "0.3.0-rc.1"
+          }
+        },
         {
           "version": "8.3.35",
           "publishTimestamp": 1796264466,
@@ -2019,10 +2069,20 @@
           "models"
         ],
         "sortKeys": {
-          "npm_weekly_downloads": 502
+          "npm_weekly_downloads": 158
         }
       },
       "versions": [
+        {
+          "version": "9.0.7",
+          "publishTimestamp": 1797299193,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": "0.3.0-rc.1"
+          }
+        },
         {
           "version": "8.3.35",
           "publishTimestamp": 1796264517,
@@ -2235,10 +2295,20 @@
           "models"
         ],
         "sortKeys": {
-          "npm_weekly_downloads": 469
+          "npm_weekly_downloads": 85
         }
       },
       "versions": [
+        {
+          "version": "9.0.7",
+          "publishTimestamp": 1797299397,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": "0.3.0-rc.1"
+          }
+        },
         {
           "version": "8.3.35",
           "publishTimestamp": 1796264444,
