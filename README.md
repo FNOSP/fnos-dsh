@@ -104,13 +104,13 @@ pnpm run start -- --docs
 
 如果这个项目帮到了你，欢迎通过爱发电支持开发（扫码或点击图片进入主页）：
 
-[![爱发电赞助二维码](docs/public/images/afdian-qr.png)](https://ifdian.net/a/tnnevol)
+[![爱发电赞助二维码](https://raw.githubusercontent.com/FNOSP/fnos-dsh/sponsors/afdian-qr.png)](https://ifdian.net/a/tnnevol)
 
 感谢所有通过爱发电支持本项目开发的伙伴：
 
-![赞助者名单](docs/public/images/sponsors.svg)
+![赞助者名单](https://raw.githubusercontent.com/FNOSP/fnos-dsh/sponsors/sponsors.svg)
 
-<!-- 由 SponsorKit 生成，通过 .github/workflows/sponsors.yml 每日更新 -->
+<!-- 由 SponsorKit 生成，通过 .github/workflows/sponsors.yml 每日更新；图片存放在 sponsors 分支 -->
 
 ## 开源协议
 

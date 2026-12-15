@@ -44,13 +44,25 @@ jobs:
           SPONSORKIT_AFDIAN_USER_ID: ${{ secrets.SPONSORKIT_AFDIAN_USER_ID || secrets.AFDIAN_USER_ID }}
           SPONSORKIT_AFDIAN_TOKEN: ${{ secrets.SPONSORKIT_AFDIAN_TOKEN || secrets.AFDIAN_TOKEN }}
 
-      - name: Commit sponsors image
+      - name: Publish sponsors image to orphan branch
+        # 赞助图存放在独立的 `sponsors` orphan 分支，不再向 main 提交：
+        # 避免机器人每日一次提交与人工改动冲突，也让 main 的 diff 保持干净。
+        # 产物由 sponsorkit 写到 git 忽略的 tmp/sponsors-out（见 sponsor.config.ts）。
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git pull --rebase origin main
-          git add docs/public/images/sponsors.svg
-          if ! git diff --staged --quiet; then
-            git commit -m "chore: 更新赞助者名单 [ci skip]"
-            git push
+          rm -rf tmp/sponsors-branch
+          if git show-ref --verify --quiet refs/remotes/origin/sponsors; then
+            git worktree add -B sponsors tmp/sponsors-branch origin/sponsors
+          else
+            git worktree add --orphan -b sponsors tmp/sponsors-branch
           fi
+          git -C tmp/sponsors-branch pull --rebase origin sponsors || true
+          cp tmp/sponsors-out/sponsors.svg tmp/sponsors-branch/sponsors.svg
+          git -C tmp/sponsors-branch add sponsors.svg
+          if git -C tmp/sponsors-branch diff --staged --quiet; then
+            echo "赞助者名单无变化，跳过提交"
+            exit 0
+          fi
+          git -C tmp/sponsors-branch commit -m "chore: 更新赞助者名单 [ci skip]"
+          git -C tmp/sponsors-branch push origin sponsors
