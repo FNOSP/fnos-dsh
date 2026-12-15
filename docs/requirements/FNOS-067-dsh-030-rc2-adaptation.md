@@ -2,7 +2,7 @@
 id: FNOS-067
 title: FNOS-067 DSH 0.3.0-rc.2 基线升级
 description: 把仓库运行基线、七个入库插件的依赖锚定与兼容声明从 DSH 0.3.0-rc.1 迁移到 0.3.0-rc.2，处理上游移除 cua-bundle 与实验包迁移，并在本地 DSH Web、DSH Desktop 与真实 fnOS NAS 完成应用与插件适配验收。
-status: accepted-pending-user
+status: completed
 owner: tnnevol
 targetVersion: 10.0.0
 lastVerified: 2026-12-15
@@ -14,7 +14,7 @@ lastVerified: 2026-12-15
 | --- | --- |
 | 需求编号 | FNOS-067 |
 | 提出日期 | 2026-12-15 |
-| 需求状态 | 待用户验收（基线、七插件锚定、2625 条单测与 check --all 通过；DSH Web 与 DSH Desktop 六个非 fnOS 插件真实测试通过；真实 NAS 升级安装 9.0.7 与 fnOS 插件测试通过） |
+| 需求状态 | 已完成（2026-12-15 提出人验收通过；基线、七插件锚定、2625 条单测与 check --all 通过；DSH Web 与 DSH Desktop 六个非 fnOS 插件真实测试通过；真实 NAS 升级安装 9.0.7 与 fnOS 插件测试通过） |
 | 关联计划 | [PLAN-FNOS-067 DSH 0.3.0-rc.2 基线升级](/plans/PLAN-FNOS-067-dsh-030-rc2-adaptation) |
 | 上一个基线 | DSH 0.3.0-rc.1（FNOS-066） |
 | 本次基线 | DSH 0.3.0-rc.2 |
@@ -91,3 +91,4 @@ DSH Web、DSH Desktop 验证其余插件，最后在真实 NAS 上单独验证 f
 | 日期 | 变更 |
 | --- | --- |
 | 2026-12-15 | 建立 FNOS-067，承载 DSH 0.3.0-rc.2 基线升级 |
+| 2026-12-15 | 验收通过 | 提出人验收通过，需求状态改为已完成；验收证据见[测试用例 FNOS-067](/tests/FNOS-067-dsh-030-rc2-adaptation)与[真实 fnOS NAS 验收记录](/validation/FNOS-067-nas-2026-12-15)。 |

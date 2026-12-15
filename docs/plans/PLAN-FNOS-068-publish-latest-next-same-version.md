@@ -2,7 +2,7 @@
 id: PLAN-FNOS-068
 title: PLAN-FNOS-068 插件发布 latest 与 next 同指最新版本
 description: 改造 fnos-dsh-cli publish 链路：发布成功后用 pnpm dist-tag 把 latest 与 next 都指向本次版本，鉴权自检改为 pnpm whoami，删除代际 latest 维护逻辑并更新测试与文档。
-status: accepted-pending-user
+status: completed
 owner: tnnevol
 planDate: 2026-12-15
 targetVersion: 10.0.1
@@ -16,7 +16,7 @@ lastVerified: 2026-12-15
 | 计划编号 | PLAN-FNOS-068 |
 | 计划日期 | 2026-12-15 |
 | 对应需求 | [FNOS-068 插件发布 latest 与 next 同指最新版本](/requirements/FNOS-068-publish-latest-next-same-version) |
-| 计划状态 | 实施完成（T01–T05 全部完成：七个插件已发布 10.0.1，`latest` 与 `next` 均指向 10.0.1） |
+| 计划状态 | 已完成（2026-12-15 提出人验收通过；T01–T05 全部完成：七个插件已发布 10.0.1，`latest` 与 `next` 均指向 10.0.1） |
 
 ## 当前与目标设计
 
@@ -58,3 +58,9 @@ lastVerified: 2026-12-15
 
 - 若发布时 pnpm 凭据过期，`pnpm dist-tag` 可能 401；已按降级为警告并输出补救命令处理，不中断整批发布。
 - 发布命令不删除 `rc` 标签；若历史 `rc` 仍指向旧版本，不影响 `latest`/`next` 规则。
+
+## 变更记录
+
+| 日期 | 变更 | 说明 |
+| --- | --- | --- |
+| 2026-12-15 | 验收通过 | 提出人验收通过，计划状态改为已完成；T01–T05 全部完成，七个插件 10.0.1 已发布，npm 上 `latest` 与 `next` 均为 10.0.1。发布核对结果见[测试用例 FNOS-068](/tests/FNOS-068-publish-latest-next-same-version)。 |

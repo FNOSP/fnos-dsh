@@ -2,7 +2,7 @@
 id: FNOS-067
 title: FNOS-067 DSH 0.3.0-rc.2 基线升级测试用例
 description: 验证运行基线、七插件锚定、cua-bundle 清理、依赖与全量测试、本地 DSH Web 与 DSH Desktop 非 fnOS 插件真实交互，以及真实 fnOS NAS 升级与 fnOS 插件测试。
-status: passed
+status: 通过
 owner: tnnevol
 targetVersion: 10.0.0
 lastVerified: 2026-12-15
@@ -18,7 +18,7 @@ lastVerified: 2026-12-15
 | 测试状态 | 通过（DSH Web、DSH Desktop 六个非 fnOS 插件与真实 fnOS NAS 升级及 fnOS 插件全部通过） |
 | 执行日期 | 2026-12-15 |
 | 执行环境 | 本仓库 `main` 工作区；Node.js `v24.23.0`；pnpm `11.16.0`；DSH `0.3.0-rc.2`；Chrome + chrome-devtools MCP（DSH Web）、CDP `9333`（上游开发态 DSH Desktop）、fnos-cli `fnos` profile（`192.168.124.181:5666`，`--scheme http --allow-insecure-http`）；上游检出 `fork-pj/deepseek-harness` 的 `dsh-v0.3.0-rc.2` |
-| 真实设备 | 192.168.124.181（当前安装 9.0.6 / DSH 0.3.0-rc.1，待升级） |
+| 真实设备 | 192.168.124.181（由 9.0.6 / DSH 0.3.0-rc.1 升级至 9.0.7 / DSH 0.3.0-rc.2） |
 
 ## 测试结果
 
@@ -56,6 +56,12 @@ lastVerified: 2026-12-15
 
 ## 说明
 
-- 本地通过不等于真机验收完成；TC-027～TC-029 必须在真实 NAS 上执行并回填证据。
-- DSH Desktop 测试环境曾因从当前会话继承 `DSH_PROFILE_DIR=/Users/tnnevol/.dsh/profiles/desktop` 而读取个人 profile、以及 desktop profile 缺 `dependencies` 导致插件未列出；均属测试环境配置问题，修正后通过（记录于计划 T08）。
+- TC-027～TC-029 已在真实 NAS 执行并回填证据（[真实 fnOS NAS 验收记录](/validation/FNOS-067-nas-2026-12-15)），提出人已于 2026-12-15 验收通过。
+- DSH Desktop 测试环境曾因继承指向个人 `~/.dsh/profiles/desktop` 的 `DSH_PROFILE_DIR` 而读取个人 profile、以及 desktop profile 缺 `dependencies` 导致插件未列出；均属测试环境配置问题，修正后通过（记录于计划 T08）。
 - Desktop 联网搜索需要测试账号配置，已写入项目 desktop profile 的 `cordis.patch.yml`（测试用，非仓库代码）。
+
+## 变更记录
+
+| 日期 | 变更 | 说明 |
+| --- | --- | --- |
+| 2026-12-15 | 验收通过 | 提出人验收通过，测试结论状态由待验收改为通过；状态值对齐测试用例规范（通过）。 |

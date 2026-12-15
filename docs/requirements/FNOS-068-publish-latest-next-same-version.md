@@ -2,7 +2,7 @@
 id: FNOS-068
 title: FNOS-068 插件发布 latest 与 next 同指最新版本
 description: 把插件 npm 发布后的 dist-tag 规则从「next 指向新版本、latest 按代际留在上一代」改为「latest 与 next 统一指向本次发布的版本」，发布、鉴权与 dist-tag 维护全部使用 pnpm CLI，并在发布命令中保证同步失败不中断整批发布。
-status: accepted-pending-user
+status: completed
 owner: tnnevol
 targetVersion: 10.0.1
 lastVerified: 2026-12-15
@@ -14,7 +14,7 @@ lastVerified: 2026-12-15
 | --- | --- |
 | 需求编号 | FNOS-068 |
 | 提出日期 | 2026-12-15 |
-| 需求状态 | 待用户验收（发布链路代码与单测完成；已发布七个插件 10.0.1，npm 上 `latest` 与 `next` 均为 10.0.1） |
+| 需求状态 | 已完成（2026-12-15 提出人验收通过；发布链路代码与单测完成；已发布七个插件 10.0.1，npm 上 `latest` 与 `next` 均为 10.0.1） |
 | 关联计划 | [PLAN-FNOS-068 插件发布 latest 与 next 同指最新版本](/plans/PLAN-FNOS-068-publish-latest-next-same-version) |
 | 影响插件 | 七个入库插件（`@tnnevol/dsh-codex-auth`、`@tnnevol/dsh-failover-search`、`@tnnevol/dsh-fnos`、`@tnnevol/dsh-midscene`、`@tnnevol/dsh-opencode`、`@tnnevol/dsh-semi-ui-showcase`、`@tnnevol/dsh-zcode`） |
 | 适用范围 | `tooling/fnos-dsh-cli` 的 `publish` 命令、发布前鉴权自检与发布文档 |
@@ -74,3 +74,4 @@ lastVerified: 2026-12-15
 | 日期 | 变更 |
 | --- | --- |
 | 2026-12-15 | 建立 FNOS-068：发布标签规则改为 latest 与 next 同指最新版本，全链路使用 pnpm CLI |
+| 2026-12-15 | 验收通过 | 提出人验收通过，需求状态改为已完成；七个插件 10.0.1 已发布，npm 上 `latest` 与 `next` 均为 10.0.1，确认结果见[测试用例 FNOS-068](/tests/FNOS-068-publish-latest-next-same-version)。 |

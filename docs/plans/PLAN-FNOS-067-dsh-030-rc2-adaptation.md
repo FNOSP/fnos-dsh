@@ -2,7 +2,7 @@
 id: PLAN-FNOS-067
 title: PLAN-FNOS-067 DSH 0.3.0-rc.2 基线升级
 description: 把仓库运行基线从 0.3.0-rc.1 推进到 0.3.0-rc.2：catalog 三段、安装回调常量、七插件锚定、移除 cua-bundle 引用、依赖重装与全量验证；在本地 DSH Web、DSH Desktop 验证六个非 fnOS 插件，最后在真实 NAS 上单独测试 fnOS 插件。
-status: accepted-pending-user
+status: completed
 owner: tnnevol
 planDate: 2026-12-15
 targetVersion: 10.0.0
@@ -16,7 +16,7 @@ lastVerified: 2026-12-15
 | 计划编号 | PLAN-FNOS-067 |
 | 计划日期 | 2026-12-15 |
 | 对应需求 | [FNOS-067 DSH 0.3.0-rc.2 基线升级](/requirements/FNOS-067-dsh-030-rc2-adaptation) |
-| 计划状态 | 实施完成（T01–T10 完成；T11 文档与版本收尾；真实 NAS 9.0.7 升级与 fnOS 插件测试通过） |
+| 计划状态 | 已完成（2026-12-15 提出人验收通过；T01–T12 全部完成：真实 NAS 9.0.7 升级与 fnOS 插件测试通过，T11 文档与版本收尾，T12 推送 main 与 v10.0.1） |
 
 ## 计划目标
 
@@ -131,3 +131,9 @@ lastVerified: 2026-12-15
 | Desktop 测试读取个人 profile | 测试结果无效 | 启动前 `env -u DSH_PROFILE_DIR`，确认宿主 `DSH_HOME=<repo>/.dsh` |
 | NAS 升级覆盖既有数据 | 用户数据丢失 | 升级保留 profile 与数据；升级前确认应用中心流程与备份 |
 | fnOS 插件在非 fnOS 环境只验证加载 | 真机行为未覆盖 | T09–T10 在真实 NAS 单独执行 |
+
+## 变更记录
+
+| 日期 | 变更 | 说明 |
+| --- | --- | --- |
+| 2026-12-15 | 验收通过 | 提出人验收通过，计划状态改为已完成；T01–T12 全部完成（含文档与版本收尾、main 与 v10.0.1 推送）。测试证据见[测试用例 FNOS-067](/tests/FNOS-067-dsh-030-rc2-adaptation)与[真实 fnOS NAS 验收记录](/validation/FNOS-067-nas-2026-12-15)。 |
