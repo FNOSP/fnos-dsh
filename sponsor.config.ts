@@ -1,12 +1,11 @@
 import { defineConfig, generateBadge, partitionTiers, tierPresets } from 'sponsorkit'
 import type { BadgePreset, Sponsorship, SponsorkitConfig, SvgComposer, Tier } from 'sponsorkit'
 
-// 头像边长随金额连续缩放：金额越大头像越大。
-// 以金牌档位 100 美元为参考上限，超出后封顶；无累计金额的历史支持者用小头像兜底。
+// 头像边长随金额连续缩放：金额越大头像越大，当前名单里金额最高的赞助者使用最大头像。
+// 无累计金额的历史支持者用小头像兜底。
 const MIN_AVATAR = 40
 const MAX_AVATAR = 96
 const PAST_AVATAR = 28
-const TOP_WEIGHT = 100
 const H_GAP = 16
 const ROW_GAP = 16
 const SIDE_PADDING = 30
@@ -50,7 +49,8 @@ interface LayoutItem {
 async function composeSponsors(composer: SvgComposer, sponsors: Sponsorship[], config: SponsorkitConfig): Promise<void> {
   const exchangeRate = config.afdian?.exchangeRate ?? 6.5
   const weights = new Map(sponsors.map(sponsor => [sponsor, sponsorWeight(sponsor, exchangeRate)]))
-  const reference = Math.max(TOP_WEIGHT, ...weights.values())
+  // 以当前名单的最高金额为参考，金额最高的赞助者使用最大头像；名单为空时兜底 1。
+  const reference = Math.max(1, ...weights.values())
   const availableWidth = composer.config.width - SIDE_PADDING * 2
 
   composer.addSpan(config.padding?.top ?? 20)
