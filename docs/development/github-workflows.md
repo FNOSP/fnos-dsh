@@ -4,11 +4,12 @@
 
 ## 工作流总览
 
-当前自动化分成三条路径：
+当前自动化分成四条路径：
 
 - `v*` Tag 触发发布链路，构建 FPK 并发布 GitHub Release。
 - Pull Request 或手动触发质量链路，检查 SDD、文档、共享包和 harness 插件。
 - `v*` Tag 或手动触发文档部署链路，构建并部署 VitePress。
+- 定时、手动或 `afdian-order` 事件触发赞助者名单更新，结果写入 `sponsors` orphan 分支。
 
 ```mermaid
 flowchart TD
@@ -192,6 +193,15 @@ flowchart LR
 | `build-app.yml` | 仅 `workflow_call` | 构建 Gateway、构建 Harness FPK | `release_tag`、`release_id` |
 | `deploy-docs.yml` | `v*` Tag / 手动 | 构建 VitePress 并部署 GitHub Pages | `DOCS_BASE=/` |
 | `sdd-check.yml` | Pull Request / 手动 | 执行完整 SDD、文档、包和 harness 插件检查 | 变更路径 |
+| `sponsors.yml` | 定时 / 手动 / `afdian-order` 事件 | 生成赞助者名单 SVG 并提交到 `sponsors` orphan 分支 | 爱发电 Secret |
+
+### 赞助图分支
+
+赞助二维码 `afdian-qr.png` 与 SponsorKit 生成的 `sponsors.svg` 存放在独立的 `sponsors` orphan 分支，主分支不再保存副本：
+
+- main 的 `README.md` 以 `raw.githubusercontent.com` 地址引用两张图；
+- `sponsors.yml` 只改动 `sponsors` 分支，不再向 main 提交，因此不会与人工提交冲突；
+- 本地没有该分支时，`git fetch origin sponsors` 可取到。
 
 ## 发布链路
 

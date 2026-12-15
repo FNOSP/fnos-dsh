@@ -22,6 +22,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # 需要读到远端 `sponsors` orphan 分支，默认浅克隆取不到
+          fetch-depth: 0
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
