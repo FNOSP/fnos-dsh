@@ -10,8 +10,7 @@ afterEach(async () => {
 const mocks = vi.hoisted(() => ({
   runCommand: vi.fn(),
   execFile: vi.fn(),
-  maintainLatestTag: vi.fn(),
-  npmDistTag: vi.fn(async () => undefined),
+  syncReleaseTags: vi.fn(),
   askPublishPlugins: vi.fn(),
   readFile: vi.fn(),
   checkPublishAuth: vi.fn(),
@@ -45,14 +44,9 @@ vi.mock('../src/config/targets.js', () => ({
     targets.find(target => target.value === alias || target.name === alias)),
 }))
 vi.mock('../src/core/process.js', () => ({ runCommand: mocks.runCommand }))
-vi.mock('../src/commands/publish-latest.js', () => ({
-  maintainLatestTag: mocks.maintainLatestTag,
-  // 发布流程在**发布前**读一次 next/rc（`npm publish --tag next` 会立刻移走 next，
-  // 事后读到的不是「发布前的 next」）。用例里默认取不到即可，走代际兜底。
-  npmDistTag: mocks.npmDistTag,
-}))
+vi.mock('../src/commands/publish-tags.js', () => ({ syncReleaseTags: mocks.syncReleaseTags }))
 vi.mock('../src/ui/prompts.js', () => ({ askPublishPlugins: mocks.askPublishPlugins }))
-// 发布前的 npm 登录自检单独有用例（tests/npm-auth.spec.ts）；这里默认放行。
+// 发布前的 pnpm 登录自检单独有用例（tests/npm-auth.spec.ts）；这里默认放行。
 vi.mock('../src/core/npm-auth.js', () => ({ checkPublishAuth: mocks.checkPublishAuth }))
 // 发布流程先用 `pnpm pack` 出产物再校验（只有 pnpm 会解析 catalog:），用例里用假产物替代。
 vi.mock('node:child_process', async importOriginal => ({
@@ -66,13 +60,13 @@ vi.mock('node:fs/promises', async importOriginal => ({
 
 const { runPublish } = await import('../src/commands/publish.js')
 
-describe('publish：latest 维护失败不中断整批发布', () => {
-  // 实测背景：`dist-tag` 需要写权限，而 `pnpm publish` 有浏览器授权兜底、`npm dist-tag`
-  // 没有——凭据过期时只有后者 401。该失败曾中断循环，导致本批其余插件根本没被发布，
-  // 而它们本可以成功。包已发出，dist-tag 是事后可补的动作，不该拖垮发布本身。
+describe('publish：latest/next 同步失败不中断整批发布', () => {
+  // 实测背景：`dist-tag` 需要写权限，凭据过期时可能 401。该失败曾中断循环，导致本批
+  // 其余插件根本没被发布——而它们本可以成功。包已发出，dist-tag 是事后可补的动作，
+  // 不该拖垮发布本身。
   beforeEach(() => {
     vi.clearAllMocks()
-    mocks.checkPublishAuth.mockResolvedValue({ ok: true, message: 'npm 已登录：tester' })
+    mocks.checkPublishAuth.mockResolvedValue({ ok: true, message: 'pnpm 已登录：tester' })
     mocks.askPublishPlugins.mockResolvedValue(targets)
     mocks.runCommand.mockResolvedValue(undefined)
     mocks.readFile.mockResolvedValue(JSON.stringify({ name: 'x', version: '1.2.3' }))
@@ -98,44 +92,44 @@ describe('publish：latest 维护失败不中断整批发布', () => {
     })
   })
 
-  it('某个插件的 latest 维护抛错时，仍发布其余插件且不抛出', async () => {
-    mocks.maintainLatestTag
-      .mockRejectedValueOnce(new Error('npm error code E401'))
+  it('某个插件的 dist-tag 同步抛错时，仍发布其余插件且不抛出', async () => {
+    mocks.syncReleaseTags
+      .mockRejectedValueOnce(new Error('pnpm error code E401'))
       .mockResolvedValueOnce(undefined)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
     await expect(runPublish([])).resolves.toBeUndefined()
 
-    // 两个插件都执行了 `pnpm run publish:next`
+    // 两个插件都执行了 `pnpm pack` + `pnpm publish`
     expect(mocks.runCommand).toHaveBeenCalledTimes(2)
     const published = mocks.runCommand.mock.calls.map(call => String(call[2]))
     expect(published.some(dir => dir.includes('dsh-codebuddy-plugin'))).toBe(true)
     expect(published.some(dir => dir.includes('dsh-codex-auth-plugin'))).toBe(true)
-    // 第二个插件的维护仍被调用（循环没有在第一处断掉）
-    expect(mocks.maintainLatestTag).toHaveBeenCalledTimes(2)
+    // 第二个插件的同步仍被调用（循环没有在第一处断掉）
+    expect(mocks.syncReleaseTags).toHaveBeenCalledTimes(2)
     // 失败被降级为警告，并给出可执行的补救命令
     const warnings = warn.mock.calls.flat().join('\n')
     expect(warnings).toContain('不影响本次发布')
-    expect(warnings).toContain('npm dist-tag add @tnnevol/dsh-codebuddy@1.2.3 latest')
+    expect(warnings).toContain('pnpm dist-tag add @tnnevol/dsh-codebuddy@1.2.3 latest')
+    expect(warnings).toContain('pnpm dist-tag add @tnnevol/dsh-codebuddy@1.2.3 next')
     warn.mockRestore()
   })
 
-  it('npm 未登录时一个包都不发，并抛出指引', async () => {
-    // 放在首个包之前检查：否则错误发生在第一个包上，而 npm 对无权限的 PUT 回 E404，
-    // 会被误读成「包不存在」。
+  it('pnpm 未登录时一个包都不发，并抛出指引', async () => {
+    // 放在首个包之前检查：否则错误发生在第一个包上，容易把凭据问题误读成「包不存在」。
     mocks.checkPublishAuth.mockResolvedValue({
       ok: false,
-      message: 'npm 未登录，但 pnpm 已登录（better-vae）\n  npm config set ...',
+      message: 'pnpm 未登录或无法确认登录状态。发布链路使用 pnpm，请先登录：\n  pnpm login --registry ...',
     })
 
-    await expect(runPublish([])).rejects.toThrow('pnpm 已登录')
+    await expect(runPublish([])).rejects.toThrow('pnpm 未登录')
     expect(mocks.runCommand).not.toHaveBeenCalled()
   })
 
   it('发布本身失败时仍然抛出（不吞掉真正的失败）', async () => {
-    mocks.runCommand.mockRejectedValueOnce(new Error('npm publish 失败'))
+    mocks.runCommand.mockRejectedValueOnce(new Error('pnpm publish 失败'))
 
-    await expect(runPublish([])).rejects.toThrow('npm publish 失败')
+    await expect(runPublish([])).rejects.toThrow('pnpm publish 失败')
   })
 })
 
@@ -170,6 +164,7 @@ describe('publish：--all 一次性发布全部插件', () => {
     const published = mocks.runCommand.mock.calls.filter(call => call[0] === 'pnpm')
     expect(published).toHaveLength(1)
     expect(String(published[0]?.[2])).toContain('dsh-codex-auth-plugin')
+    expect(mocks.syncReleaseTags).toHaveBeenCalledWith('@tnnevol/dsh-codex-auth', '1.2.3')
     expect(mocks.askPublishPlugins).not.toHaveBeenCalled()
   })
 

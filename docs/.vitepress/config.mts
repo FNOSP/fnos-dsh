@@ -480,6 +480,10 @@ const requirementsSidebar = [
         text: 'FNOS-067 DSH 0.3.0-rc.2 基线升级',
         link: '/requirements/FNOS-067-dsh-030-rc2-adaptation'
       },
+      {
+        text: 'FNOS-068 插件发布 latest 与 next 同指最新版本',
+        link: '/requirements/FNOS-068-publish-latest-next-same-version'
+      },
       ]
   }
 ]
@@ -721,6 +725,10 @@ const plansSidebar = [
         text: 'PLAN-FNOS-067 DSH 0.3.0-rc.2 基线升级',
         link: '/plans/PLAN-FNOS-067-dsh-030-rc2-adaptation'
       },
+      {
+        text: 'PLAN-FNOS-068 插件发布 latest 与 next 同指最新版本',
+        link: '/plans/PLAN-FNOS-068-publish-latest-next-same-version'
+      },
     ]
   }
 ]
@@ -926,6 +934,10 @@ const testsSidebar = [
       {
         text: 'FNOS-067 DSH 0.3.0-rc.2 基线升级',
         link: '/tests/FNOS-067-dsh-030-rc2-adaptation'
+      },
+      {
+        text: 'FNOS-068 插件发布 latest 与 next 同指最新版本',
+        link: '/tests/FNOS-068-publish-latest-next-same-version'
       },
     ]
   }

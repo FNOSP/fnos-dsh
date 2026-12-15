@@ -112,5 +112,6 @@ flowchart TD
 | PLAN-FNOS-065 | [插件路由同源判定误拒修复](/plans/PLAN-FNOS-065-plugin-route-origin-trust) | 实施完成（T1–T3：三插件判定改为只比网关改写后的 host、补回归用例并改正 ZCode 固化期望；包级 384 / 171 / 139 条与 typecheck、lint、构建通过；本地实例网关形态退出登录 200；T4 真实 fnOS 远程域名验证待执行） |
 | PLAN-FNOS-066 | [DSH 0.3.0-rc.1 基线升级](/plans/PLAN-FNOS-066-dsh-030-rc1-adaptation) | 实施完成（T01–T20 完成；T17 DSH Web Chrome 真实交互通过并修复 failover 路由 400；T21 真实 NAS 与 DSH Desktop 等待用户通知） |
 | PLAN-FNOS-067 | [DSH 0.3.0-rc.2 基线升级](/plans/PLAN-FNOS-067-dsh-030-rc2-adaptation) | 实施完成（T01–T10 完成；真实 NAS 升级 9.0.7 与 fnOS 插件测试通过；T11 文档与版本收尾） |
+| PLAN-FNOS-068 | [插件发布 latest 与 next 同指最新版本](/plans/PLAN-FNOS-068-publish-latest-next-same-version) | 实施中（T01–T04 完成；T05 真实发布核对待执行） |
 
 只有进入当前实施阶段的需求功能才应在本页建立计划。未排期的 P2、后续计划和待确认功能保留在需求清单中。

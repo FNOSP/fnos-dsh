@@ -8,7 +8,7 @@ import { optionValue } from '../core/args.js'
 import { NPM_OFFICIAL_REGISTRY } from '../core/npm-registry.js'
 import { runCommand } from '../core/process.js'
 import { addBooleanArgs, addOptionalValueArg } from '../core/command-args.js'
-import { maintainLatestTag, npmDistTag } from './publish-latest.js'
+import { syncReleaseTags } from './publish-tags.js'
 import { askPublishPlugins } from '../ui/prompts.js'
 import { regenerateMarketIndex } from '../core/market-index.js'
 import { checkPublishAuth } from '../core/npm-auth.js'
@@ -67,7 +67,7 @@ async function publishedVersion(packageDirectory: string): Promise<string | unde
  * ```
  *
  * 本机工作区里一切正常（`catalog:` 能解析），**只有外部消费者会炸** —— 最糟的暴露位置。
- * 因此这里先 pack 再校验，最后才交给 `npm publish`：pack 保证协议被解析，校验保证
+ * 因此这里先 pack 再校验，最后才交给 `pnpm publish`：pack 保证协议被解析，校验保证
  * 将来换任何打包方式都不会再把这类产物发出去。
  * @param packageDirectory 插件包目录。
  * @returns 产物 `.tgz` 的绝对路径。
@@ -132,17 +132,17 @@ export async function runPublish(args: string[]): Promise<void> {
   if (targets === undefined) return
 
   /**
-   * 发布前先确认 npm 已登录。
+   * 发布前先确认 pnpm 已登录。
    *
    * 放在「选完插件之后、开始逐个发布之前」：此时用户已经表达了意图，而任何包都还没
-   * 发出去——失败发生在第一个包上时最迷惑（npm 对无权限的 PUT 回 E404 而不是 401）。
+   * 发出去——失败发生在第一个包上时最迷惑。
    */
   const auth = await checkPublishAuth()
   if (!auth.ok) {
     throw new Error(auth.message)
   }
 
-  // 逐个发布，不并发：同时启动会让 npm 在每个包上各弹一次 Web 授权，而第一个凭据
+  // 逐个发布，不并发：同时启动会让 pnpm 在每个包上各弹一次 Web 授权，而第一个凭据
   // 还没落盘，于是同一个 registry 账号被反复要求授权。
   for (const target of targets) {
     const packageDirectory = join(repositoryRoot, dirname(target.path))
@@ -153,35 +153,27 @@ export async function runPublish(args: string[]): Promise<void> {
     // npm 的打包器不认识它。这里先 `pnpm pack` 出产物，`pnpm publish <tarball>` 直接
     // 上传这份产物——两者都由 pnpm 处理，不存在协议泄漏。
     //
-    // **发布前**捕获 next/rc：一旦发布成功，next 就指向新版本，事后读到的不是
-    // 「发布前的 next」。这两个值决定 latest 的落点。
-    //
     // **显式指定官方源**：本机常配了镜像，发布必须打到官方 registry（见
     // `core/npm-registry.ts`）。
-    const before = {
-      next: await npmDistTag(target.name, 'next'),
-      rc: await npmDistTag(target.name, 'rc'),
-    }
     const tarball = await packForPublish(packageDirectory)
     await runCommand(
       'pnpm',
       ['publish', tarball, '--no-git-checks', '--tag', 'next', '--access', 'public', '--registry', NPM_OFFICIAL_REGISTRY],
       packageDirectory,
     )
-    // 发布后按代际规则维护 `latest`——新代际首版指向上一代最新稳定版，同代际迭代不动（FNOS-012-04）。
+    // 发布后把 `latest` 与 `next` 统一指向本次发布的版本（FNOS-068）。
     //
-    // 维护**失败不得中断整批发布**：`dist-tag` 需要写权限，而 `npm publish` 有浏览器
-    // 授权兜底、`npm dist-tag` 没有，凭据过期时只有后者会 401。实测该失败曾中断循环，
-    // 导致本批其余插件根本没被发布——而它们本可以成功。包已经发出去了，dist-tag 是
-    // 事后可补的动作，因此这里降级为警告并给出可直接执行的补救命令。
+    // 同步**失败不得中断整批发布**：包已经发出去了，dist-tag 是事后可补的动作；
+    // 凭据过期时 dist-tag 可能 401。这里降级为警告并给出可直接执行的补救命令。
     const version = await publishedVersion(packageDirectory)
     if (version === undefined) continue
     try {
-      await maintainLatestTag(target.name, version, before)
+      await syncReleaseTags(target.name, version)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
-      console.warn(`  latest: 维护失败（不影响本次发布）：${message.split('\n')[0]}`)
-      console.warn(`  可稍后手动校正：npm dist-tag add ${target.name}@${version} latest`)
+      console.warn(`  latest/next: 同步失败（不影响本次发布）：${message.split('\n')[0]}`)
+      console.warn(`  可稍后手动校正：pnpm dist-tag add ${target.name}@${version} latest --registry ${NPM_OFFICIAL_REGISTRY}`)
+      console.warn(`                 pnpm dist-tag add ${target.name}@${version} next --registry ${NPM_OFFICIAL_REGISTRY}`)
     }
   }
 
@@ -192,7 +184,7 @@ export async function runPublish(args: string[]): Promise<void> {
 
 program
   .command('publish')
-  .description('Publish DSH plugins to npm using the next dist-tag')
+  .description('Publish DSH plugins to npm using pnpm, then point latest and next at the released version')
   .option('--plugin [plugin]', 'publish one plugin, or prompt for plugins')
   .option('--all', 'publish every plugin without prompting (for CI and non-interactive runs)')
   .option('--skip-market-index', 'do not regenerate the plugin market index after publishing')

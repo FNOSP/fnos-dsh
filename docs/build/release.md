@@ -25,7 +25,7 @@ v5.0.7
 
 ## 发布 npm 插件
 
-当前 npm 发布仅支持 `next` dist-tag。三种入口：
+发布统一使用 pnpm CLI：`pnpm pack` 打包、`pnpm publish` 上传、`pnpm dist-tag` 维护标签、`pnpm whoami` 鉴权自检。三种入口：
 
 ```bash
 pnpm run publish                        # 交互多选要发布的插件
@@ -36,7 +36,7 @@ pnpm run publish -- --all --skip-market-index   # 跳过收尾的索引同步
 
 `--all` 与 `--plugin` 同时给出会**直接报错**，不会静默取其一——静默选择会让人以为「只发了指定的那个」而实际发了全部，这类误发无法撤回。
 
-选定后逐个**串行**发布（不并发：同时启动会让 `pnpm` 在每个包上各弹一次授权，而首个凭据尚未落盘）。每个包先 `pnpm pack` 出产物并校验 `catalog:` 已解析，再交给 **`pnpm publish`** 上传这份产物。共享的 `dsh-semi-ui` 包不参与发布。
+选定后逐个**串行**发布（不并发：同时启动会让 `pnpm` 在每个包上各弹一次授权，而首个凭据尚未落盘）。每个包先 `pnpm pack` 出产物并校验 `catalog:` 已解析，再交给 **`pnpm publish --tag next`** 上传这份产物；**发布成功后 `latest` 与 `next` 统一指向刚发布的版本**（FNOS-068），通过 `pnpm dist-tag add` 写入。共享的 `dsh-semi-ui` 包不参与发布。
 
 ### 发布只认 pnpm 凭据，且只打官方源
 
@@ -50,12 +50,12 @@ pnpm run publish -- --all --skip-market-index   # 跳过收尾的索引同步
 「could not be found or you do not have permission」——看起来像包不存在。现在不再有这种
 分裂：**发布前只自检 pnpm**，未登录时一个包都不发并给出登录指引。
 
-**registry 一律钉死官方源**。发布链路上的 `publish`、`view`、`dist-tag`、`whoami` 都显式
+**registry 一律钉死官方源**。发布链路上的 `publish`、`dist-tag`、`whoami` 都显式
 带 `--registry https://registry.npmjs.org/`，不读当前目录的 `.npmrc`：
 
 - 镜像是只读缓存，`publish` 打过去会失败；
-- 即便发布成功，若读 dist-tag 走镜像、写 dist-tag 走官方，`latest` 的判定会基于两份
-  不同步的数据，表现为「刚发布却认为 latest 还是旧版」。
+- 即便发布成功，若读 dist-tag 走镜像、写 dist-tag 走官方，标签判定会基于两份
+  不同步的数据，表现为「刚发布却认为最新版还是旧版」。
 
 ### 插件市场索引由发布命令自动同步
 
@@ -69,32 +69,26 @@ tarball 产出，不随源码或 `pnpm publish` 自动变化。发布命令在�
 - **成功判据是「索引文件真被改动」而不是退出码**：pnpm 在没有任何项目匹配 filter 时也以 0 退出，
   只看退出码会把「命令成功、索引没变」误报成同步完成。
 - 离线或不需要时用 `--skip-market-index` 跳过。
-- 仓库测试守住一致性：索引里每个插件的最高版本必须等于 npm 上该插件的 `next` 标签，落后即失败并提示重新生成（见 [插件市场索引](/plugins/market)）。
+- 仓库测试守住一致性：索引里每个插件的最高版本必须等于 npm 上该插件的 `next` 标签（`latest` 与 `next` 同指最新版本，见下节），落后即失败并提示重新生成（见 [插件市场索引](/plugins/market)）。
 
-### `latest` dist-tag 由发布命令自动维护（FNOS-012-04）
+### `latest` 与 `next` 统一指向最新版本（FNOS-068）
 
-npm 的 `latest` 只在无 tag 发布时才会移动，而本仓库只发 `next`——不维护的话
-`latest` 会长期停在历史版本，`npm i <包>` 默认装到旧版。发布命令在每个插件
-`publish:next` 成功后按**代际规则**自动维护 `latest`，无需发布后手动设置：
+**规则（取代 FNOS-012-04 的代际规则）**：每次发布成功后，`latest` 与 `next` 都指向本次发布的版本，
+`npm i <包>` 与 `npm i <包>@next` 得到同一版本。发布命令在每个插件 `pnpm publish` 成功后执行
+`pnpm dist-tag add <包名>@<版本> latest` 与 `pnpm dist-tag add <包名>@<版本> next`（`--registry` 官方源），
+输出 `latest/next: <版本>` 一行，可审计。
 
-- 版本形态固定为 `<上游版本>.<修订>`（如 `0.2.0-rc.2.0`），**代际** = 去掉最后
-  一个修订段的前缀（`0.2.0-rc.2.0` 与 `0.2.0-rc.2.1` 同代际）。
-- **新代际首版**发布时：`latest` 自动指向**上一代最新稳定版**（从 npm 已知版本
-  解析），`pnpm run publish` 的输出会打印该变更，可审计。
-- **同代际迭代版**：不动 `latest`，只更新 `next`。
-
-发布输出出现 `latest: skip` 时说明当次未校正（离线、npm view 不可用或没有上一
-代），此时按需手工校正。应急命令（`dist-tag set` 不是有效子命令）：
+- 不再按代际把 `latest` 留在上一代稳定版；历史版本仍可由精确版本号安装。
+- 判定与写入全部用 pnpm CLI，不使用 npm CLI（`pnpm dist-tag` 支持 `ls` / `add` / `rm`）。
+- 同步失败（如凭据过期 401）**不中断整批发布**，降级为警告并打印可直接执行的补救命令：
 
 ```bash
-npm dist-tag add <包名>@<版本> latest   # 校正（幂等，可重复执行）
-npm dist-tag ls <包名>                  # 查看全部 dist-tags
-npm dist-tag rm <包名> <tag>            # 移除误加的 tag
+pnpm dist-tag add <包名>@<版本> latest --registry https://registry.npmjs.org/
+pnpm dist-tag add <包名>@<版本> next --registry https://registry.npmjs.org/
+pnpm dist-tag ls <包名> --registry https://registry.npmjs.org/
 ```
 
-备选方式：`pnpm publish --tag latest` 在发布那一刻直接指定；registry HTTP
-`PUT /-/package/<pkg>/dist-tags`（body 为完整 dist-tags JSON，需 Bearer token）
-适合脚本化批处理。
+`rc` 标签不再由发布命令维护，保持线上现状。
 
 ### 发布前复核产物（FNOS-012-05）
 
