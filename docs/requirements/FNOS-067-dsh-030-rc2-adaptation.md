@@ -2,7 +2,7 @@
 id: FNOS-067
 title: FNOS-067 DSH 0.3.0-rc.2 基线升级
 description: 把仓库运行基线、七个入库插件的依赖锚定与兼容声明从 DSH 0.3.0-rc.1 迁移到 0.3.0-rc.2，处理上游移除 cua-bundle 与实验包迁移，并在本地 DSH Web、DSH Desktop 与真实 fnOS NAS 完成应用与插件适配验收。
-status: in-progress
+status: accepted-pending-user
 owner: tnnevol
 targetVersion: 10.0.0
 lastVerified: 2026-12-15
@@ -14,7 +14,7 @@ lastVerified: 2026-12-15
 | --- | --- |
 | 需求编号 | FNOS-067 |
 | 提出日期 | 2026-12-15 |
-| 需求状态 | 实施中（本地 Web / Desktop 真实测试通过；真实 NAS 升级与 fnOS 插件测试待完成） |
+| 需求状态 | 待用户验收（基线、七插件锚定、2625 条单测与 check --all 通过；DSH Web 与 DSH Desktop 六个非 fnOS 插件真实测试通过；真实 NAS 升级安装 9.0.7 与 fnOS 插件测试通过） |
 | 关联计划 | [PLAN-FNOS-067 DSH 0.3.0-rc.2 基线升级](/plans/PLAN-FNOS-067-dsh-030-rc2-adaptation) |
 | 上一个基线 | DSH 0.3.0-rc.1（FNOS-066） |
 | 本次基线 | DSH 0.3.0-rc.2 |

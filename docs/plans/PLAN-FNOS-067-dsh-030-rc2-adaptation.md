@@ -2,7 +2,7 @@
 id: PLAN-FNOS-067
 title: PLAN-FNOS-067 DSH 0.3.0-rc.2 基线升级
 description: 把仓库运行基线从 0.3.0-rc.1 推进到 0.3.0-rc.2：catalog 三段、安装回调常量、七插件锚定、移除 cua-bundle 引用、依赖重装与全量验证；在本地 DSH Web、DSH Desktop 验证六个非 fnOS 插件，最后在真实 NAS 上单独测试 fnOS 插件。
-status: in-progress
+status: accepted-pending-user
 owner: tnnevol
 planDate: 2026-12-15
 targetVersion: 10.0.0
@@ -16,7 +16,7 @@ lastVerified: 2026-12-15
 | 计划编号 | PLAN-FNOS-067 |
 | 计划日期 | 2026-12-15 |
 | 对应需求 | [FNOS-067 DSH 0.3.0-rc.2 基线升级](/requirements/FNOS-067-dsh-030-rc2-adaptation) |
-| 计划状态 | 实施中（T01–T08 完成；T09–T12 真实 NAS 与验收收尾进行中） |
+| 计划状态 | 实施完成（T01–T10 完成；T11 文档与版本收尾；真实 NAS 9.0.7 升级与 fnOS 插件测试通过） |
 
 ## 计划目标
 

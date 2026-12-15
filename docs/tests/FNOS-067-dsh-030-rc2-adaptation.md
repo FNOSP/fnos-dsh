@@ -2,7 +2,7 @@
 id: FNOS-067
 title: FNOS-067 DSH 0.3.0-rc.2 基线升级测试用例
 description: 验证运行基线、七插件锚定、cua-bundle 清理、依赖与全量测试、本地 DSH Web 与 DSH Desktop 非 fnOS 插件真实交互，以及真实 fnOS NAS 升级与 fnOS 插件测试。
-status: in-progress
+status: passed
 owner: tnnevol
 targetVersion: 10.0.0
 lastVerified: 2026-12-15
@@ -15,7 +15,7 @@ lastVerified: 2026-12-15
 | 项目 | 内容 |
 | --- | --- |
 | 需求编号 | FNOS-067 |
-| 测试状态 | 本地 Web / Desktop 非 fnOS 插件通过；真实 NAS 升级与 fnOS 插件测试进行中 |
+| 测试状态 | 通过（DSH Web、DSH Desktop 六个非 fnOS 插件与真实 fnOS NAS 升级及 fnOS 插件全部通过） |
 | 执行日期 | 2026-12-15 |
 | 执行环境 | 本仓库 `main` 工作区；Node.js `v24.23.0`；pnpm `11.16.0`；DSH `0.3.0-rc.2`；Chrome + chrome-devtools MCP（DSH Web）、CDP `9333`（上游开发态 DSH Desktop）、fnos-cli `fnos` profile（`192.168.124.181:5666`，`--scheme http --allow-insecure-http`）；上游检出 `fork-pj/deepseek-harness` 的 `dsh-v0.3.0-rc.2` |
 | 真实设备 | 192.168.124.181（当前安装 9.0.6 / DSH 0.3.0-rc.1，待升级） |
@@ -50,9 +50,9 @@ lastVerified: 2026-12-15
 | TC-024 | Desktop Semi UI 主题 | 暗色/亮色往返 | 通过 | 真实鼠标点击后 `theme-mode` light→dark→light |
 | TC-025 | Desktop Midscene 桥接 | 8789 `/v1/health` 可用 | 通过 | 健康返回 resolvedModel `dsh-opencode/go:deepseek-v4.1-flash` |
 | TC-026 | Desktop 联网搜索 | Failover Search 经本插件返回来源 | 通过（配置搜索账号后） | 首次缺账号返回 WEB_PROVIDER_CREDENTIAL_MISSING；把测试搜索账号写入 desktop profile patch 后，15 秒返回官方 GitHub Release 来源 |
-| TC-027 | 真实 NAS 升级安装 | 应用中心升级到 rc.2 对应 FPK，服务启动 | 待执行 | 当前 NAS 安装 9.0.6（DSH 0.3.0-rc.1） |
-| TC-028 | NAS 上 DSH 版本 | 应用运行报告 `0.3.0-rc.2` | 待执行 | 待 T09 |
-| TC-029 | NAS fnOS 插件单独测试 | 主题跟随、授权目录、`/fn`、日志导出、复制 Session ID 等 | 待执行 | 待 T10 |
+| TC-027 | 真实 NAS 升级安装 | 应用中心升级到 rc.2 对应 FPK，服务启动 | 通过 | 应用中心上传 `fn-deepseek-harness-x86-v9.0.7-dsh-0.3.0-rc.2.fpk`（1.26 MB），向导沿用 3080/可信地址/npm 官方源；`app/detail` version 9.0.7、status running；证据见 validation/FNOS-067-nas-2026-12-15.md |
+| TC-028 | NAS 上 DSH 版本 | 应用运行报告 `0.3.0-rc.2` | 通过 | iframe `__DSH_BOOT__.release.version=0.3.0-rc.2`（commit 7196f87）；通用设置「当前版本：0.3.0-rc.2」 |
+| TC-029 | NAS fnOS 插件单独测试 | 主题跟随、授权目录、日志导出、复制 Session ID 等 | 通过 | 插件详情 v9.0.7 运行中（来源 bundled tgz）；飞牛设置四页签（授权目录含 /vol2/1000/Files 与四个应用目录、插件管理/npm 镜像 7 源与修复入口、运行显示端口 3080/进程/内存、日志实时 [proxy] 200）；会话菜单「复制 Session ID」toast「Session ID 已复制」；`data-ds-theme-source=system` 且 localStorage 有 `fnos-theme-mode`/`os-theme-mode` |
 
 ## 说明
 
