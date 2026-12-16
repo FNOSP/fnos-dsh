@@ -10,7 +10,7 @@
  */
 import { createServer, isIPv4, isIPv6 } from 'node:net'
 import { networkInterfaces } from 'node:os'
-import { parseDshWebPort, formatTrustedAuthority, isValidWebHost, parseDshWebEnvText, serializeDshWebEnvText, type DshWebEnvValues } from '../config/dsh-web-config.ts'
+import { DSH_WEB_DEFAULTS_REVISION, DSH_WEB_DEFAULTS_REVISION_KEY, DSH_WEB_ENV_KEYS, formatTrustedAuthority, isValidWebHost, parseDshWebEnvText, parseDshWebPort, serializeDshWebEnvText, type DshWebEnvValues } from '../config/dsh-web-config.ts'
 import { readDshWebEnvFile, writeDshWebEnvFile } from '../config/dsh-web-files.ts'
 import { validateTrustedHosts } from './trusted-hosts.ts'
 
@@ -112,7 +112,9 @@ export async function detectWebRuntime(options: { interfaces?: ReturnType<typeof
 
 export interface PrepareDshWebEnvOptions {
   envPath: string
+  /** 忽略既有探测结果，按本次探测重写（安装/升级时由安装回调始终传入）。 */
   force?: boolean
+  /** 可选的旧版向导字段：不迁入默认值；仅用于在告警中说明已忽略。 */
   legacyPort?: string
   legacyTrustedHosts?: string
   interfaces?: ReturnType<typeof networkInterfaces>
@@ -128,17 +130,20 @@ export interface PrepareDshWebEnvResult {
 }
 
 /**
- * 安装/升级时准备 `dsh-web.env`。
+ * 安装/升级时准备 `dsh-web.env`（FNOS-069）。
  *
- * - 已有且合法的键保持不变（升级不覆盖用户正在使用的值）；
- * - 旧版本向导留下的 `wizard_port` / `wizard_trusted_hosts` 只在对应环境变量缺失
- *   或非法时迁入一次，作为升级兼容；
- * - 缺失的键用本次探测结果补齐；`--force` 用探测结果覆盖全部键。
+ * 默认值只来自本次探测：内网 IP 列表、其中一个内网 IP 作为监听地址与可信访问地址、
+ * 一个随机可用端口。传入 `force` 时始终写入本次探测结果；不传时仅补齐既有文件里
+ * 缺失或非法的键（供测试或手工调用按需保留）。旧版本向导字段不会迁入默认值，只会
+ * 记录一条告警。
  */
 export async function prepareDshWebEnv(options: PrepareDshWebEnvOptions): Promise<PrepareDshWebEnvResult> {
   const warnings: string[] = []
   const existing = await readDshWebEnvFile(options.envPath)
   if (existing.error !== undefined) warnings.push(`读取既有 dsh-web.env 失败，将重新生成：${existing.error}`)
+  if (options.legacyPort !== undefined && options.legacyPort !== '' || options.legacyTrustedHosts !== undefined && options.legacyTrustedHosts !== '') {
+    warnings.push('旧版本向导的监听端口/可信访问地址不再作为默认值，已忽略；请在飞牛设置 → Web 参数 中按需设置')
+  }
   const detected = await detectWebRuntime({
     ...(options.interfaces === undefined ? {} : { interfaces: options.interfaces }),
     ...(options.detectPort === undefined ? {} : { detectPort: options.detectPort }),
@@ -146,41 +151,18 @@ export async function prepareDshWebEnv(options: PrepareDshWebEnvOptions): Promis
   if (detected.intranetIps.length === 0) {
     warnings.push('未探测到可用的内网 IP，DSH Web 默认监听 127.0.0.1，可在飞牛设置 → Web 参数 中手动指定')
   }
-  const previous = options.force === true ? {} : existing.env
-  const next: DshWebEnvValues = { ...previous }
-  let migratedLegacy = false
+  const next: DshWebEnvValues = { ...detected.env, [DSH_WEB_DEFAULTS_REVISION_KEY]: DSH_WEB_DEFAULTS_REVISION }
 
-  if (next.DSH_UPSTREAM_PORT === undefined) {
-    const legacyPort = parseDshWebPort(options.legacyPort)
-    if (legacyPort !== undefined) {
-      next.DSH_UPSTREAM_PORT = String(legacyPort)
-      migratedLegacy = true
-    } else {
-      if (options.legacyPort !== undefined && options.legacyPort !== '') warnings.push(`旧向导端口不合法，已改为随机端口：${options.legacyPort}`)
-      next.DSH_UPSTREAM_PORT = detected.env.DSH_UPSTREAM_PORT ?? '3080'
-    }
-  }
-
-  if (next.DSH_INTRANET_IPS === undefined) {
-    if (detected.env.DSH_INTRANET_IPS !== undefined) next.DSH_INTRANET_IPS = detected.env.DSH_INTRANET_IPS
-  }
-
-  if (next.DSH_WEB_HOST === undefined) {
-    next.DSH_WEB_HOST = detected.env.DSH_WEB_HOST ?? '127.0.0.1'
-  }
-
-  if (next.DSH_TRUSTED_HOSTS === undefined) {
-    const legacyTrusted = options.legacyTrustedHosts ?? ''
-    if (legacyTrusted !== '') {
-      if (validateTrustedHosts(legacyTrusted).ok) {
-        next.DSH_TRUSTED_HOSTS = legacyTrusted
-        migratedLegacy = true
-      } else {
-        warnings.push(`旧向导的可信访问地址不合法，已忽略：${legacyTrusted}`)
-      }
-    }
-    if (next.DSH_TRUSTED_HOSTS === undefined && detected.env.DSH_TRUSTED_HOSTS !== undefined) {
-      next.DSH_TRUSTED_HOSTS = detected.env.DSH_TRUSTED_HOSTS
+  if (options.force !== true && existing.exists) {
+    // 非强制模式：只补齐既有文件里不合法或缺失的键，探测结果不覆盖合法的已有值。
+    for (const key of DSH_WEB_ENV_KEYS) {
+      const previous = existing.env[key]
+      const valid = key === 'DSH_WEB_HOST' || key === 'DSH_INTRANET_IPS'
+        ? previous !== undefined && previous !== '' && (key === 'DSH_INTRANET_IPS' || isValidWebHost(previous))
+        : key === 'DSH_UPSTREAM_PORT'
+          ? previous !== undefined && parseDshWebPort(previous) !== undefined
+          : previous !== undefined && previous !== '' && validateTrustedHosts(previous).ok
+      if (valid && previous !== undefined) next[key] = previous
     }
   }
 
@@ -188,7 +170,7 @@ export async function prepareDshWebEnv(options: PrepareDshWebEnvOptions): Promis
   const serializedAfter = serializeDshWebEnvText(next)
   const changed = serializedBefore !== serializedAfter || !existing.exists
   if (changed) await writeDshWebEnvFile(options.envPath, next)
-  return { env: next, detected, changed, migratedLegacy, warnings }
+  return { env: next, detected, changed, migratedLegacy: false, warnings }
 }
 
 /** 从文本读取（供测试或命令输出）。 */

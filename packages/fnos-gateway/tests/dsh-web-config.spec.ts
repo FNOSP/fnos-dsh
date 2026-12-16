@@ -263,53 +263,64 @@ describe('FNOS-069 安装期探测', () => {
     expect(port).toBeLessThanOrEqual(65535)
   })
 
-  it('首次安装探测并写入四个键；升级保留已有合法值，只补缺失键', async () => {
+  it('每次安装/升级探测都按本次结果重写四个默认键并带代际标记', async () => {
     const directory = await temporaryDirectory()
     const envPath = join(directory, 'dsh-web.env')
     const interfaces = {
       eth0: [{ address: '192.168.1.10', netmask: '255.255.255.0', family: 'IPv4' as const, mac: '', internal: false, cidr: '192.168.1.10/24' }],
     }
-    const first = await prepareDshWebEnv({ envPath, interfaces, detectPort: async () => 45678 })
+    const first = await prepareDshWebEnv({ envPath, interfaces, detectPort: async () => 45678, force: true })
     expect(first.env).toEqual({
       DSH_INTRANET_IPS: '192.168.1.10',
       DSH_WEB_HOST: '192.168.1.10',
       DSH_UPSTREAM_PORT: '45678',
       DSH_TRUSTED_HOSTS: '192.168.1.10',
+      DSH_WEB_DEFAULTS_REVISION: '1',
     })
     expect(first.changed).toBe(true)
-    // 升级：探测结果不同也不覆盖已有键。
+    const written = await readFile(envPath, 'utf8')
+    expect(written).toContain('DSH_WEB_DEFAULTS_REVISION=1')
+    // 升级：即使旧默认值仍合法，也改用本次探测得到的内网 IP 与随机端口（旧默认值不再沿用）。
     const second = await prepareDshWebEnv({
       envPath,
       interfaces: { eth0: [{ address: '10.0.0.8', netmask: '255.255.255.0', family: 'IPv4' as const, mac: '', internal: false, cidr: '10.0.0.8/24' }] },
       detectPort: async () => 55555,
+      force: true,
     })
-    expect(second.env).toEqual(first.env)
-    expect(second.changed).toBe(false)
-    // 只缺端口时补端口。
-    await writeDshWebEnvFile(envPath, { DSH_WEB_HOST: '192.168.1.10', DSH_TRUSTED_HOSTS: '192.168.1.10' })
-    const third = await prepareDshWebEnv({ envPath, interfaces, detectPort: async () => 50001 })
+    expect(second.env).toMatchObject({ DSH_WEB_HOST: '10.0.0.8', DSH_UPSTREAM_PORT: '55555', DSH_TRUSTED_HOSTS: '10.0.0.8', DSH_INTRANET_IPS: '10.0.0.8' })
+    expect(second.changed).toBe(true)
+    // 旧版写入的 env（缺代际标记、带旧向导迁入值）在强制模式下被替换为新探测结果。
+    await writeDshWebEnvFile(envPath, { DSH_WEB_HOST: '192.168.124.181', DSH_UPSTREAM_PORT: '3080', DSH_TRUSTED_HOSTS: 'xiaomi-cn.fnos.net,192.168.0.19:5666' })
+    const third = await prepareDshWebEnv({ envPath, interfaces, detectPort: async () => 50001, force: true })
     expect(third.env.DSH_UPSTREAM_PORT).toBe('50001')
+    expect(third.env.DSH_TRUSTED_HOSTS).toBe('192.168.1.10')
     expect(third.env.DSH_WEB_HOST).toBe('192.168.1.10')
   })
 
-  it('旧向导字段在环境变量缺失时迁入一次，非法的旧值被忽略并记录告警', async () => {
+  it('旧向导字段不进入默认值：仅记录告警，默认仍是探测到的内网 IP 与随机端口', async () => {
     const directory = await temporaryDirectory()
     const envPath = join(directory, 'dsh-web.env')
     const interfaces = {
       eth0: [{ address: '192.168.1.10', netmask: '255.255.255.0', family: 'IPv4' as const, mac: '', internal: false, cidr: '192.168.1.10/24' }],
     }
-    const migrated = await prepareDshWebEnv({ envPath, interfaces, detectPort: async () => 45678, legacyPort: '3081', legacyTrustedHosts: 'nas.local:5666' })
-    expect(migrated.migratedLegacy).toBe(true)
-    expect(migrated.env.DSH_UPSTREAM_PORT).toBe('3081')
-    expect(migrated.env.DSH_TRUSTED_HOSTS).toBe('nas.local:5666')
-    expect(migrated.env.DSH_WEB_HOST).toBe('192.168.1.10')
+    const result = await prepareDshWebEnv({ envPath, interfaces, detectPort: async () => 45678, force: true, legacyPort: '3080', legacyTrustedHosts: 'xiaomi-cn.fnos.net,192.168.0.19:5666' })
+    expect(result.migratedLegacy).toBe(false)
+    expect(result.env.DSH_UPSTREAM_PORT).toBe('45678')
+    expect(result.env.DSH_TRUSTED_HOSTS).toBe('192.168.1.10')
+    expect(result.env.DSH_WEB_HOST).toBe('192.168.1.10')
+    expect(result.warnings.join('\n')).toContain('不再作为默认值')
+  })
 
-    const badDir = await temporaryDirectory()
-    const badPath = join(badDir, 'dsh-web.env')
-    const bad = await prepareDshWebEnv({ envPath: badPath, interfaces, detectPort: async () => 45678, legacyPort: 'not-a-port', legacyTrustedHosts: 'http://bad' })
-    expect(bad.env.DSH_UPSTREAM_PORT).toBe('45678')
-    expect(bad.env.DSH_TRUSTED_HOSTS).toBe('192.168.1.10')
-    expect(bad.warnings.join('\n')).toContain('旧向导端口不合法')
-    expect(bad.warnings.join('\n')).toContain('旧向导的可信访问地址不合法')
+  it('非强制模式只补缺失或非法的键，保留已有合法值', async () => {
+    const directory = await temporaryDirectory()
+    const envPath = join(directory, 'dsh-web.env')
+    const interfaces = {
+      eth0: [{ address: '192.168.1.10', netmask: '255.255.255.0', family: 'IPv4' as const, mac: '', internal: false, cidr: '192.168.1.10/24' }],
+    }
+    await writeDshWebEnvFile(envPath, { DSH_WEB_HOST: '192.168.1.10', DSH_TRUSTED_HOSTS: '192.168.1.10', DSH_UPSTREAM_PORT: '99999' })
+    const result = await prepareDshWebEnv({ envPath, interfaces, detectPort: async () => 50001 })
+    expect(result.env.DSH_UPSTREAM_PORT).toBe('50001')
+    expect(result.env.DSH_WEB_HOST).toBe('192.168.1.10')
+    expect(result.env.DSH_TRUSTED_HOSTS).toBe('192.168.1.10')
   })
 })

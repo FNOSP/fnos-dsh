@@ -163,7 +163,7 @@ sequenceDiagram
 | 动态上游切换依赖 HPM 的 `router` | 已核实 HPM 3.0.7 支持 async `router(req)` 与 `proxy.upgrade` 复用 `prepareProxyRequest` | 若不生效，降级为网关整体重建或仅重启 DSH Web（同 port）并提示用户重启应用；单测覆盖 |
 | DSH Web 监听内网 IP 的可用性 | 需要 `--host` 是网卡上真实地址；探测值必须在 `cmd/main` 启动时仍存在（DHCP 变化可能失效） | 启动失败时网关按 env 探测回退到 `127.0.0.1`？仅在菜单未配置且探测 IP 无法绑定时回退；日志说明。菜单保存失败时保留旧参数 |
 | 随机端口竞态 | listen(0) 关闭后到 DSH Web 启动前可能被占用 | 启动失败时网关报 `DSH Web exited with code 1`；菜单可改端口。安装期无法彻底消除竞态，记录风险 |
-| 升级迁移 | 旧 wizard 字段值不同机器不同 | `install_callback` 仅在菜单文件不存在且 env 文件不存在时把旧 `wizard_port`/`wizard_trusted_hosts` 写入 env；不写入菜单，留给用户在菜单查看/修改 |
+| 升级迁移 | 旧 wizard 字段值不同机器不同 | 每次安装/升级均以本次探测（内网 IP + 随机端口）重写 `dsh-web.env` 并写入 `DSH_WEB_DEFAULTS_REVISION=1` 代际标记；旧 `wizard_port`/`wizard_trusted_hosts` 不进入默认值（仅告警），用户偏好由菜单配置 `dsh-web.json` 承载且升级保留 |
 | 读取 `dsh-web.json` 与 env 的模块边界 | 插件与网关共用纯函数；插件不直接 import 网关运行时（可能未发布 `lib`），把纯函数复制？ | 将纯函数发布为 `@tnnevol/fnos-gateway` 导出的 `dsh-web-config` 子模块，插件通过依赖路径导入；若打包边界不允许，则在插件内保留等价解析并用单测锁定两侧口径一致（参考 FNOS-052 做法） |
 
 ## 测试、打包、发布和回滚
@@ -198,4 +198,5 @@ sequenceDiagram
 | 日期 | 变更 | 说明 |
 | --- | --- | --- |
 | 2026-12-16 | 建立计划 | 拆分 T01–T06 任务与验收映射，明确配置优先级、env/JSON 位置、网关动态切换与回退、向导迁移策略 |
+| 2026-12-16 | 真机反馈修正 | 首轮 NAS 升级验证发现旧向导的 3080 与旧可信地址被迁入 `dsh-web.env`，默认值不符合「探测内网 IP + 随机端口」要求；改为 `install_callback` 以 `prepare-dsh-web-env --force` 按本次探测重写默认值并写 `DSH_WEB_DEFAULTS_REVISION=1`，旧向导字段只告警不迁入；菜单配置仍优先并升级保留 |
 | 2026-12-16 | 实施记录 | T01–T04 完成：`selectIntranetAddresses` 只收内网 RFC1918/CGNAT IPv4 与 IPv6 ULA；网关共享配置模块生成 `app/dsh-web-files-*.mjs` chunk（已 gitignore，随 FPK 打包）；控制路由 `GET/POST /__fnos-gateway/control/web/config`；插件卡片直接调用该控制路由（未新增插件宿主路由，避免重复转发）；T05 文档与测试回填，真实 NAS 验收待执行 |

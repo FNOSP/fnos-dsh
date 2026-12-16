@@ -111,9 +111,9 @@ export function createProgram(): Command {
     .command('prepare-dsh-web-env')
     .description('Detect intranet addresses and a free port, then persist dsh-web.env defaults (FNOS-069)')
     .argument('<env-path>')
-    .option('--force', 'overwrite existing detected values')
-    .option('--legacy-port <port>', 'legacy wizard_port value to migrate when no env port exists')
-    .option('--legacy-trusted-hosts <raw>', 'legacy wizard_trusted_hosts value to migrate when no env trusted hosts exist')
+    .option('--force', 'overwrite existing values with this detection run')
+    .option('--legacy-port <port>', 'deprecated wizard_port value (only logged, never migrated)')
+    .option('--legacy-trusted-hosts <raw>', 'deprecated wizard_trusted_hosts value (only logged, never migrated)')
     .action(async (envPath: string, options: { force?: boolean, legacyPort?: string, legacyTrustedHosts?: string }) => {
       try {
         const result = await prepareDshWebEnv({

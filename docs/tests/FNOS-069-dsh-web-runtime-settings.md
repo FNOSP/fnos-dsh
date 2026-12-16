@@ -51,8 +51,9 @@ verifiedAt: 2026-12-16
 | TC-069-08 | FNOS-069-02 | 写入权限 0600 与原子替换 | AC-02 | 临时目录 | 写两份文件并读回 | 内容一致，mode 0600，无残留临时文件 | P1 |
 | TC-069-09 | FNOS-069-05 | 内网地址探测过滤回环/链路本地/虚拟网卡 | AC-04 | 假网卡表 | `selectIntranetAddresses` | 物理网卡私网 IPv4 优先，IPv6 带 zone/链路本地被过滤，去重 | P0 |
 | TC-069-10 | FNOS-069-05 | 随机端口确实可用 | AC-05 | 无 | `detectFreePort()` | 返回 1024–65535 整数，可绑定 | P0 |
-| TC-069-11 | FNOS-069-04 | 首次安装写四个环境变量，升级保留已有值 | AC-04 | 临时 dsh-web.env | `prepareDshWebEnv` 两次不同探测结果 | 第一次写入四键；第二次 changed=false 仅补缺失键 | P0 |
-| TC-069-12 | FNOS-069-04 | 旧向导端口/可信地址在环境变量缺失时迁入一次 | AC-07 | legacyPort/legacyTrustedHosts | `prepareDshWebEnv` | 合法旧值迁入，非法旧值忽略并告警 | P1 |
+| TC-069-11 | FNOS-069-04 | 每次安装/升级按本次探测重写四个默认键并写代际标记 | AC-04 | 临时 dsh-web.env | `prepareDshWebEnv(force)` 两次不同探测结果 + 清理旧版 env | 每次写入本次内网 IP/随机端口/可信地址与 `DSH_WEB_DEFAULTS_REVISION=1`；旧版 3080 与旧可信地址被替换 | P0 |
+| TC-069-12 | FNOS-069-04 | 旧向导端口/可信地址不进入默认值 | AC-04 | legacyPort/legacyTrustedHosts | `prepareDshWebEnv(force)` | 默认仍为探测结果，`migratedLegacy=false`，告警说明已忽略旧向导值 | P1 |
+| TC-069-12b | FNOS-069-04 | 非强制模式只补缺失或非法键 | AC-04 | 已有 env 带非法端口 | `prepareDshWebEnv` 不带 force | 非法端口被新探测替换，合法 host/trusted 保留 | P1 |
 | TC-069-13 | FNOS-069-03 | 三份向导字段只剩 npm 镜像源 | AC-03 | 仓库向导 JSON | 解析字段 | install/config/upgrade 字段均为 `['wizard_npm_registry']`，无 `wizard_host/port/trusted_hosts` | P0 |
 | TC-069-14 | FNOS-069-03 | 安装助手 prepare-dsh-web-env/env-file-value 可执行 | AC-04 | 构建后的 helper | 在临时目录执行 | 输出 JSON 含四键，可读回单键；非法/缺参数按预期失败 | P0 |
 | TC-069-15 | FNOS-069-03 | 启动脚本加载 env 文件并把配置路径交给网关 | AC-05 | 仓库 `cmd/main` | 文本断言 | 含 `load_dsh_web_environment`、`GATEWAY_DSH_WEB_CONFIG`、`GATEWAY_DSH_WEB_ENV`，无 wizard 变量 | P0 |
@@ -74,10 +75,10 @@ verifiedAt: 2026-12-16
 
 | 用例 | 结果 | 证据 |
 | --- | --- | --- |
-| TC-069-01 ~ TC-069-12 | 通过 | `pnpm --filter @tnnevol/fnos-gateway exec vitest run tests/dsh-web-config.spec.ts`：24 条通过 |
+| TC-069-01 ~ TC-069-12b | 通过 | `pnpm --filter @tnnevol/fnos-gateway exec vitest run tests/dsh-web-config.spec.ts`：25 条通过 |
 | TC-069-13、TC-069-15 | 通过 | `pnpm --filter @tnnevol/fnos-dsh-cli test`（168 条）与 `trusted-hosts.spec.ts`、`fnos-007-baseline.spec.ts` |
 | TC-069-14 | 通过 | 构建后的 `app/scripts/install-callback-helper.mjs prepare-dsh-web-env` 在本机临时目录输出四键（`DSH_INTRANET_IPS=192.168.124.177,192.168.0.15,172.16.2.199,fd0a:...`、host、port、trusted），文件 mode 0600；`env-file-value` 正确读回单键；`--legacy-port/--legacy-trusted-hosts` 迁移有单测覆盖 |
-| TC-069-16 ~ TC-069-22 | 通过 | `tests/dsh-web-control.spec.ts` 11 条、`tests/web-process-reconfigure.spec.ts` 2 条通过；网关全量 32 文件 220 条通过 |
+| TC-069-16 ~ TC-069-22 | 通过 | `tests/dsh-web-control.spec.ts` 11 条、`tests/web-process-reconfigure.spec.ts` 2 条通过；网关全量 32 文件 221 条通过 |
 | TC-069-23 ~ TC-069-25 | 通过 | 插件 `tests/client/web-runtime-card.spec.ts` 10 条与全量 63 文件 984 条通过 |
 | TC-069-26 | 通过 | `pnpm run check -- --all`：27 个任务成功（全仓 typecheck、单测、lint/格式、SDD 与 i18n 检查、文档站构建）；网关 `build:app` 与插件 `build` 成功 |
 | TC-069-27、TC-069-28 | 待执行 | 真实 NAS 安装验收待完成 |
@@ -90,6 +91,7 @@ verifiedAt: 2026-12-16
 | BUG-069-02 | 初版 `selectIntranetAddresses` 把虚拟网卡地址与物理网卡一起按私网排序，虚拟网卡优先级过高 | 改为先物理网卡（私网优先）再虚拟网卡兜底，并补充单测 |
 | BUG-069-03 | 初版探测把 VPN/TUN 分配的公网风格地址（如 `0.0.1.1`）当作内网 IP 选为默认监听地址 | 探测只收 RFC1918/CGNAT IPv4 与 IPv6 ULA（`fc00::/7`），公网地址、链路本地、回环全部过滤；补充 ULA 与过滤单测 |
 | BUG-069-04 | 网关请求头改写与日志上报地址写成 `${host}:${port}`，IPv6 监听地址会生成不带方括号的非法 Host/URL | `applyLoopbackHeaders` 与日志 URL 对 IPv6 自动加方括号；由既有 request-headers/proxy-request-log 用例与网关类型检查覆盖 |
+| BUG-069-05 | 真机升级首版：旧向导迁入的 `3080` 与旧可信地址进入 `dsh-web.env`，默认值未按本次探测的内网 IP 与随机端口生成 | `install_callback` 以 `prepare-dsh-web-env --force` 按本次探测重写默认值，并写 `DSH_WEB_DEFAULTS_REVISION=1` 代际标记；旧向导字段只告警不迁入；菜单配置不受影响；已补充单测并将再次真机升级验证 |
 
 ## 最终结论
 

@@ -24,8 +24,18 @@ export const DSH_WEB_ENV_KEYS = [
   'DSH_TRUSTED_HOSTS',
 ] as const
 
+/**
+ * 探测写入代际标记（`dsh-web.env` 内的第五个键，不导出为运行时环境变量）。
+ *
+ * 值为 `1` 表示这四个默认值完全来自探测（内网 IP + 随机端口）。旧版 10.1.0
+ * 可能曾把旧向导的端口/可信地址迁入而缺少该标记，升级时据此丢弃并重新探测，
+ * 保证默认值始终符合「网关默认取一个内网 IP 作为监听地址与可信地址 + 随机端口」。
+ */
+export const DSH_WEB_DEFAULTS_REVISION_KEY = 'DSH_WEB_DEFAULTS_REVISION'
+export const DSH_WEB_DEFAULTS_REVISION = '1'
+
 export type DshWebEnvKey = (typeof DSH_WEB_ENV_KEYS)[number]
-export type DshWebEnvValues = Partial<Record<DshWebEnvKey, string>>
+export type DshWebEnvValues = Partial<Record<DshWebEnvKey | typeof DSH_WEB_DEFAULTS_REVISION_KEY, string>>
 export type DshWebConfigSource = 'config' | 'env' | 'default'
 
 export interface DshWebConfigDocument {
@@ -122,13 +132,14 @@ export function parseDshWebEnvText(text: string): DshWebEnvValues {
     const separator = line.indexOf('=')
     if (separator <= 0) continue
     const key = line.slice(0, separator).trim()
-    if (!(DSH_WEB_ENV_KEYS as readonly string[]).includes(key)) continue
+    const knownKeys: readonly string[] = [...DSH_WEB_ENV_KEYS, DSH_WEB_DEFAULTS_REVISION_KEY]
+    if (!knownKeys.includes(key)) continue
     let value = line.slice(separator + 1).trim()
     if (value.length >= 2 && ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'")))) {
       value = value.slice(1, -1)
     }
     if (value === '') continue
-    values[key as DshWebEnvKey] = value
+    values[key as keyof DshWebEnvValues] = value
   }
   return values
 }
@@ -142,6 +153,8 @@ export function serializeDshWebEnvText(values: DshWebEnvValues): string {
     if (/[\r\n]/u.test(value)) continue
     lines.push(`${key}=${value}`)
   }
+  const revision = values[DSH_WEB_DEFAULTS_REVISION_KEY]
+  if (revision !== undefined && revision !== '') lines.push(`${DSH_WEB_DEFAULTS_REVISION_KEY}=${revision}`)
   return `${lines.join('\n')}\n`
 }
 

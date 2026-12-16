@@ -436,11 +436,10 @@ read_package_version() {
 
 # FNOS-069：准备 DSH Web 的默认运行参数（全局环境变量文件 dsh-web.env）。
 #
-# - 首次安装：探测本机内网 IP（多个网段用英文逗号分隔）与一个随机可用端口，
-#   默认监听地址与默认可信访问地址都取其中一个内网 IP。
-# - 升级：保留已有且合法的键；旧版本向导填写的 wizard_port /
-#   wizard_trusted_hosts 只在对应键缺失时迁入一次，随后由「飞牛设置 → Web 参数」
-#   菜单管理，菜单配置优先于这里的默认值。
+# - 每次安装/升级都重新探测本机内网 IP（多个网段用英文逗号分隔）与一个随机可用
+#   端口，默认监听地址与默认可信访问地址都取其中一个内网 IP；默认值始终来自探测。
+# - 用户偏好由「飞牛设置 → Web 参数」菜单（dsh-web.json）承载，优先于这里的默认值；
+#   升级不会覆盖菜单配置。旧版本向导字段不再迁入默认值。
 # - 探测不到内网 IP 不中止安装：回退 127.0.0.1 并记录警告；端口探测失败才中止。
 prepare_dsh_web_environment() {
     local output detail
@@ -456,7 +455,9 @@ prepare_dsh_web_environment() {
     if [ -n "${wizard_trusted_hosts:-}" ]; then
         legacy_args+=(--legacy-trusted-hosts "${wizard_trusted_hosts}")
     fi
-    if ! output="$(run_install_callback_helper prepare-dsh-web-env "${DSH_WEB_ENV_FILE}" "${legacy_args[@]}" 2>&1)"; then
+    # 每次都按本次探测重写默认值：探测写入的环境变量必须始终是「内网 IP + 随机端口」，
+    # 不能用上一次安装/旧向导的值顶替（用户偏好由菜单配置 dsh-web.json 承载，优先级更高）。
+    if ! output="$(run_install_callback_helper prepare-dsh-web-env "${DSH_WEB_ENV_FILE}" --force "${legacy_args[@]}" 2>&1)"; then
         log_error "Unable to detect DSH Web runtime defaults: ${output}"
         fail_install "Unable to detect a free DSH Web listen port. Check that the NAS networking stack is available and retry."
     fi
