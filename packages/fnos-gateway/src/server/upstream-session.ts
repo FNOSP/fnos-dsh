@@ -1,5 +1,7 @@
 import { request as httpRequest } from 'node:http'
+import { createHash } from 'node:crypto'
 import type { WebProcessController } from './web-process.js'
+import { formatHostPort } from '../config/dsh-web-config.ts'
 
 /** DSH 浏览器会话 Cookie 的名字前缀；名字其余部分由上游权威派生。 */
 export const DSH_SESSION_COOKIE_PREFIX = 'dsh-auth-'
@@ -7,11 +9,30 @@ export const DSH_SESSION_COOKIE_PREFIX = 'dsh-auth-'
 /** 换取会话的默认超时；上游挂起时不让首个请求无限等待。 */
 const DEFAULT_EXCHANGE_TIMEOUT_MS = 10_000
 
+/** 当前生效的上游地址（DSH Web 的监听地址与端口）。 */
+export interface UpstreamTarget {
+  host: string
+  port: number
+}
+
+/**
+ * DSH 浏览器会话 Cookie 名：`dsh-auth-` + base64url(sha256(authority))。
+ *
+ * `authority` 是网关转发请求时携带的 Host 头（`host:port`，IPv6 带方括号），
+ * 与上游 DSH 的 `requestAudience` 口径一致。导出供测试按同一规则构造请求。
+ */
+export function browserSessionCookieName(upstreamHost: string, upstreamPort: number): string {
+  return `dsh-auth-${createHash('sha256').update(formatHostPort(upstreamHost, upstreamPort)).digest('base64url')}`
+}
+
 export interface UpstreamSessionOptions {
-  upstreamHost: string
-  upstreamPort: number
-  /** 与上游权威对应的会话 Cookie 名（`browserSessionCookieName`）。 */
-  cookieName: string
+  /** 构造时的上游地址；提供 `getUpstream` 时以其为准。 */
+  upstreamHost?: string
+  upstreamPort?: number
+  /** 动态上游（FNOS-069）：每次读取当前生效的 DSH Web 地址。 */
+  getUpstream?: () => UpstreamTarget
+  /** 静态 Cookie 名；仅在没有 `getUpstream` 时使用，默认按当前上游派生。 */
+  cookieName?: string
   webProcess?: Pick<WebProcessController, 'getLaunchToken'> & Partial<Pick<WebProcessController, 'waitForLaunchToken'>>
   /** 换取会话的请求超时，默认 10 秒。 */
   exchangeTimeoutMs?: number
@@ -23,51 +44,96 @@ export interface UpstreamSessionOptions {
  * DSH 的会话 Cookie 带 `SameSite=Strict`，与 NAS 不同站的 App 套壳里浏览器不保存它；
  * 因此由网关用启动 Token 换取一次，存在内存里，替每个上游请求附带。
  * 只存内存、不落盘；DSH 的签名密钥持久保存，网关重启后重新换取即可。
+ *
+ * FNOS-069：Cookie 与 `Host: authority` 绑定。上游地址切换或 DSH Web 重启后调用
+ * `reset()` 丢弃旧会话，下一次请求按新权威重新换取。
  */
 export class UpstreamSession {
   private cookie: string | undefined
-  private minting: Promise<string | undefined> | undefined
+  private cookieAuthority: string | undefined
+  private minting: { authority: string, generation: number, promise: Promise<string | undefined> } | undefined
+  private generation = 0
 
-  constructor(private readonly options: UpstreamSessionOptions) {}
+  constructor(private readonly options: UpstreamSessionOptions) {
+    if (options.getUpstream === undefined && (options.upstreamHost === undefined || options.upstreamPort === undefined)) {
+      throw new Error('UpstreamSession requires an upstream target')
+    }
+  }
 
-  /** 当前持有的会话（`名=值`），尚未换取时为 undefined。 */
+  private target(): UpstreamTarget {
+    if (this.options.getUpstream !== undefined) return this.options.getUpstream()
+    return { host: this.options.upstreamHost ?? '127.0.0.1', port: this.options.upstreamPort ?? 3080 }
+  }
+
+  private authorityOf(target: UpstreamTarget): string {
+    return formatHostPort(target.host, target.port)
+  }
+
+  private cookieNameOf(target: UpstreamTarget): string {
+    return this.options.getUpstream === undefined && this.options.cookieName !== undefined
+      ? this.options.cookieName
+      : browserSessionCookieName(target.host, target.port)
+  }
+
+  /** 当前持有的会话（`名=值`），尚未换取或与当前上游不匹配时为 undefined。 */
   current(): string | undefined {
-    return this.cookie
+    const authority = this.authorityOf(this.target())
+    return this.cookieAuthority === authority ? this.cookie : undefined
   }
 
   /** 返回可用会话；没有时换取一次，并发调用共享同一次换取。Token 未就绪或换取失败时为 undefined。 */
   async ensure(): Promise<string | undefined> {
-    if (this.cookie !== undefined) return this.cookie
-    this.minting ??= this.mint().finally(() => { this.minting = undefined })
-    return await this.minting
+    const target = this.target()
+    const authority = this.authorityOf(target)
+    if (this.cookie !== undefined && this.cookieAuthority === authority) return this.cookie
+    if (this.minting !== undefined && this.minting.authority === authority) return await this.minting.promise
+    const generation = this.generation
+    const promise = this.mint(target, authority, generation).finally(() => {
+      if (this.minting?.promise === promise) this.minting = undefined
+    })
+    this.minting = { authority, generation, promise }
+    return await promise
   }
 
   /** DSH 拒绝了 `stale` 时丢弃它；已被并发换取替换的新会话不受影响。 */
   invalidate(stale: string | undefined): void {
-    if (stale !== undefined && this.cookie === stale) this.cookie = undefined
+    if (stale !== undefined && this.cookie === stale) {
+      this.cookie = undefined
+      this.cookieAuthority = undefined
+    }
   }
 
-  private async mint(): Promise<string | undefined> {
+  /** 上游地址切换或 DSH Web 重启后调用：丢弃旧会话与进行中的换取，下次重新换取。 */
+  reset(): void {
+    this.generation += 1
+    this.cookie = undefined
+    this.cookieAuthority = undefined
+    this.minting = undefined
+  }
+
+  private async mint(target: UpstreamTarget, authority: string, generation: number): Promise<string | undefined> {
     const webProcess = this.options.webProcess
     if (webProcess === undefined) return undefined
     const token = webProcess.getLaunchToken() ?? await webProcess.waitForLaunchToken?.()
     if (token === undefined || token === '') return undefined
-    const cookie = await this.exchange(token).catch(() => undefined)
-    if (cookie !== undefined) this.cookie = cookie
+    const cookie = await this.exchange(token, target).catch(() => undefined)
+    if (cookie === undefined || generation !== this.generation) return undefined
+    this.cookie = cookie
+    this.cookieAuthority = authority
     return cookie
   }
 
-  /** 以 `GET /?token=` 向 DSH 换取会话；Host 必须是 loopback 权威，Cookie 绑定它。 */
-  private exchange(token: string): Promise<string | undefined> {
-    const { upstreamHost, upstreamPort, cookieName } = this.options
+  /** 以 `GET /?token=` 向 DSH 换取会话；Host 必须是当前上游权威，Cookie 绑定它。 */
+  private exchange(token: string, target: UpstreamTarget): Promise<string | undefined> {
+    const cookieName = this.cookieNameOf(target)
     const timeoutMs = this.options.exchangeTimeoutMs ?? DEFAULT_EXCHANGE_TIMEOUT_MS
     return new Promise((resolve, reject) => {
       const request = httpRequest({
-        host: upstreamHost,
-        port: upstreamPort,
+        host: target.host,
+        port: target.port,
         method: 'GET',
         path: `/?token=${encodeURIComponent(token)}`,
-        headers: { host: `${upstreamHost}:${String(upstreamPort)}` },
+        headers: { host: this.authorityOf(target) },
       }, response => {
         response.resume()
         const setCookie = response.headers['set-cookie'] ?? []

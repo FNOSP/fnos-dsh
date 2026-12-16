@@ -74,6 +74,17 @@ wizard_port
 
 安装、升级和配置向导尽量使用相同字段名，使已有配置能够平滑迁移。新增字段时应决定：旧版本缺失时的默认值、升级时是否补齐、卸载时是否清理。
 
+## 本应用当前的向导字段（FNOS-069）
+
+`fn-deepseek-harness` 的 `install`、`config`、`upgrade` 三份向导目前只保留 `wizard_npm_registry` 一个字段。DSH Web 的监听地址、监听端口与可信访问地址不再由向导收集：
+
+- 安装/升级回调调用安装助手探测本机内网 IP（多个网段用英文逗号分隔）与随机可用端口，写入 `${TRIM_PKGVAR}/dsh-web.env`（`DSH_INTRANET_IPS`、`DSH_WEB_HOST`、`DSH_UPSTREAM_PORT`、`DSH_TRUSTED_HOSTS`）。
+- 运行期由 `cmd/main` 加载该文件并把配置路径交给网关；网关按「菜单配置（`${TRIM_PKGVAR}/gateway/dsh-web.json`）> 环境变量 > 内置默认」解析。
+- 用户在应用内「飞牛设置 → Web 参数」菜单修改并即时生效，菜单保存通过网关控制接口 `POST /__fnos-gateway/control/web/config` 完成（校验 → 写盘 → 重启 DSH Web，失败回退）。
+- 升级保留已有菜单配置与合法的环境变量值；旧版本向导的 `wizard_port` / `wizard_trusted_hosts` 只在对应环境变量缺失时迁入一次。
+
+因此修改运行参数的入口是应用内菜单与 `packages/fnos-gateway/src/config/dsh-web-config.ts`，不是向导 JSON。
+
 ## 向导设计原则
 
 - 只询问应用无法自动判断且确实需要的配置。

@@ -13,11 +13,11 @@ SOCKET_PATH="${TRIM_APPDEST}/app.sock"
 PROXY_SCRIPT="${TRIM_APPDEST}/gateway-proxy.mjs"
 GATEWAY_PREFIX="/app/fn-deepseek-harness"
 NODE_BIN="/var/apps/nodejs_v24/target/bin"
-REQUESTED_HOST="${wizard_host:-127.0.0.1}"
-PORT="${wizard_port:-3080}"
-TRUSTED_HOSTS="${wizard_trusted_hosts:-}"
 DSH_REAL_BIN="${DSH_HOME}/.npm-global/bin/dsh"
-HOST="${REQUESTED_HOST}"
+# FNOS-069：DSH Web 运行参数统一由网关按「菜单配置 > 探测写入的环境变量 > 内置默认」
+# 解析。这里只加载安装/升级探测写入的 dsh-web.env，并把两份文件路径交给网关。
+DSH_WEB_ENV_FILE="${TRIM_PKGVAR}/dsh-web.env"
+DSH_WEB_CONFIG_FILE="${TRIM_PKGVAR}/gateway/dsh-web.json"
 
 export PATH="${NODE_BIN}:${PATH}"
 export DSH_HOME
@@ -25,6 +25,28 @@ export HOME="${APP_HOME}"
 export NPM_CONFIG_CACHE="${DSH_HOME}/.npm-cache"
 export NPM_CONFIG_PREFIX="${DSH_HOME}/.npm-global"
 export PATH="${NPM_CONFIG_PREFIX}/bin:${PATH}"
+
+# 以纯文本 KEY=VALUE 解析探测得到的环境变量文件：不做 shell 求值，只接受约定键。
+load_dsh_web_environment() {
+    [ -r "${DSH_WEB_ENV_FILE}" ] || return 0
+    local line key value
+    while IFS= read -r line || [ -n "${line}" ]; do
+        line="${line%$'\r'}"
+        case "${line}" in '' | '#'*) continue ;; esac
+        case "${line}" in *=*) ;; *) continue ;; esac
+        key="${line%%=*}"
+        value="${line#*=}"
+        case "${key}" in
+        DSH_INTRANET_IPS | DSH_WEB_HOST | DSH_UPSTREAM_PORT | DSH_TRUSTED_HOSTS)
+            [ -n "${value}" ] && export "${key}=${value}"
+            ;;
+        esac
+    done <"${DSH_WEB_ENV_FILE}"
+}
+load_dsh_web_environment
+HOST="${DSH_WEB_HOST:-127.0.0.1}"
+PORT="${DSH_UPSTREAM_PORT:-3080}"
+TRUSTED_HOSTS="${DSH_TRUSTED_HOSTS:-}"
 
 log_message() {
     local level="$1"
@@ -258,6 +280,8 @@ start_process() {
             DSH_PID_FILE="${PID_FILE}" \
             DSH_START_LOCK_FILE="${TRIM_PKGVAR}/web-start.lock" \
             DSH_LAUNCH_TOKEN_FILE="${TRIM_PKGVAR}/gateway/web.token" \
+            GATEWAY_DSH_WEB_CONFIG="${DSH_WEB_CONFIG_FILE}" \
+            GATEWAY_DSH_WEB_ENV="${DSH_WEB_ENV_FILE}" \
             DSH_WEB_HOST="${HOST}" \
             DSH_TRUSTED_HOSTS="${TRUSTED_HOSTS}" \
             exec node "${PROXY_SCRIPT}"

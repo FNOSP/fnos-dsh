@@ -484,6 +484,10 @@ const requirementsSidebar = [
         text: 'FNOS-068 插件发布 latest 与 next 同指最新版本',
         link: '/requirements/FNOS-068-publish-latest-next-same-version'
       },
+      {
+        text: 'FNOS-069 DSH Web 运行参数统一管理',
+        link: '/requirements/FNOS-069-dsh-web-runtime-settings'
+      },
       ]
   }
 ]
@@ -729,6 +733,10 @@ const plansSidebar = [
         text: 'PLAN-FNOS-068 插件发布 latest 与 next 同指最新版本',
         link: '/plans/PLAN-FNOS-068-publish-latest-next-same-version'
       },
+      {
+        text: 'PLAN-FNOS-069 DSH Web 运行参数统一管理',
+        link: '/plans/PLAN-FNOS-069-dsh-web-runtime-settings'
+      },
     ]
   }
 ]
@@ -938,6 +946,10 @@ const testsSidebar = [
       {
         text: 'FNOS-068 插件发布 latest 与 next 同指最新版本',
         link: '/tests/FNOS-068-publish-latest-next-same-version'
+      },
+      {
+        text: 'FNOS-069 DSH Web 运行参数统一管理',
+        link: '/tests/FNOS-069-dsh-web-runtime-settings'
       },
     ]
   }

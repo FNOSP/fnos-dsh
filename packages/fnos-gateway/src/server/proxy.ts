@@ -1,5 +1,4 @@
 import { createProxyMiddleware } from 'http-proxy-middleware'
-import { createHash } from 'node:crypto'
 import type { RequestHandler } from 'http-proxy-middleware'
 import { request as httpRequest, type ClientRequest, type ServerResponse, type IncomingMessage } from 'node:http'
 import type { GatewayOptions } from '../types/gateway.js'
@@ -12,11 +11,15 @@ import { BAD_GATEWAY_MESSAGE } from '../constants/index.js'
 import { recoveryPage } from './recovery-page.js'
 import {
   DSH_SESSION_COOKIE_PREFIX,
+  browserSessionCookieName,
   browserSessionCookieNames,
   withSessionCookie,
   withoutSessionCookies,
   type UpstreamSession,
 } from './upstream-session.js'
+import { formatHostPort, formatUrlHost } from '../config/dsh-web-config.ts'
+
+export { browserSessionCookieName }
 
 function sendBadGateway(res: ServerResponse, error: unknown, options?: GatewayOptions, req?: IncomingMessage): void {
   if (res.headersSent || res.writableEnded || res.destroyed) {
@@ -46,15 +49,6 @@ function isIndexRequest(req: IncomingMessage): boolean {
   return pathname === '' || pathname === '/'
 }
 
-/**
- * The DSH browser-session cookie name is bound to the loopback Host authority.
- *
- * 导出供测试按同一规则构造「已持 cookie」的请求；生产调用点只有本模块。
- */
-export function browserSessionCookieName(upstreamHost: string, upstreamPort: number): string {
-  return `dsh-auth-${createHash('sha256').update(`${upstreamHost}:${String(upstreamPort)}`).digest('base64url')}`
-}
-
 /** Path used by gateway releases that incorrectly scoped DSH cookies to the app mount. */
 function legacyCookieMountPath(gatewayPrefix: string): string | undefined {
   const prefix = gatewayPrefix.replace(/^\/+|\/+$/gu, '')
@@ -79,7 +73,9 @@ function stripLaunchTokenFromLocation(value: string): string {
 }
 
 export function createProxyHandler(options: GatewayOptions, session: UpstreamSession): RequestHandler {
-  const { upstreamHost, upstreamPort, gatewayPrefix, sseKeepaliveInterval = 15_000 } = options
+  const { gatewayPrefix, sseKeepaliveInterval = 15_000 } = options
+  // FNOS-069：上游地址可在运行中切换（菜单保存 host/port）；未提供 getUpstream 时沿用构造参数。
+  const target = (): { host: string, port: number } => options.getUpstream?.() ?? { host: options.upstreamHost, port: options.upstreamPort }
   // 网关托管 DSH Web 时会话由网关持有（FNOS-030）；未托管时（外部启动的 DSH）浏览器 Cookie 原样透传。
   const managed = options.webProcess !== undefined
   // 每个上游请求实际附带的会话，用于 401 时只丢弃那一枚。
@@ -167,9 +163,10 @@ export function createProxyHandler(options: GatewayOptions, session: UpstreamSes
    * 只重放一次，仍被拒时把这次响应原样交给浏览器，不会循环。
    */
   const replayIndexWithFreshSession = (req: IncomingMessage, res: ServerResponse, fresh: string): void => {
-    const headers = copyRequestHeaders(req, { host: upstreamHost, port: upstreamPort })
+    const current = target()
+    const headers = copyRequestHeaders(req, { host: current.host, port: current.port })
     headers.cookie = withSessionCookie(req.headers.cookie, fresh)
-    const request = httpRequest({ host: upstreamHost, port: upstreamPort, method: 'GET', path: req.url ?? '/', headers }, upstreamResponse => {
+    const request = httpRequest({ host: current.host, port: current.port, method: 'GET', path: req.url ?? '/', headers }, upstreamResponse => {
       if (upstreamResponse.statusCode === 401) session.invalidate(fresh)
       writeUpstreamResponse(upstreamResponse, req, res)
     })
@@ -178,18 +175,25 @@ export function createProxyHandler(options: GatewayOptions, session: UpstreamSes
   }
 
   return createProxyMiddleware({
-    target: `http://${upstreamHost}:${upstreamPort}`,
+    target: `http://${formatHostPort(options.upstreamHost, options.upstreamPort)}`,
+    // 每次请求（含 WebSocket 升级）按当前上游重算目标：http-proxy-middleware 会在转发前调用它。
+    router: () => {
+      const current = target()
+      return `http://${formatUrlHost(current.host)}:${String(current.port)}`
+    },
     ws: true,
     changeOrigin: false,
     selfHandleResponse: true,
     on: {
       proxyReq: (proxyReq, req) => {
-        applyProxyRequestHeaders(proxyReq, req, { host: upstreamHost, port: upstreamPort })
+        const current = target()
+        applyProxyRequestHeaders(proxyReq, req, { host: current.host, port: current.port })
         applySessionCookie(proxyReq, req)
       },
       // 升级走同步代理路径，不能在这里等待换取；会话由启动后的预热和先行的 HTTP 请求备好。
       proxyReqWs: (proxyReq, req) => {
-        applyProxyRequestHeaders(proxyReq, req, { host: upstreamHost, port: upstreamPort })
+        const current = target()
+        applyProxyRequestHeaders(proxyReq, req, { host: current.host, port: current.port })
         applySessionCookie(proxyReq, req)
       },
       proxyRes: (proxyRes, req, res) => {

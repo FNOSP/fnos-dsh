@@ -82,7 +82,7 @@ export async function reportProxyRequest(
 ): Promise<void> {
   const level = levelOf(record.status)
   const text = formatRecord(record)
-  const url = `http://${target.host}:${String(target.port)}/plugins/dsh-fnos/runtime/task-log`
+  const url = `http://${target.host.includes(':') && !target.host.startsWith('[') ? `[${target.host}]` : target.host}:${String(target.port)}/plugins/dsh-fnos/runtime/task-log`
     + `?level=${level}&text=${encodeURIComponent(text)}`
   const controller = new AbortController()
   const timer = setTimeout(() => { controller.abort() }, REPORT_TIMEOUT_MS)

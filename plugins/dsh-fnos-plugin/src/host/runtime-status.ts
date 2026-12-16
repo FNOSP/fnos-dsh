@@ -103,9 +103,9 @@ async function readNetworkIo(): Promise<{ rx: number, tx: number } | null> {
 /**
  * 端口信息。
  *
- * DSH 端口取环境变量 `DSH_UPSTREAM_PORT`（应用启动脚本写的就是它）；网关端口取
- * `wizard_port`——那是 fnOS 里用户访问应用的端口。两者可能相同（网关把固定端口
- * 转发给同端口的 DSH），因此这里如实各报各的，不推断相等关系。
+ * DSH 端口取环境变量 `DSH_UPSTREAM_PORT`（应用启动脚本写的就是它），本地开发常用
+ * `DSH_WEB_PORT`；网关端口取 `wizard_port`（fnOS 注入的访问端口）。两端口可能相同
+ * （网关把端口转发给同端口的 DSH），这里如实各报各的，不推断相等关系。
  *
  * @param env - 环境变量，便于测试注入。
  * @returns 端口信息；解析不出时字段缺省。

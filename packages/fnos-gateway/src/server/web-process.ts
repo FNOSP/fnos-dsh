@@ -4,6 +4,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 export const WEB_CONTROL_STATUS_PATH = '/__fnos-gateway/control/web/status'
 export const WEB_CONTROL_START_PATH = '/__fnos-gateway/control/web/start'
 export const WEB_CONTROL_RESTART_PATH = '/__fnos-gateway/control/web/restart'
+export const WEB_CONTROL_CONFIG_PATH = '/__fnos-gateway/control/web/config'
 const DEFAULT_HEALTH_TIMEOUT_MS = 120_000
 
 export interface WebProcessOptions {
@@ -158,6 +159,8 @@ async function terminateChild(child: ChildProcess, timeoutMs = 10_000): Promise<
 export class WebProcessController {
   private starting: Promise<WebProcessSnapshot> | undefined
   private restarting: Promise<WebProcessSnapshot> | undefined
+  private reconfiguring: Promise<WebProcessSnapshot> | undefined
+  private currentOptions: WebProcessOptions
   private child: ChildProcess | undefined
   private lastError: string | undefined
   private launchToken: string | undefined
@@ -166,7 +169,14 @@ export class WebProcessController {
   private launchTokenPersistence: Promise<void> | undefined
   private outputBuffer = ''
   private stopping = false
-  constructor(readonly options: WebProcessOptions) {}
+  constructor(options: WebProcessOptions) {
+    this.currentOptions = options
+  }
+
+  /** 当前生效的进程参数（FNOS-069：切换 host/port 后由 `reconfigure` 更新）。 */
+  get options(): WebProcessOptions {
+    return this.currentOptions
+  }
 
   /** Return the current DSH process token captured from its startup URL. */
   getLaunchToken(): string | undefined {
@@ -218,6 +228,40 @@ export class WebProcessController {
     })()
     this.restarting = operation.finally(() => { this.restarting = undefined })
     return await this.restarting
+  }
+
+  /**
+   * 用新的启动参数重启 DSH Web（FNOS-069 菜单保存 host/port/trusted 后调用）。
+   *
+   * 先停止旧进程，再替换 args/env/healthUrl 并启动；新参数启动失败时自动恢复旧参数
+   * 并尝试把旧进程拉起来，返回值始终是 error 并带上原因。并发调用共享同一次切换。
+   */
+  async reconfigure(next: WebProcessOptions): Promise<WebProcessSnapshot> {
+    if (this.reconfiguring !== undefined) return await this.reconfiguring
+    const operation = (async (): Promise<WebProcessSnapshot> => {
+      const previous = this.currentOptions
+      await this.stop()
+      this.currentOptions = next
+      const applied = await this.start()
+      if (applied.state !== 'error') {
+        this.lastError = undefined
+        return applied
+      }
+      const failure = applied.error ?? 'DSH Web 启动失败'
+      // 恢复旧参数；旧端口可能已被新进程占用（正常不会），失败时仍把原因带回。
+      this.currentOptions = previous
+      const restored = await this.start()
+      if (restored.state === 'error') {
+        return {
+          state: 'error',
+          error: `新参数启动失败：${failure}；恢复旧参数也失败：${restored.error ?? 'unknown error'}`,
+        }
+      }
+      this.lastError = `新参数启动失败，已恢复旧参数：${failure}`
+      return { state: 'error', error: this.lastError }
+    })()
+    this.reconfiguring = operation.finally(() => { this.reconfiguring = undefined })
+    return await this.reconfiguring
   }
 
   private async startLocked(retry = true): Promise<WebProcessSnapshot> {

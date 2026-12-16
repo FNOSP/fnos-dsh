@@ -35,6 +35,8 @@ DSH_PROFILE_DIRECTORY="${DSH_HOME}/profiles/web"
 PROXY_SCRIPT="${APP_DEST}/gateway-proxy.mjs"
 NPM_USER_CONFIG_FILE="${APP_HOME}/.npmrc"
 LEGACY_NPM_REGISTRY_FILE="${APP_HOME}/.fn-deepseek-harness/npm-registry"
+# FNOS-069：安装/升级探测得到的默认运行参数（全局环境变量文件）。
+DSH_WEB_ENV_FILE="${TRIM_PKGVAR}/dsh-web.env"
 
 export DSH_HOME
 export HOME="${APP_HOME}"
@@ -432,40 +434,44 @@ read_package_version() {
     run_install_callback_helper package-version "${package_json}" 2>/dev/null || true
 }
 
-# 「可信访问地址」必须与 DSH 的判定一致：只接受裸 host 或 host:port。
+# FNOS-069：准备 DSH Web 的默认运行参数（全局环境变量文件 dsh-web.env）。
 #
-# 这里**不改写**用户输入，只在安装阶段把它挡住：带 http:// 的值会让 DSH 的
-# `connection` 插件加载失败（required），`dsh web` 直接 exit 1，界面却报
-# 「请检查 Node.js 依赖」，用户既看不出原因也没法在应用中心里改。装不上比装完
-# 起不来更好。判定实现在 helper 里，与向导正则、启动日志共用同一套规则。
-validate_trusted_hosts() {
-    local raw="${wizard_trusted_hosts:-}"
-    local detail
-    local reason
+# - 首次安装：探测本机内网 IP（多个网段用英文逗号分隔）与一个随机可用端口，
+#   默认监听地址与默认可信访问地址都取其中一个内网 IP。
+# - 升级：保留已有且合法的键；旧版本向导填写的 wizard_port /
+#   wizard_trusted_hosts 只在对应键缺失时迁入一次，随后由「飞牛设置 → Web 参数」
+#   菜单管理，菜单配置优先于这里的默认值。
+# - 探测不到内网 IP 不中止安装：回退 127.0.0.1 并记录警告；端口探测失败才中止。
+prepare_dsh_web_environment() {
+    local output detail
+    [ -n "${TRIM_PKGVAR:-}" ] ||
+        fail_install "TRIM_PKGVAR is not available; cannot persist DSH Web runtime defaults"
+    /bin/mkdir -p "${TRIM_PKGVAR}" "${TRIM_PKGVAR}/gateway" ||
+        fail_install "Unable to prepare DSH Web runtime directory ${TRIM_PKGVAR}"
 
-    [ -n "${raw}" ] || return 0
-
-    if detail="$(run_install_callback_helper validate-trusted-hosts "${raw}" 2>&1)"; then
-        log_info "Trusted access address accepted: ${raw}"
-        return 0
+    local legacy_args=()
+    if [ -n "${wizard_port:-}" ]; then
+        legacy_args+=(--legacy-port "${wizard_port}")
     fi
-
-    reason="$(printf '%s' "${detail}" | tr '\n' ';' | sed -e 's/trusted-hosts: //g' -e 's/;;*/; /g' -e 's/; $//')"
-    log_error "Trusted access address is invalid: ${raw}"
-    fail_install "「可信访问地址」填写有误：${reason:-${raw}}。只填 host 或 host:port（可带端口），多个地址用英文逗号分隔；不要带 http:// 或 https://，也不要带路径。"
+    if [ -n "${wizard_trusted_hosts:-}" ]; then
+        legacy_args+=(--legacy-trusted-hosts "${wizard_trusted_hosts}")
+    fi
+    if ! output="$(run_install_callback_helper prepare-dsh-web-env "${DSH_WEB_ENV_FILE}" "${legacy_args[@]}" 2>&1)"; then
+        log_error "Unable to detect DSH Web runtime defaults: ${output}"
+        fail_install "Unable to detect a free DSH Web listen port. Check that the NAS networking stack is available and retry."
+    fi
+    [ -n "${output}" ] && log_info "DSH Web runtime defaults prepared: ${output}"
+    DSH_WEB_HOST_DEFAULT="$(run_install_callback_helper env-file-value "${DSH_WEB_ENV_FILE}" DSH_WEB_HOST 2>/dev/null || true)"
+    DSH_WEB_TRUSTED_DEFAULT="$(run_install_callback_helper env-file-value "${DSH_WEB_ENV_FILE}" DSH_TRUSTED_HOSTS 2>/dev/null || true)"
+    log_info "DSH Web defaults: host=${DSH_WEB_HOST_DEFAULT:-127.0.0.1} trusted=${DSH_WEB_TRUSTED_DEFAULT:-none}"
+    return 0
 }
 
 validate_install_configuration() {
     [ -f "${PROXY_SCRIPT}" ] ||
         fail_install "DeepSeek Harness gateway proxy is not available at ${PROXY_SCRIPT}"
-
-    if { [ "${wizard_host+x}" = "x" ] || [ "${wizard_trusted_hosts+x}" = "x" ]; } &&
-        [ "${wizard_host:-127.0.0.1}" = "127.0.0.1" ] &&
-        [ -z "${wizard_trusted_hosts:-}" ]; then
-        fail_install "No trusted NAS Web host configured; set the trusted access address to the NAS host or host:port"
-    fi
-
-    validate_trusted_hosts
+    [ -f "${DSH_INSTALL_CALLBACK_HELPER}" ] ||
+        fail_install "The install callback helper is not available at ${DSH_INSTALL_CALLBACK_HELPER}"
 }
 
 run_node_pty_script() {
@@ -536,6 +542,7 @@ main() {
         fail_install "Installed pnpm ${CURRENT_PNPM_VERSION:-none} does not satisfy ${PNPM_MIN_VERSION}"
 
     validate_install_configuration
+    prepare_dsh_web_environment
 
     NPM_GLOBAL_ROOT="$(global_package_root)"
     if [ -z "${NPM_GLOBAL_ROOT}" ]; then

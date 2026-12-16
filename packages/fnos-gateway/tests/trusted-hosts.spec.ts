@@ -85,48 +85,21 @@ describe('FNOS-043 单条目判定与 DSH 一致', () => {
   })
 })
 
-describe('FNOS-043 向导正则与本校验器判定一致', () => {
-  const config = JSON.parse(readFileSync(
-    new URL('../../../apps/fn-deepseek-harness/wizard/config', import.meta.url),
+describe('FNOS-069 向导不再询问可信访问地址，改由安装/升级探测与菜单管理', () => {
+  const wizards = ['install', 'config', 'upgrade'] as const
+  const readWizard = (name: string): Array<{ items: Array<{ field?: string }> }> => JSON.parse(readFileSync(
+    new URL(`../../../apps/fn-deepseek-harness/wizard/${name}`, import.meta.url),
     'utf8',
-  )) as unknown
+  )) as Array<{ items: Array<{ field?: string }> }>
 
-  function findField(node: unknown): { pattern?: string } | undefined {
-    if (Array.isArray(node)) {
-      for (const item of node) {
-        const found = findField(item)
-        if (found !== undefined) return found
-      }
-      return undefined
+  it('三份向导都不再包含监听端口与可信访问地址字段', () => {
+    for (const name of wizards) {
+      const fields = (readWizard(name)[0]?.items ?? []).map(item => item.field).filter((field): field is string => typeof field === 'string')
+      expect(fields, name).toEqual(['wizard_npm_registry'])
+      expect(fields, name).not.toContain('wizard_port')
+      expect(fields, name).not.toContain('wizard_trusted_hosts')
+      expect(fields, name).not.toContain('wizard_host')
     }
-    if (node !== null && typeof node === 'object') {
-      const record = node as Record<string, unknown>
-      if (record.field === 'wizard_trusted_hosts') {
-        const rules = record.rules as Array<{ pattern?: string }> | undefined
-        return rules?.find(rule => typeof rule.pattern === 'string')
-      }
-      for (const value of Object.values(record)) {
-        const found = findField(value)
-        if (found !== undefined) return found
-      }
-    }
-    return undefined
-  }
-
-  const pattern = findField(config)?.pattern ?? ''
-  const wizard = new RegExp(pattern, 'u')
-
-  it('向导正则接受校验器接受的每一个值', () => {
-    expect(pattern).not.toBe('')
-    for (const value of accepted) expect(wizard.test(value), value).toBe(true)
-  })
-
-  it('向导正则拒绝校验器拒绝的每一个值', () => {
-    for (const [value] of rejected) expect(wizard.test(value), value).toBe(false)
-  })
-
-  it('向导正则不接受空串（该字段必填）', () => {
-    expect(wizard.test('')).toBe(false)
   })
 })
 
@@ -140,13 +113,15 @@ describe('FNOS-043 安装与启动两侧都接上校验', () => {
     'utf8',
   )
 
-  it('安装回调调用校验器，并在失败时中止安装', () => {
-    expect(installCallback).toContain('run_install_callback_helper validate-trusted-hosts')
-    expect(installCallback).toContain('validate_trusted_hosts()')
-    // 失败必须走 fail_install（写入 TRIM_TEMP_LOGFILE 并 exit 1），而不是只记日志。
-    expect(installCallback).toMatch(/fail_install "「可信访问地址」填写有误/u)
-    // 必须挂在配置校验里，才在真正装东西之前生效。
-    expect(installCallback).toMatch(/validate_install_configuration\(\) \{[\s\S]*validate_trusted_hosts/u)
+  it('安装回调改为探测并写入 dsh-web.env，不再依赖向导的可信地址字段', () => {
+    const shellVariable = (name: string): string => '$' + `{${name}}`
+    expect(installCallback).toContain('prepare_dsh_web_environment')
+    expect(installCallback).toContain('prepare-dsh-web-env')
+    expect(installCallback).toContain(`DSH_WEB_ENV_FILE="${shellVariable('TRIM_PKGVAR')}/dsh-web.env"`)
+    // 老版本向导字段只作为兼容迁移输入，不再作为校验入口。
+    expect(installCallback).not.toContain('validate_trusted_hosts()')
+    // 探测失败（例如无法拿到端口）必须中止安装。
+    expect(installCallback).toMatch(/prepare-dsh-web-env[\s\S]*fail_install/u)
   })
 
   it('启动脚本把非法值记进日志，并点明不是依赖问题', () => {
@@ -156,56 +131,17 @@ describe('FNOS-043 安装与启动两侧都接上校验', () => {
     // 只记录，不改写用户输入。
     expect(mainScript).not.toContain('sed -e \'s#^[A-Za-z]')
   })
-})
 
-describe('FNOS-043 三份向导必须一致', () => {
-  // 真机教训：app 目录里有 wizard/{config,install,upgrade} 三份向导，装/升级各用一份。
-  // 首版只改了 config，结果升级走 upgrade —— 界面仍是旧规则，`http://` 照旧被放行。
-  // 这条用例把三份的 pattern 钉在一起，再漏就在测试阶段暴露。
-  const files = ['config', 'install', 'upgrade'] as const
-
-  function trustedHostPattern(path: string): string | undefined {
-    const data = JSON.parse(readFileSync(new URL(`../../../apps/fn-deepseek-harness/wizard/${path}`, import.meta.url), 'utf8')) as unknown
-    function walk(node: unknown): string | undefined {
-      if (Array.isArray(node)) {
-        for (const item of node) {
-          const found = walk(item)
-          if (found !== undefined) return found
-        }
-        return undefined
-      }
-      if (node !== null && typeof node === 'object') {
-        const record = node as Record<string, unknown>
-        if (record.field === 'wizard_trusted_hosts') {
-          const rules = record.rules as Array<{ pattern?: string }> | undefined
-          return rules?.find(rule => typeof rule.pattern === 'string')?.pattern
-        }
-        for (const value of Object.values(record)) {
-          const found = walk(value)
-          if (found !== undefined) return found
-        }
-      }
-      return undefined
-    }
-    return walk(data)
-  }
-
-  const patterns = files.map(file => ({ file, pattern: trustedHostPattern(file) }))
-
-  it('三份向导都存在可信地址字段', () => {
-    for (const entry of patterns) expect(entry.pattern, entry.file).toBeTypeOf('string')
-  })
-
-  it('三份的正则完全相同', () => {
-    const unique = new Set(patterns.map(entry => entry.pattern))
-    expect(unique.size, JSON.stringify(patterns.map(p => p.file))).toBe(1)
-  })
-
-  it('三份都拒绝带协议头的写法', () => {
-    for (const entry of patterns) {
-      const regex = new RegExp(entry.pattern ?? '', 'u')
-      expect(regex.test('http://192.0.2.10'), entry.file).toBe(false)
-      expect(regex.test('192.0.2.10:5666'), entry.file).toBe(true)
-    }
+  it('启动脚本从探测写入的环境变量读取默认值，并把配置文件路径交给网关', () => {
+    const shellVariable = (name: string): string => '$' + `{${name}}`
+    expect(mainScript).toContain(`DSH_WEB_ENV_FILE="${shellVariable('TRIM_PKGVAR')}/dsh-web.env"`)
+    expect(mainScript).toContain(`DSH_WEB_CONFIG_FILE="${shellVariable('TRIM_PKGVAR')}/gateway/dsh-web.json"`)
+    expect(mainScript).toContain('load_dsh_web_environment')
+    expect(mainScript).toContain(`GATEWAY_DSH_WEB_CONFIG="${shellVariable('DSH_WEB_CONFIG_FILE')}"`)
+    expect(mainScript).toContain(`GATEWAY_DSH_WEB_ENV="${shellVariable('DSH_WEB_ENV_FILE')}"`)
+    // 旧的向导变量默认值已移除。
+    expect(mainScript).not.toContain('wizard_port')
+    expect(mainScript).not.toContain('wizard_trusted_hosts')
   })
 })
+

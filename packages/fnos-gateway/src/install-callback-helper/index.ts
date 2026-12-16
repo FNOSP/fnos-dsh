@@ -10,7 +10,6 @@ import {
   persistPnpmStoreDir,
   profileDependencyVersion,
   profileStoreDir,
-  publishedPluginVersions,
   orphanOwnPlugins,
   publishedPlugins,
   removeLegacyPnpmStoreConfig,
@@ -24,6 +23,8 @@ import { createLogger, InstallHelperError } from './logger.ts'
 import { assertNodeFloor } from './node-version.ts'
 import { normalizeNpmRegistry } from './npm-registry.ts'
 import { prepareNodePty } from './node-pty.ts'
+import { prepareDshWebEnv } from './web-runtime-detect.ts'
+import { readDshWebEnvFile } from '../config/dsh-web-files.ts'
 
 const logger = createLogger('install-callback-helper')
 
@@ -104,6 +105,39 @@ export function createProgram(): Command {
       // 这样以后任何「说不清为什么起不来」的值都能在日志里看到具体原因。
       for (const issue of result.issues) process.stderr.write(`trusted-hosts: ${formatTrustedHostIssues([issue])}\n`)
       process.exitCode = 1
+    })
+
+  program
+    .command('prepare-dsh-web-env')
+    .description('Detect intranet addresses and a free port, then persist dsh-web.env defaults (FNOS-069)')
+    .argument('<env-path>')
+    .option('--force', 'overwrite existing detected values')
+    .option('--legacy-port <port>', 'legacy wizard_port value to migrate when no env port exists')
+    .option('--legacy-trusted-hosts <raw>', 'legacy wizard_trusted_hosts value to migrate when no env trusted hosts exist')
+    .action(async (envPath: string, options: { force?: boolean, legacyPort?: string, legacyTrustedHosts?: string }) => {
+      try {
+        const result = await prepareDshWebEnv({
+          envPath,
+          ...(options.force === true ? { force: true } : {}),
+          ...(options.legacyPort === undefined ? {} : { legacyPort: options.legacyPort }),
+          ...(options.legacyTrustedHosts === undefined ? {} : { legacyTrustedHosts: options.legacyTrustedHosts }),
+        })
+        for (const warning of result.warnings) process.stderr.write(`[dsh-web-env] WARN ${warning}\n`)
+        process.stdout.write(`${JSON.stringify({ changed: result.changed, migratedLegacy: result.migratedLegacy, env: result.env })}\n`)
+      } catch (error) {
+        throw new InstallHelperError('dsh-web-env', error instanceof Error ? error.message : String(error))
+      }
+    })
+
+  program
+    .command('env-file-value')
+    .description('Print one DSH Web environment value from dsh-web.env (FNOS-069)')
+    .argument('<env-path>')
+    .argument('<key>')
+    .action(async (envPath: string, key: string) => {
+      const { env } = await readDshWebEnvFile(envPath)
+      const value = (env as Record<string, string | undefined>)[key]
+      if (value !== undefined) process.stdout.write(value)
     })
 
   program

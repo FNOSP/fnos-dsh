@@ -5121,3 +5121,79 @@ body[theme-mode='dark'] .dsh-fnos-loganchor {
     background: var(--dsw-alias-state-error-primary);
   }
 }
+/*
+ * 「Web 参数」分组（FNOS-069）：监听地址、监听端口、可信访问地址。
+ * 视觉与授权目录卡片同一套 token：语义颜色只用 --dsw-* / Semi 变量。
+ */
+.dsh-fnos-webconfig {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.dsh-fnos-webconfig-loading {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 14px;
+}
+
+.dsh-fnos-webconfig-intro {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.dsh-fnos-webconfig-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dsh-fnos-webconfig-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.dsh-fnos-webconfig-hint {
+  margin: 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.dsh-fnos-webconfig-error-line {
+  margin: 0;
+}
+
+.dsh-fnos-webconfig-success {
+  margin: 0;
+  color: var(--dsw-alias-state-success-primary);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.dsh-fnos-webconfig-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.dsh-fnos-webconfig-saved-hint {
+  flex: 1 1 200px;
+}
+
+.dsh-fnos-webconfig-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}

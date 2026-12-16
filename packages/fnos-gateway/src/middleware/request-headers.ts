@@ -1,5 +1,6 @@
 import type { ClientRequest, IncomingMessage } from 'node:http'
 import { HOP_BY_HOP_HEADERS } from '../constants/index.js'
+import { formatHostPort } from '../config/dsh-web-config.ts'
 
 const LOOPBACK_ORIGIN_SCHEMES = new Set(['http:', 'https:'])
 
@@ -9,7 +10,8 @@ export interface LoopbackContext {
 }
 
 export function applyLoopbackHeaders(headers: Record<string, string | string[] | undefined>, ctx: LoopbackContext): Record<string, string | string[] | undefined> {
-  headers.host = `${ctx.host}:${ctx.port}`
+  // IPv6 监听地址必须写成 `[addr]:port`，否则 Host/Origin 不合法（FNOS-069 支持内网 IPv6）。
+  headers.host = formatHostPort(ctx.host, ctx.port)
   // DSH and plugin routes see the loopback authority on the second hop. Keep
   // the browser's same-site marker, but translate a normal Origin to the same
   // authority so strict same-origin plugin endpoints remain valid. Opaque or

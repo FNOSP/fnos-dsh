@@ -10,14 +10,67 @@ import { proxyRequestLogMiddleware } from './proxy-request-log-middleware.js'
 import { UpstreamSession } from './upstream-session.js'
 import { PATH_ALLOWLIST_EVENTS_PATH } from './path-allowlist.js'
 import { appAuthCallback } from '../middleware/app-auth-callback.js'
-import { WEB_CONTROL_RESTART_PATH, WEB_CONTROL_START_PATH, WEB_CONTROL_STATUS_PATH } from './web-process.js'
+import { WEB_CONTROL_CONFIG_PATH, WEB_CONTROL_RESTART_PATH, WEB_CONTROL_START_PATH, WEB_CONTROL_STATUS_PATH } from './web-process.js'
+import { DshWebConfigError } from './web-config-control.js'
 import { attachSseKeepalive } from '../middleware/sse-keepalive.js'
 
 function webControl(options: GatewayOptions, session: UpstreamSession): connect.NextHandleFunction {
   return (req, res, next) => {
     const path = req.url?.split('?', 1)[0]
-    if (path !== WEB_CONTROL_STATUS_PATH && path !== WEB_CONTROL_START_PATH && path !== WEB_CONTROL_RESTART_PATH) return next()
+    if (
+      path !== WEB_CONTROL_STATUS_PATH
+      && path !== WEB_CONTROL_START_PATH
+      && path !== WEB_CONTROL_RESTART_PATH
+      && path !== WEB_CONTROL_CONFIG_PATH
+    ) return next()
     res.setHeader('content-type', 'application/json; charset=utf-8')
+    if (path === WEB_CONTROL_CONFIG_PATH) {
+      // FNOS-069：Web 参数读取/保存。读取允许管理员页面同源 GET；保存必须是管理员 POST。
+      const administrator = req.headers['x-requested-with'] === 'fetch' && String(req.headers['x-trim-isadmin'] ?? '').toLowerCase() === 'true'
+      if (options.webConfig === undefined) { res.statusCode = 404; res.end(JSON.stringify({ error: 'web-config-unavailable' })); return }
+      if (req.method === 'GET') {
+        void options.webConfig.read().then(value => {
+          res.statusCode = 200
+          res.end(JSON.stringify(value))
+        }).catch((error: unknown) => {
+          if (res.writableEnded) return
+          res.statusCode = 503
+          res.end(JSON.stringify({ error: 'web-config-failed', message: error instanceof Error ? error.message : String(error) }))
+        })
+        return
+      }
+      if (req.method === 'POST') {
+        if (!administrator) { res.statusCode = 403; res.end(JSON.stringify({ error: 'administrator-required' })); return }
+        void readJsonBody(req).then(async value => {
+          try {
+            const snapshot = await options.webConfig!.apply(value)
+            res.statusCode = 200
+            res.end(JSON.stringify({ ...snapshot, restarted: true }))
+          } catch (error) {
+            if (res.writableEnded) return
+            if (error instanceof DshWebConfigError) {
+              res.statusCode = error.status
+              res.end(JSON.stringify({
+                error: error.code,
+                message: error.message,
+                fields: error.fields,
+                ...(error.snapshot === undefined ? {} : { snapshot: error.snapshot }),
+              }))
+              return
+            }
+            res.statusCode = 500
+            res.end(JSON.stringify({ error: 'web-config-save-failed', message: error instanceof Error ? error.message : String(error) }))
+          }
+        }).catch(() => {
+          if (res.writableEnded) return
+          res.statusCode = 400
+          res.end(JSON.stringify({ error: 'invalid-json' }))
+        })
+        return
+      }
+      res.statusCode = 405; res.end(JSON.stringify({ error: 'method-not-allowed' }))
+      return
+    }
     if (options.webProcess === undefined) { res.statusCode = 404; res.end(JSON.stringify({ error: 'web-control-unavailable' })); return }
     if (path === WEB_CONTROL_STATUS_PATH && req.method === 'GET') {
       void options.webProcess.snapshot().then(value => res.end(JSON.stringify(value))).catch(() => {
@@ -45,6 +98,19 @@ function webControl(options: GatewayOptions, session: UpstreamSession): connect.
     }
     res.statusCode = 405; res.end(JSON.stringify({ error: 'method-not-allowed' }))
   }
+}
+
+/** 读取有大小上限的 JSON 请求体；非法 JSON 抛出。 */
+async function readJsonBody(req: IncomingMessage, limit = 16 * 1024): Promise<unknown> {
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of req) {
+    const buffer = Buffer.from(chunk as Buffer)
+    size += buffer.length
+    if (size > limit) throw new Error('body-too-large')
+    chunks.push(buffer)
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'))
 }
 
 function pathAllowlistEvents(options: GatewayOptions): connect.NextHandleFunction {
@@ -93,12 +159,17 @@ function removeSocket(socketPath: string): void {
 export function createGateway(options: GatewayOptions): GatewayServer {
   const { socketPath, gatewayPrefix } = options
 
-  const session = new UpstreamSession({
-    upstreamHost: options.upstreamHost,
-    upstreamPort: options.upstreamPort,
-    cookieName: browserSessionCookieName(options.upstreamHost, options.upstreamPort),
-    ...(options.webProcess === undefined ? {} : { webProcess: options.webProcess }),
-  })
+  const session = new UpstreamSession(options.getUpstream === undefined
+    ? {
+        upstreamHost: options.upstreamHost,
+        upstreamPort: options.upstreamPort,
+        cookieName: browserSessionCookieName(options.upstreamHost, options.upstreamPort),
+        ...(options.webProcess === undefined ? {} : { webProcess: options.webProcess }),
+      }
+    : {
+        getUpstream: options.getUpstream,
+        ...(options.webProcess === undefined ? {} : { webProcess: options.webProcess }),
+      })
 
   const app = connect()
   app.use(pathRewriteMiddleware(gatewayPrefix))
@@ -197,5 +268,5 @@ export function createGateway(options: GatewayOptions): GatewayServer {
     await session.ensure().catch(() => undefined)
   }
 
-  return { server, close, warmSession }
+  return { server, close, warmSession, resetSession: () => { session.reset() } }
 }

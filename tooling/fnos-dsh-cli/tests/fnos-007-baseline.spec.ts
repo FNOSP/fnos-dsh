@@ -218,43 +218,33 @@ describe('FNOS-007 DSH baseline', () => {
     expect(gatewayEnv).toContain('environment.LC_CTYPE')
   })
 
-  it('keeps the install wizard localhost-only', async () => {
-    const wizard = JSON.parse(await readFile(new URL('../../../apps/fn-deepseek-harness/wizard/install', import.meta.url), 'utf8')) as Array<{
-      items: Array<{ field?: string, type: string, initValue?: string }>
-    }>
-    const items = wizard[0]?.items ?? []
-    expect(items.find(item => item.field === 'wizard_host')).toBeUndefined()
-
-    const main = await readFile(new URL('../../../apps/fn-deepseek-harness/cmd/main', import.meta.url), 'utf8')
-    const defaultHost = ['REQUESTED_HOST="', '$', '{wizard_host:-127.0.0.1}', '"'].join('')
-    expect(main).toContain(defaultHost)
-  })
-
-  it('keeps config and upgrade wizard fields aligned with install and puts npm registry last', async () => {
-    type WizardItem = { field?: string, label?: string, type: string }
-    const readWizardItems = async (name: string): Promise<WizardItem[]> => {
+  it('keeps install/config/upgrade wizards free of listen address, port and trusted-host fields (FNOS-069)', async () => {
+    type WizardItem = { field?: string, helpText?: string, type: string }
+    const readWizard = async (name: string): Promise<WizardItem[]> => {
       const wizard = JSON.parse(await readFile(new URL(`../../../apps/fn-deepseek-harness/wizard/${name}`, import.meta.url), 'utf8')) as Array<{
         items: WizardItem[]
       }>
-      return wizard[0]?.items.filter(item => item.field !== undefined) ?? []
+      return wizard[0]?.items ?? []
     }
-    const installItems = await readWizardItems('install')
-    const configItems = await readWizardItems('config')
-    const upgradeItems = await readWizardItems('upgrade')
-    const expectedFields = [
-      'wizard_port',
-      'wizard_trusted_hosts',
-      'wizard_npm_registry',
-    ]
+    for (const name of ['install', 'config', 'upgrade'] as const) {
+      const items = await readWizard(name)
+      const fields = items.filter(item => item.field !== undefined).map(item => item.field)
+      expect(fields, name).toEqual(['wizard_npm_registry'])
+      const tips = items.find(item => item.type === 'tips')
+      expect(tips?.helpText, name).toContain('gatewayHelpText')
+    }
 
-    expect(installItems.map(item => item.field)).toEqual(expectedFields)
-    expect(configItems.map(item => item.field)).toEqual(expectedFields)
-    expect(upgradeItems.map(item => item.field)).toEqual(expectedFields)
-    expect(new Set(configItems.map(item => item.field))).toEqual(new Set(installItems.map(item => item.field)))
-    expect(new Set(upgradeItems.map(item => item.field))).toEqual(new Set(installItems.map(item => item.field)))
-    expect(installItems.find(item => item.field === 'wizard_npm_registry')?.label).not.toContain('（可选）')
-    expect(configItems.find(item => item.field === 'wizard_npm_registry')?.label).not.toContain('（可选）')
-    expect(upgradeItems.find(item => item.field === 'wizard_npm_registry')?.label).not.toContain('（可选）')
+    const main = await readFile(new URL('../../../apps/fn-deepseek-harness/cmd/main', import.meta.url), 'utf8')
+    // 监听地址与端口不再来自向导，而是由网关按「菜单配置 > dsh-web.env > 默认」解析。
+    expect(main).not.toContain('wizard_host')
+    expect(main).not.toContain('wizard_port')
+    expect(main).not.toContain('wizard_trusted_hosts')
+    expect(main).toContain('load_dsh_web_environment')
+    expect(main).toContain('GATEWAY_DSH_WEB_CONFIG')
+
+    const install = await readFile(new URL('../../../apps/fn-deepseek-harness/cmd/install_callback', import.meta.url), 'utf8')
+    expect(install).toContain('prepare-dsh-web-env')
+    expect(install).toContain('dsh-web.env')
   })
 
   it('向导的 npm 源列表保留官方、按场景默认，且不再提供失效源', async () => {

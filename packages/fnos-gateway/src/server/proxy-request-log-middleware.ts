@@ -17,6 +17,8 @@ import type { UpstreamSession } from './upstream-session.js'
 export interface ProxyLogOptions {
   readonly upstreamHost: string
   readonly upstreamPort: number
+  /** 动态上游（FNOS-069）：提供时每次上报按当时的上游地址记录。 */
+  readonly getUpstream?: () => { host: string, port: number }
 }
 
 /**
@@ -29,16 +31,18 @@ export function proxyRequestLogMiddleware(
   options: ProxyLogOptions,
   session: UpstreamSession,
 ): (req: IncomingMessage, res: ServerResponse, next: NextFunction) => void {
-  /*
-    `0.0.0.0` / `::` 是监听地址，不是可连接的地址。用它去 fetch 会失败，
-    统一换成回环——日志本来就打在同一个进程的上游。
-  */
-  const connectable = options.upstreamHost === '0.0.0.0' || options.upstreamHost === '::'
-    ? '127.0.0.1'
-    : options.upstreamHost
-  const target: ProxyLogTarget = { host: connectable, port: options.upstreamPort }
+  const resolveTarget = (): ProxyLogTarget => {
+    const current = options.getUpstream?.() ?? { host: options.upstreamHost, port: options.upstreamPort }
+    /*
+      `0.0.0.0` / `::` 是监听地址，不是可连接的地址。用它去 fetch 会失败，
+      统一换成回环——日志本来就打在同一个进程的上游。
+    */
+    const connectable = current.host === '0.0.0.0' || current.host === '::' ? '127.0.0.1' : current.host
+    return { host: connectable, port: current.port }
+  }
   return (req, res, next) => {
     const startedAt = Date.now()
+    const target = resolveTarget()
     /*
       响应结束的两种情况都要记：
 

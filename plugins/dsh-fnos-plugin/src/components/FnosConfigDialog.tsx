@@ -28,11 +28,12 @@ import { AuthorizedDirectoriesCard } from './AuthorizedDirectoriesCard.tsx'
 import { GatewayProxyCard } from './GatewayProxyCard.tsx'
 import { RuntimeStatusCard } from './RuntimeStatusCard.tsx'
 import { RuntimeLogPanel } from './RuntimeLogPanel.tsx'
+import { WebRuntimeCard } from './WebRuntimeCard.tsx'
 
 type Translate = (key: FnosLocaleKey) => string
 
 /** 弹框里的一级分组；新增配置项时在这里登记。 */
-type SectionId = 'directories' | 'plugins' | 'runtime' | 'logs'
+type SectionId = 'directories' | 'plugins' | 'web' | 'runtime' | 'logs'
 
 export interface FnosConfigDialogProps {
   /** 是否可见。 */
@@ -64,6 +65,8 @@ export function FnosConfigDialog({ visible, onClose, t }: FnosConfigDialogProps)
       与反代、已装列表同属「插件」，摊平在一级菜单里会让左列显得比实际更碎。
     */
     { id: 'plugins', label: t('configSectionPlugins'), icon: 'lucide:blocks' },
+    // FNOS-069：DSH Web 的监听地址、监听端口、可信访问地址统一在这里管理。
+    { id: 'web', label: t('configSectionWeb'), icon: 'lucide:settings' },
     // 「运行」放最后：它是只读观测，不属于「设置」，放在配置项之后符合阅读顺序。
     { id: 'runtime', label: t('configSectionRuntime'), icon: 'lucide:activity' },
     // 日志排在运行之后：先看「现在怎么样」，再看「发生过什么」。
@@ -111,17 +114,19 @@ export function FnosConfigDialog({ visible, onClose, t }: FnosConfigDialogProps)
           {/*
             **只有「授权目录」依赖 fnOS 宿主，其余分组在本地 DSH Web 里照常可用。**
 
-            四个分组的实际依赖不同：
+            五个分组的实际依赖不同：
 
             | 分组 | 数据来源 | 本地可用 |
             | --- | --- | --- |
             | 授权目录 | fnOS 宿主桥（选目录、ACL） | 否 |
             | 插件管理 | 插件自己的网关代理路由 | 是 |
+            | Web 参数 | 应用网关的 Web 控制接口（菜单保存即时生效） | 否（本地可读配置、不可保存） |
             | 运行 | 插件自己的 runtime-status 路由 | 是 |
             | 日志 | 插件自己的 runtime-logs 路由 | 是 |
 
             所以不能按环境整体屏蔽——那样会把三个本来能用的面板一起换成缺省页。
-            只在需要 fnOS 的那个分组里给缺省页，并说明原因。
+            只在需要 fnOS 的那个分组里给缺省页，并说明原因；Web 参数在本地开发态
+            由卡片自己处理不可用提示。
           */}
           {section === 'directories' && !HAS_FNOS_HOST_BRIDGE ? (
             <DshEmpty
@@ -133,6 +138,7 @@ export function FnosConfigDialog({ visible, onClose, t }: FnosConfigDialogProps)
           ) : null}
           {section === 'directories' && HAS_FNOS_HOST_BRIDGE ? <AuthorizedDirectoriesCard t={t} /> : null}
           {section === 'plugins' ? <GatewayProxyCard t={t} /> : null}
+          {section === 'web' ? <WebRuntimeCard t={t} /> : null}
           {section === 'runtime' ? <RuntimeStatusCard t={t} /> : null}
           {section === 'logs' ? <RuntimeLogPanel t={t} /> : null}
         </div>

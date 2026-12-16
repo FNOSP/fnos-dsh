@@ -14,6 +14,7 @@ import { FNOS_RUNTIME_KILL_ROUTE, FNOS_RUNTIME_LOGS_ROUTE, FNOS_RUNTIME_STATUS_R
 import type { RuntimeLogLevel } from '../contracts/runtime-status-contract.ts'
 import { readLogsWithScope } from './runtime-logs.ts'
 import { readRuntimeStatus } from './runtime-status.ts'
+import { resolveDshWebConfigFromFilesSync } from '../../../../packages/fnos-gateway/src/config/dsh-web-files.ts'
 import { ALLOWED_SIGNALS, killProcess, type KillSignal } from './runtime-processes.ts'
 
 function send(res: ServerResponse, status: number, value: unknown): void {
@@ -51,6 +52,17 @@ export function registerRuntimeStatusRoutes(ctx: Context): void {
       if (!trusted(req)) return send(res, 403, { error: 'remote-web-origin-not-trusted' })
       // 请求本身带 host，可据此补出 DSH 端口——它比环境变量更贴近「用户实际访问的端口」。
       const env = { ...process.env }
+      // FNOS-069：DSH Web 端口以统一配置（菜单配置 > 安装/升级探测的环境变量 > 默认）为准。
+      const configPath = env.GATEWAY_DSH_WEB_CONFIG
+      const envPath = env.GATEWAY_DSH_WEB_ENV
+      if (typeof configPath === 'string' && configPath !== '') {
+        const resolved = resolveDshWebConfigFromFilesSync({
+          configPath,
+          ...(typeof envPath === 'string' && envPath !== '' ? { envPath } : {}),
+          processEnv: env,
+        }).resolved
+        env.DSH_UPSTREAM_PORT = String(resolved.port)
+      }
       const host = req.headers.host
       if (typeof host === 'string' && env.DSH_UPSTREAM_PORT === undefined) {
         const port = /:(\d+)$/.exec(host)?.[1]

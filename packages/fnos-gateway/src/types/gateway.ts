@@ -1,6 +1,38 @@
 import type { Server } from 'node:http'
 import type { PathAllowlistStore } from '../server/path-allowlist.js'
-import type { WebProcessController } from '../server/web-process.js'
+import type { WebProcessController, WebProcessSnapshot } from '../server/web-process.js'
+import type { DshWebConfigDocument, DshWebConfigFieldError, ResolvedDshWebConfig } from '../config/dsh-web-config.ts'
+
+/** 当前上游（DSH Web）地址。 */
+export interface GatewayUpstream {
+  host: string
+  port: number
+}
+
+/**
+ * 菜单保存 Web 参数时由网关执行的动作（FNOS-069）。
+ *
+ * `apply` 负责：校验输入 → 写 `dsh-web.json` → 切换上游 → 重启 DSH Web；
+ * 失败时恢复旧配置与旧参数并抛出带 state/code 的错误。
+ */
+export interface GatewayWebConfigControl {
+  /** 读取当前生效配置与每项来源。 */
+  read: () => Promise<GatewayWebConfigSnapshot>
+  /** 保存菜单输入（允许空字段 = 跟随环境变量默认）。 */
+  apply: (input: unknown) => Promise<GatewayWebConfigSnapshot>
+}
+
+export interface GatewayWebConfigErrorField extends DshWebConfigFieldError {}
+
+export interface GatewayWebConfigSnapshot {
+  resolved: ResolvedDshWebConfig
+  config: DshWebConfigDocument
+  editable: boolean
+  /** 菜单文件是否存在且至少保存了一个字段（界面用来区分「菜单配置」与「跟随默认」）。 */
+  hasConfig?: boolean
+  /** 最近一次切换的结果（running/error），由实现附加。 */
+  web?: WebProcessSnapshot
+}
 
 export interface GatewayOptions {
   socketPath: string
@@ -10,6 +42,10 @@ export interface GatewayOptions {
   sseKeepaliveInterval?: number
   pathAllowlist?: PathAllowlistStore
   webProcess?: WebProcessController
+  /** 动态上游（FNOS-069）：提供时替代 `upstreamHost/upstreamPort`。 */
+  getUpstream?: () => GatewayUpstream
+  /** 菜单保存 Web 参数的控制逻辑（FNOS-069）。 */
+  webConfig?: GatewayWebConfigControl
 }
 
 export interface GatewayServer {
@@ -17,4 +53,6 @@ export interface GatewayServer {
   close: () => Promise<void>
   /** 预热网关持有的 DSH 会话；DSH Web 启动后调用。 */
   warmSession: () => Promise<void>
+  /** 丢弃网关持有的上游会话（上游地址切换或 DSH Web 重启后调用，FNOS-069）。 */
+  resetSession: () => void
 }

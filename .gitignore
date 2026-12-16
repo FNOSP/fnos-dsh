@@ -57,6 +57,8 @@ apps/fn-deepseek-harness/app/native/node-pty/
 # fnOS gateway bundle and install helper are generated from packages/fnos-gateway before FPK build
 apps/fn-deepseek-harness/app/gateway-proxy.mjs
 apps/fn-deepseek-harness/app/rolldown-runtime-*.mjs
+# FNOS-069: 网关与安装助手共享的配置模块 chunk（构建生成，随 app/ 一起进 FPK）
+apps/fn-deepseek-harness/app/dsh-web-files-*.mjs
 apps/fn-deepseek-harness/app/scripts/install-callback-helper.mjs
 # Optional local DSH plugin bundle is generated immediately before FPK build
 apps/fn-deepseek-harness/app/bundled-dsh-plugins/

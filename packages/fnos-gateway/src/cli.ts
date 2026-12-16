@@ -2,13 +2,14 @@ import { createGateway } from './server/gateway-server.js'
 import { join } from 'node:path'
 import { normalizePrefix } from './middleware/path-rewrite.js'
 import { PathAllowlistStore } from './server/path-allowlist.js'
-import { WebProcessController } from './server/web-process.js'
+import { WebProcessController, type WebProcessOptions } from './server/web-process.js'
 import { buildDshWebArgs } from './config/dsh-web-args.js'
 import { buildDshRuntimeEnv } from './config/dsh-runtime-env.js'
+import { resolveDshWebConfigFromFilesSync, systemHostAddresses } from './config/dsh-web-files.ts'
+import { describeDshWebConfig, formatHostPort } from './config/dsh-web-config.ts'
+import { createGatewayWebConfigControl } from './server/web-config-control.ts'
 
 const SOCKET_PATH = process.env.GATEWAY_SOCKET || '/var/apps/fn-deepseek-harness/target/app.sock'
-const UPSTREAM_HOST = process.env.DSH_UPSTREAM_HOST || '127.0.0.1'
-const UPSTREAM_PORT = Number.parseInt(process.env.DSH_UPSTREAM_PORT || '3080', 10)
 const GATEWAY_PREFIX = normalizePrefix(process.env.GATEWAY_PREFIX || '/app/fn-deepseek-harness')
 const PATH_ALLOWLIST_FILE = process.env.GATEWAY_PATH_ALLOWLIST || '/var/apps/fn-deepseek-harness/var/gateway/path-allowlist.json'
 const DSH_BIN = process.env.DSH_BIN
@@ -17,38 +18,74 @@ const DSH_PID_FILE = process.env.DSH_PID_FILE
 const DSH_HOME = process.env.DSH_HOME
 const dshEnvironment = DSH_HOME === undefined ? undefined : buildDshRuntimeEnv(DSH_HOME)
 
-const trustedHosts = (process.env.DSH_TRUSTED_HOSTS || '').split(',').map(value => value.trim()).filter(Boolean)
-const dshArgs = buildDshWebArgs({
-  host: process.env.DSH_WEB_HOST || '127.0.0.1',
-  port: UPSTREAM_PORT,
-  trustedHosts,
-})
-const webProcess = DSH_BIN && DSH_PID_FILE ? new WebProcessController({
-  command: DSH_BIN,
-  ...(dshEnvironment === undefined ? {} : { env: dshEnvironment }),
-  args: dshArgs,
-  cwd: DSH_CWD,
-  pidFile: DSH_PID_FILE,
-  startingPidFile: `${DSH_PID_FILE}.starting`,
-  lockFile: process.env.DSH_START_LOCK_FILE || `${DSH_PID_FILE}.lock`,
-  launchTokenFile: process.env.DSH_LAUNCH_TOKEN_FILE || `${DSH_PID_FILE}.token`,
-  ...(DSH_HOME === undefined ? {} : { credentialsLockFile: join(DSH_HOME, '.credentials.yaml.lock') }),
-  healthUrl: `http://${UPSTREAM_HOST}:${String(UPSTREAM_PORT)}/`,
-}) : undefined
+/*
+  FNOS-069：运行参数优先级为菜单配置（GATEWAY_DSH_WEB_CONFIG，默认与
+  GATEWAY_PATH_ALLOWLIST 同目录的 dsh-web.json）> 安装/升级探测写入的环境变量文件
+  （GATEWAY_DSH_WEB_ENV）> 进程环境变量 > 内置默认。
+*/
+const GATEWAY_DIRECTORY = PATH_ALLOWLIST_FILE.replace(/[^/]+$/u, '').replace(/\/$/u, '')
+const CONFIG_PATH = process.env.GATEWAY_DSH_WEB_CONFIG || join(GATEWAY_DIRECTORY, 'dsh-web.json')
+const ENV_PATH = process.env.GATEWAY_DSH_WEB_ENV || (process.env.TRIM_PKGVAR ? join(process.env.TRIM_PKGVAR, 'dsh-web.env') : '')
 
-if (!Number.isInteger(UPSTREAM_PORT) || UPSTREAM_PORT < 1 || UPSTREAM_PORT > 65535) {
-  console.error('Invalid dsh upstream port: ' + (process.env.DSH_UPSTREAM_PORT || ''))
-  process.exit(1)
+const initial = resolveDshWebConfigFromFilesSync({
+  configPath: CONFIG_PATH,
+  ...(ENV_PATH === '' ? {} : { envPath: ENV_PATH }),
+  processEnv: process.env,
+})
+for (const warning of initial.warnings) console.warn(`[fnos-gateway] ${warning}`)
+console.log(`[fnos-gateway] DSH Web configuration: ${describeDshWebConfig(initial.resolved)}`)
+
+let upstream = { host: initial.resolved.host, port: initial.resolved.port }
+const getUpstream = (): { host: string, port: number } => upstream
+
+function processBaseOptions(): Omit<WebProcessOptions, 'args' | 'healthUrl'> {
+  if (!DSH_BIN || !DSH_PID_FILE) throw new Error('DSH_BIN and DSH_PID_FILE are required to manage DSH Web')
+  return {
+    command: DSH_BIN,
+    ...(dshEnvironment === undefined ? {} : { env: dshEnvironment }),
+    cwd: DSH_CWD,
+    pidFile: DSH_PID_FILE,
+    startingPidFile: `${DSH_PID_FILE}.starting`,
+    lockFile: process.env.DSH_START_LOCK_FILE || `${DSH_PID_FILE}.lock`,
+    launchTokenFile: process.env.DSH_LAUNCH_TOKEN_FILE || `${DSH_PID_FILE}.token`,
+    ...(DSH_HOME === undefined ? {} : { credentialsLockFile: join(DSH_HOME, '.credentials.yaml.lock') }),
+  }
 }
 
-const { close, server, warmSession } = createGateway({
+function processOptionsFor(resolved: { host: string, port: number, trustedHostList: readonly string[] }): WebProcessOptions {
+  return {
+    ...processBaseOptions(),
+    args: buildDshWebArgs({ host: resolved.host, port: resolved.port, trustedHosts: resolved.trustedHostList }),
+    healthUrl: `http://${formatHostPort(resolved.host, resolved.port)}/`,
+  }
+}
+
+const webProcess = DSH_BIN && DSH_PID_FILE ? new WebProcessController(processOptionsFor(initial.resolved)) : undefined
+
+let resetSession: (() => void) | undefined
+
+const webConfig = createGatewayWebConfigControl({
+  paths: { configPath: CONFIG_PATH, envPath: ENV_PATH },
+  processEnv: process.env,
+  ...(webProcess === undefined ? {} : { webProcess }),
+  getUpstream: () => upstream,
+  setUpstream: target => { upstream = target },
+  onWebChanged: () => { resetSession?.() },
+  buildProcessOptions: () => processBaseOptions(),
+  availableHosts: () => systemHostAddresses(),
+})
+
+const { close, server, warmSession, resetSession: reset } = createGateway({
   socketPath: SOCKET_PATH,
   gatewayPrefix: GATEWAY_PREFIX,
-  upstreamHost: UPSTREAM_HOST,
-  upstreamPort: UPSTREAM_PORT,
+  upstreamHost: upstream.host,
+  upstreamPort: upstream.port,
+  getUpstream,
   pathAllowlist: new PathAllowlistStore(PATH_ALLOWLIST_FILE),
+  webConfig,
   ...(webProcess === undefined ? {} : { webProcess }),
 })
+resetSession = reset
 
 if (webProcess !== undefined) server.once('listening', () => {
   void webProcess.start().then(snapshot => {
