@@ -7,6 +7,7 @@
  * @module dsh-fnos/dependency-repair-routes
  */
 
+import { isTrustedPluginRequest } from '@tnnevol/dsh-plugin-kit'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-host-webserver'
@@ -34,17 +35,7 @@ function send(res: ServerResponse, status: number, value: unknown): void {
  * 两者在第二跳上是一致的；`x-forwarded-host` 属于平台代理，永不匹配。没有
  * `Origin` 的请求保持默认放行（非浏览器调用方）。
  */
-function trusted(req: IncomingMessage): boolean {
-  const origin = req.headers.origin
-  if (origin === undefined) return true
-  const host = req.headers.host
-  if (host === undefined) return false
-  try {
-    return new URL(origin).host === host
-  } catch {
-    return false
-  }
-}
+function trusted(req: IncomingMessage): boolean { return isTrustedPluginRequest(req) }
 
 /**
  * 注册依赖修复路由。

@@ -41,7 +41,7 @@ function webControl(options: GatewayOptions, session: UpstreamSession): connect.
       }
       if (req.method === 'POST') {
         if (!administrator) { res.statusCode = 403; res.end(JSON.stringify({ error: 'administrator-required' })); return }
-        void readJsonBody(req).then(async value => {
+        void readJsonBody(req, WEB_CONFIG_BODY_LIMIT).then(async value => {
           try {
             const snapshot = await options.webConfig!.apply(value)
             res.statusCode = 200
@@ -61,8 +61,13 @@ function webControl(options: GatewayOptions, session: UpstreamSession): connect.
             res.statusCode = 500
             res.end(JSON.stringify({ error: 'web-config-save-failed', message: error instanceof Error ? error.message : String(error) }))
           }
-        }).catch(() => {
+        }).catch((error: unknown) => {
           if (res.writableEnded) return
+          if (error instanceof Error && error.message === 'body-too-large') {
+            res.statusCode = 413
+            res.end(JSON.stringify({ error: 'payload-too-large', message: '请求体过大，证书与私钥单份不能超过 128 KB' }))
+            return
+          }
           res.statusCode = 400
           res.end(JSON.stringify({ error: 'invalid-json' }))
         })
@@ -100,8 +105,11 @@ function webControl(options: GatewayOptions, session: UpstreamSession): connect.
   }
 }
 
+/** Web 参数保存请求体上限：需容纳最多两份托管 PEM（上限 128KB/份）的 JSON 转义开销。 */
+const WEB_CONFIG_BODY_LIMIT = 512 * 1024
+
 /** 读取有大小上限的 JSON 请求体；非法 JSON 抛出。 */
-async function readJsonBody(req: IncomingMessage, limit = 16 * 1024): Promise<unknown> {
+export async function readJsonBody(req: IncomingMessage, limit = 16 * 1024): Promise<unknown> {
   const chunks: Buffer[] = []
   let size = 0
   for await (const chunk of req) {

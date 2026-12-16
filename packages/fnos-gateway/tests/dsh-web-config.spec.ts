@@ -48,21 +48,24 @@ describe('FNOS-069 DSH Web 配置解析优先级', () => {
     expect(resolved.host).toBe(DEFAULT_DSH_WEB_HOST)
     expect(resolved.port).toBe(DEFAULT_DSH_WEB_PORT)
     expect(resolved.trustedHosts).toBe('')
-    expect(resolved.sources).toEqual({ host: 'default', port: 'default', trustedHosts: 'default' })
+    expect(resolved.publicUrl).toBe('')
+    expect(resolved.tls).toBe(false)
+    expect(resolved.sources).toEqual({ host: 'default', port: 'default', trustedHosts: 'default', publicUrl: 'default', tls: 'default' })
   })
 
   it('菜单缺省时使用安装/升级探测写入的环境变量', () => {
     const resolved = resolveDshWebConfig({ envFile })
     expect(resolved.host).toBe('192.168.1.10')
     expect(resolved.port).toBe(45678)
-    expect(resolved.trustedHosts).toBe('192.168.1.10')
-    expect(resolved.sources).toEqual({ host: 'env', port: 'env', trustedHosts: 'env' })
+    // FNOS-070：默认可信地址包含探测到的全部内网网段
+    expect(resolved.trustedHosts).toBe('192.168.1.10,10.0.0.5')
+    expect(resolved.sources).toEqual({ host: 'env', port: 'env', trustedHosts: 'env', publicUrl: 'default', tls: 'default' })
   })
 
   it('没有 DSH_WEB_HOST 时从 DSH_INTRANET_IPS 取第一个内网 IP；可信地址同样回退', () => {
     const resolved = resolveDshWebConfig({ envFile: { DSH_INTRANET_IPS: '10.0.0.5,192.168.1.10', DSH_UPSTREAM_PORT: '41000' } })
     expect(resolved.host).toBe('10.0.0.5')
-    expect(resolved.trustedHosts).toBe('10.0.0.5')
+    expect(resolved.trustedHosts).toBe('10.0.0.5,192.168.1.10')
     expect(resolved.sources.host).toBe('env')
     expect(resolved.sources.trustedHosts).toBe('env')
   })
@@ -74,8 +77,8 @@ describe('FNOS-069 DSH Web 配置解析优先级', () => {
     })
     expect(resolved.host).toBe('10.0.0.5')
     expect(resolved.port).toBe(50000)
-    expect(resolved.trustedHosts).toBe('192.168.1.10')
-    expect(resolved.sources).toEqual({ host: 'config', port: 'config', trustedHosts: 'env' })
+    expect(resolved.trustedHosts).toBe('192.168.1.10,10.0.0.5')
+    expect(resolved.sources).toEqual({ host: 'config', port: 'config', trustedHosts: 'env', publicUrl: 'default', tls: 'default' })
   })
 
   it('菜单的显式可信地址（含端口）优先并被拆分', () => {
@@ -127,7 +130,7 @@ describe('FNOS-069 输入校验', () => {
   it('接受合法 host / port / trustedHosts', () => {
     const result = validateDshWebConfigInput({ webHost: '192.168.1.10', webPort: '45678', trustedHosts: '192.168.1.10:5666,[fd00::1]' })
     expect(result.ok).toBe(true)
-    expect(result.document).toEqual({ version: 1, webHost: '192.168.1.10', webPort: 45678, trustedHosts: '192.168.1.10:5666,[fd00::1]' })
+    expect(result.document).toEqual({ version: 1, webHost: '192.168.1.10', webPort: 45678, trustedHosts: '192.168.1.10:5666,[fd00::1]', trustedHostsExplicit: true })
   })
 
   it('拒绝通配监听地址与主机名', () => {
@@ -181,7 +184,7 @@ describe('FNOS-069 dsh-web.env 与 dsh-web.json 持久化', () => {
     const env = await readDshWebEnvFile(paths.envPath)
     expect(env.env).toEqual({ DSH_WEB_HOST: '192.168.1.11', DSH_UPSTREAM_PORT: '40000' })
     const resolved = await resolveDshWebConfigFromFiles({ configPath: paths.configPath, envPath: paths.envPath })
-    expect(resolved.resolved.sources).toEqual({ host: 'config', port: 'config', trustedHosts: 'config' })
+    expect(resolved.resolved.sources).toEqual({ host: 'config', port: 'config', trustedHosts: 'config', publicUrl: 'default', tls: 'default' })
     const sync = resolveDshWebConfigFromFilesSync({ configPath: paths.configPath, envPath: paths.envPath })
     expect(sync.resolved.host).toBe('192.168.1.10')
     const { stat } = await import('node:fs/promises')
@@ -322,5 +325,147 @@ describe('FNOS-069 安装期探测', () => {
     expect(result.env.DSH_UPSTREAM_PORT).toBe('50001')
     expect(result.env.DSH_WEB_HOST).toBe('192.168.1.10')
     expect(result.env.DSH_TRUSTED_HOSTS).toBe('192.168.1.10')
+  })
+})
+
+describe('FNOS-070 反馈 3/5/6：升级保留配置、多网段默认可信、真实回填默认', () => {
+  const multiInterfaces = {
+    eth0: [{ address: '192.168.0.19', netmask: '255.255.255.0', family: 'IPv4' as const, mac: '', internal: false, cidr: '192.168.0.19/24' }],
+    eth1: [{ address: '192.168.124.181', netmask: '255.255.255.0', family: 'IPv4' as const, mac: '', internal: false, cidr: '192.168.124.181/24' }],
+    docker0: [{ address: '172.18.0.1', netmask: '255.255.0.0', family: 'IPv4' as const, mac: '', internal: false, cidr: '172.18.0.1/16' }],
+  }
+
+  async function tempEnv() {
+    const directory = await temporaryDirectory()
+    return { directory, envPath: join(directory, 'dsh-web.env') }
+  }
+
+  it('升级保留已配置的监听地址、端口与可信地址（不再强制覆盖）', async () => {
+    const { envPath } = await tempEnv()
+    await writeDshWebEnvFile(envPath, {
+      DSH_INTRANET_IPS: '192.168.0.19,192.168.124.181,172.18.0.1',
+      DSH_WEB_HOST: '192.168.0.19',
+      DSH_UPSTREAM_PORT: '45678',
+      DSH_TRUSTED_HOSTS: '192.168.0.19,192.168.124.181,172.18.0.1',
+      DSH_WEB_DEFAULTS_REVISION: '1',
+    })
+    const result = await prepareDshWebEnv({ envPath, interfaces: multiInterfaces, detectPort: async () => 50001 })
+    expect(result.env.DSH_WEB_HOST).toBe('192.168.0.19')
+    expect(result.env.DSH_UPSTREAM_PORT).toBe('45678')
+    expect(result.env.DSH_TRUSTED_HOSTS).toBe('192.168.0.19,192.168.124.181,172.18.0.1')
+    expect(result.changed).toBe(false)
+  })
+
+  it('升级把新探测到的多网段并入旧 env 的探测列表与可信地址，保留旧条目顺序', async () => {
+    const { envPath } = await tempEnv()
+    await writeDshWebEnvFile(envPath, {
+      DSH_INTRANET_IPS: '192.168.0.19',
+      DSH_WEB_HOST: '192.168.0.19',
+      DSH_UPSTREAM_PORT: '45678',
+      DSH_TRUSTED_HOSTS: 'nas.example.test,192.168.0.19',
+      DSH_WEB_DEFAULTS_REVISION: '1',
+    })
+    const result = await prepareDshWebEnv({ envPath, interfaces: multiInterfaces, detectPort: async () => 50001 })
+    expect(result.env.DSH_INTRANET_IPS).toBe('192.168.0.19,192.168.124.181,172.18.0.1')
+    expect(result.env.DSH_TRUSTED_HOSTS).toBe('nas.example.test,192.168.0.19,192.168.124.181,172.18.0.1')
+    expect(result.env.DSH_UPSTREAM_PORT).toBe('45678')
+    expect(result.changed).toBe(true)
+    // 再次执行幂等
+    const again = await prepareDshWebEnv({ envPath, interfaces: multiInterfaces, detectPort: async () => 50002 })
+    expect(again.env).toEqual(result.env)
+    expect(again.changed).toBe(false)
+  })
+
+  it('升级只补齐缺失或非法的键，探测到的端口只用于缺失时', async () => {
+    const { envPath } = await tempEnv()
+    await writeDshWebEnvFile(envPath, {
+      DSH_WEB_HOST: '192.168.0.19',
+      DSH_UPSTREAM_PORT: '99999',
+      DSH_WEB_DEFAULTS_REVISION: '1',
+    })
+    const result = await prepareDshWebEnv({ envPath, interfaces: multiInterfaces, detectPort: async () => 50001 })
+    expect(result.env.DSH_WEB_HOST).toBe('192.168.0.19')
+    expect(result.env.DSH_UPSTREAM_PORT).toBe('50001')
+    expect(result.env.DSH_TRUSTED_HOSTS).toBe('192.168.0.19,192.168.124.181,172.18.0.1')
+  })
+
+  it('首次探测默认 trusted 覆盖全部内网网段，监听地址取第一个', async () => {
+    const { envPath } = await tempEnv()
+    const result = await prepareDshWebEnv({ envPath, interfaces: multiInterfaces, detectPort: async () => 45678 })
+    expect(result.env.DSH_WEB_HOST).toBe('192.168.0.19')
+    expect(result.env.DSH_INTRANET_IPS).toBe('192.168.0.19,192.168.124.181,172.18.0.1')
+    expect(result.env.DSH_TRUSTED_HOSTS).toBe('192.168.0.19,192.168.124.181,172.18.0.1')
+  })
+
+  it('环境变量默认 trusted 合并探测到的全部网段', () => {
+    const resolved = resolveDshWebConfig({
+      envFile: {
+        DSH_INTRANET_IPS: '192.168.0.19,192.168.124.181,172.18.0.1',
+        DSH_WEB_HOST: '192.168.0.19',
+        DSH_UPSTREAM_PORT: '45678',
+        DSH_TRUSTED_HOSTS: '192.168.0.19',
+      },
+    })
+    expect(resolved.trustedHosts).toBe('192.168.0.19,192.168.124.181,172.18.0.1')
+    expect(resolved.defaults.trustedHosts).toBe('192.168.0.19,192.168.124.181,172.18.0.1')
+    expect(resolved.defaults.host).toBe('192.168.0.19')
+  })
+
+  it('旧菜单配置缺少网段时自动补齐；新界面显式保存的完整列表不被改写', () => {
+    const envFile = {
+      DSH_INTRANET_IPS: '192.168.0.19,192.168.124.181,172.18.0.1',
+      DSH_WEB_HOST: '192.168.0.19',
+      DSH_UPSTREAM_PORT: '45678',
+      DSH_TRUSTED_HOSTS: '192.168.0.19,192.168.124.181,172.18.0.1',
+    }
+    const old = resolveDshWebConfig({ envFile, config: { version: 1, trustedHosts: '192.168.0.19' } })
+    expect(old.trustedHosts).toBe('192.168.0.19,192.168.124.181,172.18.0.1')
+    expect(old.sources.trustedHosts).toBe('config')
+    const explicit = resolveDshWebConfig({ envFile, config: { version: 1, trustedHosts: 'nas.example.test', trustedHostsExplicit: true } })
+    expect(explicit.trustedHosts).toBe('nas.example.test')
+    expect(explicit.trustedHostList).toEqual(['nas.example.test'])
+  })
+
+  it('真实回填所需：config 未设置字段时 resolved 给出探测默认值，defaults 同步', () => {
+    const resolved = resolveDshWebConfig({
+      envFile: { DSH_INTRANET_IPS: '192.168.0.19,192.168.124.181', DSH_WEB_HOST: '192.168.0.19', DSH_UPSTREAM_PORT: '45678', DSH_TRUSTED_HOSTS: '192.168.0.19,192.168.124.181' },
+      config: { version: 1, publicUrl: 'https://nas.example.test/', tls: false },
+    })
+    expect(resolved.host).toBe('192.168.0.19')
+    expect(resolved.port).toBe(45678)
+    expect(resolved.trustedHosts).toBe('192.168.0.19,192.168.124.181')
+    expect(resolved.publicUrl).toBe('https://nas.example.test/')
+    expect(resolved.defaults).toEqual({ host: '192.168.0.19', port: 45678, trustedHosts: '192.168.0.19,192.168.124.181', publicUrl: '', tls: false })
+  })
+
+  it('保存菜单时 trusted 为空则删除菜单值并回退环境默认（不被当作显式列表）', () => {
+    const result = validateDshWebConfigInput({ trustedHosts: '' })
+    expect(result.ok).toBe(true)
+    expect(result.document).toEqual({ version: 1 })
+  })
+})
+
+describe('FNOS-070 旧版无代际标记 env 的升级语义', () => {
+  it('旧向导遗留且无代际标记的文件按本次探测重新生成（不保留旧 wizard 值）', async () => {
+    const directory = await temporaryDirectory()
+    const envPath = join(directory, 'dsh-web.env')
+    await writeDshWebEnvFile(envPath, { DSH_WEB_HOST: '192.168.124.181', DSH_UPSTREAM_PORT: '3080', DSH_TRUSTED_HOSTS: 'xiaomi-cn.fnos.net,192.168.0.19:5666' })
+    const interfaces = {
+      eth0: [{ address: '192.168.1.10', netmask: '255.255.255.0', family: 'IPv4' as const, mac: '', internal: false, cidr: '192.168.1.10/24' }],
+      eth1: [{ address: '10.0.0.8', netmask: '255.255.255.0', family: 'IPv4' as const, mac: '', internal: false, cidr: '10.0.0.8/24' }],
+    }
+    const result = await prepareDshWebEnv({ envPath, interfaces, detectPort: async () => 50001 })
+    expect(result.env).toMatchObject({
+      DSH_WEB_HOST: '192.168.1.10',
+      DSH_UPSTREAM_PORT: '50001',
+      DSH_INTRANET_IPS: '192.168.1.10,10.0.0.8',
+      DSH_TRUSTED_HOSTS: '192.168.1.10,10.0.0.8',
+      DSH_WEB_DEFAULTS_REVISION: '1',
+    })
+    expect(result.warnings.join('\n')).toContain('代际标记')
+    // 已带标记后不再覆盖用户改过的值
+    const again = await prepareDshWebEnv({ envPath, interfaces, detectPort: async () => 55555 })
+    expect(again.env.DSH_UPSTREAM_PORT).toBe('50001')
+    expect(again.env.DSH_WEB_HOST).toBe('192.168.1.10')
   })
 })

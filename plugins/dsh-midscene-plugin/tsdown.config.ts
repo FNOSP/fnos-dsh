@@ -79,6 +79,8 @@ export default [
       __DSH_MIDSCENE_VERSION__: JSON.stringify(PACKAGE_VERSION),
     },
     deps: {
+      // @tnnevol/dsh-plugin-kit 未发布到 npm，必须内联进 host 产物。
+      alwaysBundle: ['@tnnevol/dsh-plugin-kit'],
       // 官方包由宿主提供：内联会复制一份宿主实现并让服务解析路径分叉。
       // schemastery 必须外置：内联会把它的类型带进 d.ts 推导链，声明文件
       // 生成会报 “inferred type cannot be named without a reference to …”。

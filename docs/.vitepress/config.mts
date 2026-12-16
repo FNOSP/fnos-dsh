@@ -488,6 +488,10 @@ const requirementsSidebar = [
         text: 'FNOS-069 DSH Web 运行参数统一管理',
         link: '/requirements/FNOS-069-dsh-web-runtime-settings'
       },
+      {
+        text: 'FNOS-070 DSH Web 参数菜单反馈迭代',
+        link: '/requirements/FNOS-070-dsh-web-settings-feedback'
+      },
       ]
   }
 ]
@@ -737,6 +741,10 @@ const plansSidebar = [
         text: 'PLAN-FNOS-069 DSH Web 运行参数统一管理',
         link: '/plans/PLAN-FNOS-069-dsh-web-runtime-settings'
       },
+      {
+        text: 'PLAN-FNOS-070 DSH Web 参数菜单反馈迭代',
+        link: '/plans/PLAN-FNOS-070-dsh-web-settings-feedback'
+      },
     ]
   }
 ]
@@ -950,6 +958,10 @@ const testsSidebar = [
       {
         text: 'FNOS-069 DSH Web 运行参数统一管理',
         link: '/tests/FNOS-069-dsh-web-runtime-settings'
+      },
+      {
+        text: 'FNOS-070 DSH Web 参数菜单反馈迭代',
+        link: '/tests/FNOS-070-dsh-web-settings-feedback'
       },
     ]
   }

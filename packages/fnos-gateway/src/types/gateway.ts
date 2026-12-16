@@ -3,10 +3,11 @@ import type { PathAllowlistStore } from '../server/path-allowlist.js'
 import type { WebProcessController, WebProcessSnapshot } from '../server/web-process.js'
 import type { DshWebConfigDocument, DshWebConfigFieldError, ResolvedDshWebConfig } from '../config/dsh-web-config.ts'
 
-/** 当前上游（DSH Web）地址。 */
+/** 当前上游（DSH Web）地址。`tls` 为真时网关经 HTTPS 连接上游（自签证书不做 CA 校验）。 */
 export interface GatewayUpstream {
   host: string
   port: number
+  tls?: boolean
 }
 
 /**
@@ -32,6 +33,8 @@ export interface GatewayWebConfigSnapshot {
   hasConfig?: boolean
   /** 最近一次切换的结果（running/error），由实现附加。 */
   web?: WebProcessSnapshot
+  /** TLS 开关与托管材料就绪状态（不含证书/私钥内容）。 */
+  tls?: { enabled: boolean, ready: boolean, protocol: 'http' | 'https' }
 }
 
 export interface GatewayOptions {

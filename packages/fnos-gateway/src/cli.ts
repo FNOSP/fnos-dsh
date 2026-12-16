@@ -3,11 +3,12 @@ import { join } from 'node:path'
 import { normalizePrefix } from './middleware/path-rewrite.js'
 import { PathAllowlistStore } from './server/path-allowlist.js'
 import { WebProcessController, type WebProcessOptions } from './server/web-process.js'
+import { describeDshWebConfig, formatHostPort, type ResolvedDshWebConfig } from './config/dsh-web-config.ts'
 import { buildDshWebArgs } from './config/dsh-web-args.js'
 import { buildDshRuntimeEnv } from './config/dsh-runtime-env.js'
 import { resolveDshWebConfigFromFilesSync, systemHostAddresses } from './config/dsh-web-files.ts'
-import { describeDshWebConfig, formatHostPort } from './config/dsh-web-config.ts'
-import { createGatewayWebConfigControl } from './server/web-config-control.ts'
+import { dshWebTlsPaths } from './config/dsh-web-tls.ts'
+import { createGatewayWebConfigControl, upstreamFromResolved } from './server/web-config-control.ts'
 
 const SOCKET_PATH = process.env.GATEWAY_SOCKET || '/var/apps/fn-deepseek-harness/target/app.sock'
 const GATEWAY_PREFIX = normalizePrefix(process.env.GATEWAY_PREFIX || '/app/fn-deepseek-harness')
@@ -35,8 +36,8 @@ const initial = resolveDshWebConfigFromFilesSync({
 for (const warning of initial.warnings) console.warn(`[fnos-gateway] ${warning}`)
 console.log(`[fnos-gateway] DSH Web configuration: ${describeDshWebConfig(initial.resolved)}`)
 
-let upstream = { host: initial.resolved.host, port: initial.resolved.port }
-const getUpstream = (): { host: string, port: number } => upstream
+let upstream = upstreamFromResolved(initial.resolved)
+const getUpstream = () => upstream
 
 function processBaseOptions(): Omit<WebProcessOptions, 'args' | 'healthUrl'> {
   if (!DSH_BIN || !DSH_PID_FILE) throw new Error('DSH_BIN and DSH_PID_FILE are required to manage DSH Web')
@@ -52,11 +53,21 @@ function processBaseOptions(): Omit<WebProcessOptions, 'args' | 'healthUrl'> {
   }
 }
 
-function processOptionsFor(resolved: { host: string, port: number, trustedHostList: readonly string[] }): WebProcessOptions {
+function processOptionsFor(resolved: ResolvedDshWebConfig): WebProcessOptions {
+  const useTls = resolved.tls && resolved.tlsMaterialReady
+  const tlsPaths = dshWebTlsPaths(CONFIG_PATH)
   return {
     ...processBaseOptions(),
-    args: buildDshWebArgs({ host: resolved.host, port: resolved.port, trustedHosts: resolved.trustedHostList }),
-    healthUrl: `http://${formatHostPort(resolved.host, resolved.port)}/`,
+    args: buildDshWebArgs({
+      host: resolved.host,
+      port: resolved.port,
+      trustedHosts: resolved.trustedHostList,
+      publicUrl: resolved.publicUrl,
+      tls: useTls,
+      tlsCert: useTls ? tlsPaths.certPath : undefined,
+      tlsKey: useTls ? tlsPaths.keyPath : undefined,
+    }),
+    healthUrl: `${useTls ? 'https' : 'http'}://${formatHostPort(resolved.host, resolved.port)}/`,
   }
 }
 

@@ -428,15 +428,15 @@ export function RuntimeStatusCard({ t }: RuntimeStatusCardProps): React.ReactNod
         </div>
       </header>
 
-      {/* 端口：两个数直接读，不做推断。缺省时说「未知」而不是编一个默认值。 */}
+      {/* 端口：DSH Web 端口直接读，缺省时说「未知」而不是编一个默认值；网关只监听 Unix Socket，显示为通道语义。 */}
       <dl className="dsh-fnos-runtime-ports">
         <div>
           <dt><IconifyIcon name="lucide:plug" />{t('runtimeWebPort')}</dt>
           <dd>{status?.ports.web === undefined ? '—' : String(status.ports.web)}</dd>
         </div>
         <div>
-          <dt><IconifyIcon name="lucide:plug" />{t('runtimeGatewayPort')}</dt>
-          <dd>{status?.ports.gateway === undefined ? '—' : String(status.ports.gateway)}</dd>
+          <dt><IconifyIcon name="lucide:route" />{t('runtimeGatewayChannel')}</dt>
+          <dd>{t('runtimeGatewayChannelValue')}</dd>
         </div>
         <div>
           <dt><IconifyIcon name="lucide:list-tree" />{t('runtimePid')}</dt>

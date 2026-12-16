@@ -65,11 +65,11 @@ describe('插件路由同源判定', () => {
     }))).toBe(false)
   })
 
-  it('非回环来源且无 Origin 时拒绝', () => {
+  it('非回环对端、无 Origin、Host 可信时放行（内网监听下网关的源地址不是回环）', () => {
     expect(trustedRequest(request({
-      host: loopbackAuthority,
+      host: '192.168.124.181:33771',
       'sec-fetch-site': 'same-origin',
-    }, '192.0.2.50'))).toBe(false)
+    }, '192.168.0.19'))).toBe(true)
   })
 
   it('回环直连且无 Origin 时放行', () => {

@@ -21,6 +21,7 @@ import {
   type DshWebEnvValues,
   type ResolvedDshWebConfig,
 } from './dsh-web-config.ts'
+import { dshWebTlsPaths } from './dsh-web-tls.ts'
 
 export interface DshWebFilePaths {
   configPath: string
@@ -93,17 +94,28 @@ export interface ResolvedDshWebFiles {
   warnings: string[]
 }
 
+/** 托管证书/私钥两份文件是否都存在且非空（不读取内容到内存之外）。 */
+async function tlsMaterialExistsSyncLike(paths: { certPath: string, keyPath: string }): Promise<boolean> {
+  const [cert, key] = await Promise.all([
+    readFile(paths.certPath, 'utf8').catch(() => ''),
+    readFile(paths.keyPath, 'utf8').catch(() => ''),
+  ])
+  return cert.trim() !== '' && key.trim() !== ''
+}
+
 /** 读取菜单配置与环境变量文件并解析出当前生效值。 */
 export async function resolveDshWebConfigFromFiles(options: ResolveDshWebFilesOptions = {}): Promise<ResolvedDshWebFiles> {
   const [configFile, envFile] = await Promise.all([
     readDshWebConfigFile(options.configPath),
     readDshWebEnvFile(options.envPath),
   ])
+  const tlsMaterialReady = options.configPath === undefined ? false : await tlsMaterialExistsSyncLike(dshWebTlsPaths(options.configPath))
   const resolved = resolveDshWebConfig({
     config: configFile.document,
     envFile: envFile.env,
     ...(options.processEnv === undefined ? {} : { processEnv: options.processEnv }),
     ...(options.availableHosts === undefined ? {} : { availableHosts: options.availableHosts }),
+    tlsMaterialReady,
   })
   const warnings = [...configFile.warnings, ...(envFile.error === undefined ? [] : [`无法读取 dsh-web.env：${envFile.error}`]), ...resolved.warnings]
   return {
@@ -147,6 +159,9 @@ export async function writeDshWebConfigFile(configPath: string, document: DshWeb
   if (document.webHost !== undefined && document.webHost !== '') clean.webHost = document.webHost
   if (document.webPort !== undefined) clean.webPort = document.webPort
   if (document.trustedHosts !== undefined && document.trustedHosts !== '') clean.trustedHosts = document.trustedHosts
+  if (document.trustedHostsExplicit === true && document.trustedHosts !== undefined && document.trustedHosts !== '') clean.trustedHostsExplicit = true
+  if (document.publicUrl !== undefined && document.publicUrl !== '') clean.publicUrl = document.publicUrl
+  if (document.tls === true) clean.tls = true
   await writeFileAtomic(configPath, `${JSON.stringify(clean, null, 2)}\n`)
 }
 
@@ -186,11 +201,21 @@ export function resolveDshWebConfigFromFilesSync(options: ResolveDshWebFilesOpti
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') warnings.push(`无法读取 dsh-web.env：${error instanceof Error ? error.message : String(error)}`)
     }
   }
+  let tlsMaterialReady = false
+  if (options.configPath !== undefined && options.configPath !== '') {
+    const tlsPaths = dshWebTlsPaths(options.configPath)
+    try {
+      tlsMaterialReady = readFileSync(tlsPaths.certPath, 'utf8').trim() !== '' && readFileSync(tlsPaths.keyPath, 'utf8').trim() !== ''
+    } catch {
+      tlsMaterialReady = false
+    }
+  }
   const resolved = resolveDshWebConfig({
     config: configDocument,
     envFile: env,
     ...(options.processEnv === undefined ? {} : { processEnv: options.processEnv }),
     ...(options.availableHosts === undefined ? {} : { availableHosts: options.availableHosts }),
+    tlsMaterialReady,
   })
   return {
     resolved: { ...resolved, warnings: [...warnings, ...resolved.warnings] },

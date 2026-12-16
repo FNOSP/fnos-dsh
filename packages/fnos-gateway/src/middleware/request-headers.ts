@@ -7,6 +7,8 @@ const LOOPBACK_ORIGIN_SCHEMES = new Set(['http:', 'https:'])
 export interface LoopbackContext {
   host: string
   port: number
+  /** 网关到上游这一跳的协议；TLS 上游时为 https（FNOS-070）。缺省 http。 */
+  scheme?: 'http' | 'https'
 }
 
 export function applyLoopbackHeaders(headers: Record<string, string | string[] | undefined>, ctx: LoopbackContext): Record<string, string | string[] | undefined> {
@@ -20,7 +22,7 @@ export function applyLoopbackHeaders(headers: Record<string, string | string[] |
   if (typeof origin === 'string') {
     try {
       const parsed = new URL(origin)
-      if (LOOPBACK_ORIGIN_SCHEMES.has(parsed.protocol)) headers.origin = `http://${headers.host}`
+      if (LOOPBACK_ORIGIN_SCHEMES.has(parsed.protocol)) headers.origin = `${ctx.scheme === 'https' ? 'https' : 'http'}://${headers.host}`
     } catch {}
   }
   return headers

@@ -71,11 +71,18 @@ describe('fnOS 路由同源判定（FNOS-017）', () => {
     }))).toBe(false)
   })
 
-  it('拒绝非回环来源且无 Origin 的请求', () => {
+  it('非回环对端无 Origin 但 Host 为监听/可信权威时放行（内网监听下网关的源地址不是回环）', () => {
+    expect(isTrustedFnosRequest(request({
+      host: '192.168.124.181:33771',
+      'sec-fetch-site': 'same-origin',
+    }, '192.168.0.19'))).toBe(true)
+  })
+
+  it('拒绝任何站点都可伪造的 cross-site 无 Origin 请求', () => {
     expect(isTrustedFnosRequest(request({
       host: loopbackAuthority,
-      'sec-fetch-site': 'same-origin',
-    }, '192.0.2.50'))).toBe(false)
+      'sec-fetch-site': 'cross-site',
+    }, '192.168.0.19'))).toBe(false)
   })
 
   it('无 Origin 的回环请求按本地直通放行', () => {
@@ -85,9 +92,10 @@ describe('fnOS 路由同源判定（FNOS-017）', () => {
     }))).toBe(true)
   })
 
-  /** host 缺失时不应抛错，也不应因缺权威而误放行非回环请求。 */
-  it('host 缺失时回环来源仍放行、非回环仍拒绝', () => {
-    expect(isTrustedFnosRequest(request({}, '127.0.0.1'))).toBe(true)
+  /** 无 Origin 时安全边界是 Host 栅栏：缺少合法 Host 无法证明请求指向本监听器，一律拒绝。 */
+  it('host 缺失或非法时一律拒绝（不论对端是否回环）', () => {
+    expect(isTrustedFnosRequest(request({}, '127.0.0.1'))).toBe(false)
     expect(isTrustedFnosRequest(request({}, '10.0.0.7'))).toBe(false)
+    expect(isTrustedFnosRequest(request({ host: 'bad host' }, '127.0.0.1'))).toBe(false)
   })
 })

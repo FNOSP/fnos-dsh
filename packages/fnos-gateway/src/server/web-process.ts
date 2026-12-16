@@ -1,5 +1,7 @@
 import { open, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { spawn, type ChildProcess } from 'node:child_process'
+import { request as httpRequest } from 'node:http'
+import { request as httpsRequest } from 'node:https'
 
 export const WEB_CONTROL_STATUS_PATH = '/__fnos-gateway/control/web/status'
 export const WEB_CONTROL_START_PATH = '/__fnos-gateway/control/web/start'
@@ -335,8 +337,7 @@ export class WebProcessController {
         if (this.stopping) throw new Error('DSH Web start cancelled')
         if (spawned.exitCode !== null) throw new Error(`DSH Web exited with code ${String(spawned.exitCode)}`)
         try {
-          const response = await fetch(this.healthCheckUrl(), { redirect: 'manual', signal: AbortSignal.timeout(1_000) })
-          if (response.ok || (response.status >= 300 && response.status < 400)) {
+          if (await this.healthCheckOk()) {
             await this.launchTokenPersistence
             await rename(this.options.startingPidFile, this.options.pidFile)
             this.lastError = undefined
@@ -388,6 +389,33 @@ export class WebProcessController {
     } finally {
       this.stopping = false
     }
+  }
+
+  /**
+   * 探活请求：TLS 上游（FNOS-070）使用 node:https 并跳过证书校验，因为证书是用户上传的
+   * 自签材料、不要求系统 CA 可信；只用于确认进程已开始监听，不传递任何业务数据。
+   */
+  private healthCheckOk(): Promise<boolean> {
+    const url = new URL(this.healthCheckUrl())
+    const secure = url.protocol === 'https:'
+    return new Promise<boolean>((resolve) => {
+      const request = (secure ? httpsRequest : httpRequest)({
+        hostname: url.hostname.replace(/^\[|\]$/gu, ''),
+        port: url.port === '' ? (secure ? 443 : 80) : Number.parseInt(url.port, 10),
+        path: `${url.pathname}${url.search}`,
+        method: 'GET',
+        headers: { host: url.host },
+        ...(secure ? { rejectUnauthorized: false } : {}),
+        timeout: 1_000,
+      }, (response) => {
+        const status = response.statusCode ?? 0
+        response.resume()
+        resolve((status >= 200 && status < 300) || (status >= 300 && status < 400))
+      })
+      request.once('timeout', () => { request.destroy(new Error('health check timeout')) })
+      request.once('error', () => { resolve(false) })
+      request.end()
+    })
   }
 
   private healthCheckUrl(): string {

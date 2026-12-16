@@ -23,16 +23,18 @@ const ROUTES = readFileSync(new URL('../../src/host/runtime-status-routes.ts', i
 beforeEach(() => { resetCpuSamplingForTest() })
 
 describe('运行状态：端口解析', () => {
-  it('从 DSH_UPSTREAM_PORT 与 wizard_port 各取各的端口', () => {
-    const ports = resolveRuntimePorts({ DSH_UPSTREAM_PORT: '3080', wizard_port: '5666' })
+  it('只取 DSH Web 端口，忽略 fnOS 遗留的 wizard_port 且不产生 gateway 字段', () => {
+    const ports = resolveRuntimePorts({ DSH_UPSTREAM_PORT: '3080', wizard_port: '3080' })
     expect(ports.web).toBe(3080)
-    expect(ports.gateway).toBe(5666)
+    // 网关只监听 Unix Socket，不占 TCP 端口；旧 env 的 wizard_port 不再出现在契约里。
+    expect('gateway' in ports).toBe(false)
+    expect(resolveRuntimePorts({ wizard_port: '5666' })).toEqual({})
   })
 
   it('缺省时不编造默认值，字段直接缺省', () => {
     const ports = resolveRuntimePorts({})
     expect(ports.web).toBeUndefined()
-    expect(ports.gateway).toBeUndefined()
+    expect(ports).toEqual({})
   })
 
   it('非法端口被丢弃而不是当成 0 或 NaN', () => {
@@ -512,5 +514,32 @@ describe('运行状态：文案', () => {
       expect(text).toContain('runtimeTitle:')
       expect(text).toContain('runtimeFailed:')
     }
+  })
+
+  it('九种语言用「网关通道」替换了旧的「网关端口」文案键', () => {
+    const langs = ['', '.de', '.es', '.fr', '.it', '.ja', '.ko', '.ru']
+    const files = langs.map(suffix => readFileSync(new URL(`../../src/client/locales${suffix}.ts`, import.meta.url), 'utf8'))
+    for (const text of files) {
+      expect(text).not.toContain('runtimeGatewayPort')
+      expect(text).toContain('runtimeGatewayChannel:')
+      expect(text).toContain('runtimeGatewayChannelValue:')
+    }
+  })
+
+  it('运行卡片显示网关通道语义，不再显示任何网关端口数字', () => {
+    // 第二行标题用通道 key，值固定为「NAS 应用网关」的翻译值；契约里不再有 gateway 端口。
+    expect(CARD).toContain("t('runtimeGatewayChannel')")
+    expect(CARD).toContain("t('runtimeGatewayChannelValue')")
+    expect(CARD).not.toContain('runtimeGatewayPort')
+    expect(CARD).not.toContain('ports.gateway')
+    expect(CONTRACT).not.toContain('readonly gateway?')
+    // 不再读取 fnOS 旧环境变量 wizard_port。
+    const HOST = readFileSync(new URL('../../src/host/runtime-status.ts', import.meta.url), 'utf8')
+    expect(HOST).toContain('env.DSH_UPSTREAM_PORT')
+    expect(HOST).toContain('env.DSH_WEB_PORT')
+    expect(HOST).toContain('return web === undefined ? {} : { web }')
+    // 注释里可以说明为什么不再读 wizard_port，但实现代码里不能出现该标识符。
+    const code = HOST.replace(/\/\*[\s\S]*?\*\//gu, '').replace(/\/\/.*$/gmu, '')
+    expect(code).not.toContain('wizard_port')
   })
 })

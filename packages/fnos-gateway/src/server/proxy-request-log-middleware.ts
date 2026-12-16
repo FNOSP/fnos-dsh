@@ -17,8 +17,8 @@ import type { UpstreamSession } from './upstream-session.js'
 export interface ProxyLogOptions {
   readonly upstreamHost: string
   readonly upstreamPort: number
-  /** 动态上游（FNOS-069）：提供时每次上报按当时的上游地址记录。 */
-  readonly getUpstream?: () => { host: string, port: number }
+  /** 动态上游（FNOS-069/070）：提供时每次上报按当时的上游地址与协议记录。 */
+  readonly getUpstream?: () => { host: string, port: number, tls?: boolean }
 }
 
 /**
@@ -38,7 +38,7 @@ export function proxyRequestLogMiddleware(
       统一换成回环——日志本来就打在同一个进程的上游。
     */
     const connectable = current.host === '0.0.0.0' || current.host === '::' ? '127.0.0.1' : current.host
-    return { host: connectable, port: current.port }
+    return { host: connectable, port: current.port, ...(current.tls === true ? { tls: true } : {}) }
   }
   return (req, res, next) => {
     const startedAt = Date.now()

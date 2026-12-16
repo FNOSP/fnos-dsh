@@ -1,6 +1,7 @@
 import { createProxyMiddleware } from 'http-proxy-middleware'
 import type { RequestHandler } from 'http-proxy-middleware'
 import { request as httpRequest, type ClientRequest, type ServerResponse, type IncomingMessage } from 'node:http'
+import { request as httpsRequest } from 'node:https'
 import type { GatewayOptions } from '../types/gateway.js'
 import { applyProxyRequestHeaders, copyRequestHeaders } from '../middleware/request-headers.js'
 import { copyResponseHeaders } from '../middleware/response-headers.js'
@@ -17,7 +18,7 @@ import {
   withoutSessionCookies,
   type UpstreamSession,
 } from './upstream-session.js'
-import { formatHostPort, formatUrlHost } from '../config/dsh-web-config.ts'
+import { formatHostPort } from '../config/dsh-web-config.ts'
 
 export { browserSessionCookieName }
 
@@ -75,7 +76,9 @@ function stripLaunchTokenFromLocation(value: string): string {
 export function createProxyHandler(options: GatewayOptions, session: UpstreamSession): RequestHandler {
   const { gatewayPrefix, sseKeepaliveInterval = 15_000 } = options
   // FNOS-069：上游地址可在运行中切换（菜单保存 host/port）；未提供 getUpstream 时沿用构造参数。
-  const target = (): { host: string, port: number } => options.getUpstream?.() ?? { host: options.upstreamHost, port: options.upstreamPort }
+  const target = (): { host: string, port: number, tls?: boolean } => options.getUpstream?.() ?? { host: options.upstreamHost, port: options.upstreamPort }
+  const schemeOf = (current: { tls?: boolean }): 'http' | 'https' => current.tls === true ? 'https' : 'http'
+  const targetUrl = (current: { host: string, port: number, tls?: boolean }): string => `${schemeOf(current)}://${formatHostPort(current.host, current.port)}`
   // 网关托管 DSH Web 时会话由网关持有（FNOS-030）；未托管时（外部启动的 DSH）浏览器 Cookie 原样透传。
   const managed = options.webProcess !== undefined
   // 每个上游请求实际附带的会话，用于 401 时只丢弃那一枚。
@@ -164,9 +167,16 @@ export function createProxyHandler(options: GatewayOptions, session: UpstreamSes
    */
   const replayIndexWithFreshSession = (req: IncomingMessage, res: ServerResponse, fresh: string): void => {
     const current = target()
-    const headers = copyRequestHeaders(req, { host: current.host, port: current.port })
+    const headers = copyRequestHeaders(req, { host: current.host, port: current.port, scheme: schemeOf(current) })
     headers.cookie = withSessionCookie(req.headers.cookie, fresh)
-    const request = httpRequest({ host: current.host, port: current.port, method: 'GET', path: req.url ?? '/', headers }, upstreamResponse => {
+    const request = (current.tls === true ? httpsRequest : httpRequest)({
+      host: current.host,
+      port: current.port,
+      method: 'GET',
+      path: req.url ?? '/',
+      headers,
+      ...(current.tls === true ? { rejectUnauthorized: false } : {}),
+    }, upstreamResponse => {
       if (upstreamResponse.statusCode === 401) session.invalidate(fresh)
       writeUpstreamResponse(upstreamResponse, req, res)
     })
@@ -177,23 +187,22 @@ export function createProxyHandler(options: GatewayOptions, session: UpstreamSes
   return createProxyMiddleware({
     target: `http://${formatHostPort(options.upstreamHost, options.upstreamPort)}`,
     // 每次请求（含 WebSocket 升级）按当前上游重算目标：http-proxy-middleware 会在转发前调用它。
-    router: () => {
-      const current = target()
-      return `http://${formatUrlHost(current.host)}:${String(current.port)}`
-    },
+    router: () => targetUrl(target()),
+    // FNOS-070：TLS 上游使用托管的自签证书，代理层不做 CA 校验；浏览器侧的信任由用户证书与入口决定。
+    secure: false,
     ws: true,
     changeOrigin: false,
     selfHandleResponse: true,
     on: {
       proxyReq: (proxyReq, req) => {
         const current = target()
-        applyProxyRequestHeaders(proxyReq, req, { host: current.host, port: current.port })
+        applyProxyRequestHeaders(proxyReq, req, { host: current.host, port: current.port, scheme: schemeOf(current) })
         applySessionCookie(proxyReq, req)
       },
       // 升级走同步代理路径，不能在这里等待换取；会话由启动后的预热和先行的 HTTP 请求备好。
       proxyReqWs: (proxyReq, req) => {
         const current = target()
-        applyProxyRequestHeaders(proxyReq, req, { host: current.host, port: current.port })
+        applyProxyRequestHeaders(proxyReq, req, { host: current.host, port: current.port, scheme: schemeOf(current) })
         applySessionCookie(proxyReq, req)
       },
       proxyRes: (proxyRes, req, res) => {

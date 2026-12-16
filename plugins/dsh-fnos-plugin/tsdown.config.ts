@@ -232,6 +232,8 @@ export default [
     clean: true,
     onSuccess: copyStaticAssets,
     deps: {
+      // @tnnevol/dsh-plugin-kit 未发布到 npm，必须内联进 host 产物。
+      alwaysBundle: ['@tnnevol/dsh-plugin-kit'],
       neverBundle: [
         '@deepseek-ai/cordis',
         '@deepseek-ai/dsh-host-webserver',

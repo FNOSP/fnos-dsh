@@ -143,6 +143,7 @@
     "@deepseek-ai/dsh-settings": "catalog:dsh",
     "@deepseek-ai/schemastery": "catalog:",
     "@iconify-json/lucide": "catalog:",
+    "@tnnevol/dsh-plugin-kit": "workspace:*",
     "@tnnevol/dsh-semi-ui": "workspace:*",
     "@trimjs/web-app": "catalog:",
     "@tsdown/css": "catalog:",

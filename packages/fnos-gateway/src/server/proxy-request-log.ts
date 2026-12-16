@@ -1,3 +1,5 @@
+import { request as httpRequest } from 'node:http'
+import { request as httpsRequest } from 'node:https'
 /**
  * 把网关代理的请求写进 DSH 的运行日志中心。
  *
@@ -29,6 +31,8 @@ export interface ProxyLogTarget {
   readonly host: string
   /** 上游端口。 */
   readonly port: number
+  /** TLS 上游（FNOS-070）时为真，上报走 https 且不校验证书（自签）。 */
+  readonly tls?: boolean
 }
 
 /** 一条请求日志。 */
@@ -82,25 +86,38 @@ export async function reportProxyRequest(
 ): Promise<void> {
   const level = levelOf(record.status)
   const text = formatRecord(record)
-  const url = `http://${target.host.includes(':') && !target.host.startsWith('[') ? `[${target.host}]` : target.host}:${String(target.port)}/plugins/dsh-fnos/runtime/task-log`
-    + `?level=${level}&text=${encodeURIComponent(text)}`
-  const controller = new AbortController()
-  const timer = setTimeout(() => { controller.abort() }, REPORT_TIMEOUT_MS)
-  try {
-    /*
-      **带上网关持有的会话。**
+  const authority = `${target.host.includes(':') && !target.host.startsWith('[') ? `[${target.host}]` : target.host}:${String(target.port)}`
+  const path = `/plugins/dsh-fnos/runtime/task-log?level=${level}&text=${encodeURIComponent(text)}`
+  /*
+    **带上网关持有的会话。**
 
-      这是网关自己发往 DSH 的请求，不是浏览器发起的。DSH 的 webServer 对未认证
-      请求有前置拦截，不带会话会被挡在路由之外——日志照样丢，而且失败得毫无
-      痕迹（旁路本来就是静默的）。
-    */
-    await fetch(url, {
-      signal: controller.signal,
-      ...(session === undefined || session === '' ? {} : { headers: { cookie: session } }),
-    })
-  } catch {
-    /* 旁路失败不影响业务。 */
-  } finally {
-    clearTimeout(timer)
-  }
+    这是网关自己发往 DSH 的请求，不是浏览器发起的。DSH 的 webServer 对未认证
+    请求有前置拦截，不带会话会被挡在路由之外——日志照样丢，而且失败得毫无
+    痕迹（旁路本来就是静默的）。
+  */
+  await new Promise<void>((resolve) => {
+    try {
+      const request = (target.tls === true ? httpsRequest : httpRequest)({
+        host: target.host,
+        port: target.port,
+        method: 'GET',
+        path,
+        headers: {
+          host: authority,
+          ...(session === undefined || session === '' ? {} : { cookie: session }),
+        },
+        ...(target.tls === true ? { rejectUnauthorized: false } : {}),
+        timeout: REPORT_TIMEOUT_MS,
+      }, (response) => {
+        response.resume()
+        response.once('end', resolve)
+        response.once('error', resolve)
+      })
+      request.once('timeout', () => { request.destroy(); resolve() })
+      request.once('error', () => { resolve() })
+      request.end()
+    } catch {
+      resolve()
+    }
+  })
 }

@@ -23,12 +23,15 @@
 /** 运行状态的只读快照。 */
 export const FNOS_RUNTIME_STATUS_ROUTE = '/plugins/dsh-fnos/runtime/status'
 
-/** 端口信息。 */
+/**
+ * 端口信息。
+ *
+ * 只含 DSH Web 的实际监听端口。应用网关只监听 Unix Socket，不占 TCP 端口，
+ * 因此没有「网关端口」字段；运行页显示的是网关通道语义（NAS 应用网关）。
+ */
 export interface RuntimePorts {
-  /** DSH Web 监听端口（浏览器访问应用时用的那个）。 */
+  /** DSH Web 监听端口（浏览器访问应用链路中 DSH Web 自身的监听端口）。 */
   readonly web?: number
-  /** fnOS 网关入口端口（用户在 NAS 上访问的端口）。 */
-  readonly gateway?: number
 }
 
 /** 一次性进程指标。 */

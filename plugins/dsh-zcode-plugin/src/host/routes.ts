@@ -10,6 +10,7 @@
  * @module dsh-zcode/routes
  */
 
+import { isTrustedPluginRequest } from '@tnnevol/dsh-plugin-kit'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-host-webserver'
@@ -56,46 +57,8 @@ function requestOrigin(req: IncomingMessage): string | undefined {
   }
 }
 
-function localPeer(req: IncomingMessage): boolean {
-  const remote = req.socket.remoteAddress
-  return remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1'
-}
-
-/**
- * 比较 Origin 与请求实际的 Host。
- *
- * 按 Origin 自身的协议解析 Host 的默认端口：网关到 DSH 这一跳是明文回环，
- * 浏览器看到的是 https 公网域名，两边 `host` 文本相同（网关已改写），但
- * scheme 不同，因此只比较权威、不比较 scheme。转发头不参与判定。
- */
-function sameAuthority(origin: string, req: IncomingMessage): boolean {
-  let originUrl: URL
-  try {
-    originUrl = new URL(origin)
-  } catch {
-    return false
-  }
-  // 只接受 http(s)：opaque 的 `null` 与其它协议都不能命名本监听器。
-  if (originUrl.protocol !== 'https:' && originUrl.protocol !== 'http:') return false
-  const host = header(req, 'host')
-  if (host === undefined) return false
-  try {
-    // 按 Origin 的协议解析 Host 默认端口，再只比权威：网关到 DSH 是明文回环，
-    // 浏览器看到的是 https 公网域名，两边 host 文本相同而 scheme 不同。
-    return new URL(`${originUrl.protocol}//${host}`).host === originUrl.host
-  } catch {
-    return false
-  }
-}
-
 /** 允许同源页面与 fnOS 网关的回环代理；跨站请求一律拒绝。 */
-export function trustedRequest(req: IncomingMessage): boolean {
-  const fetchSite = header(req, 'sec-fetch-site')?.trim().toLowerCase()
-  if (fetchSite === 'cross-site') return false
-  const origin = header(req, 'origin')
-  if (origin !== undefined) return sameAuthority(origin, req)
-  return localPeer(req)
-}
+export function trustedRequest(req: IncomingMessage): boolean { return isTrustedPluginRequest(req) }
 
 /** 浏览器整页跳转用的极简结果页（回调路径不在 SPA 内，需要自渲染）。 */
 function html(res: ServerResponse, status: number, body: string): void {

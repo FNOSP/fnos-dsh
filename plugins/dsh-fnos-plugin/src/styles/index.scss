@@ -5197,3 +5197,131 @@ body[theme-mode='dark'] .dsh-fnos-loganchor {
   gap: 8px;
   flex: 0 0 auto;
 }
+
+.dsh-fnos-webconfig-tls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-3);
+}
+
+.dsh-fnos-webconfig-tls-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dsh-fnos-webconfig-tls-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dsh-fnos-webconfig-tls-source {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.dsh-fnos-webconfig-select {
+  min-width: 180px;
+}
+
+.dsh-fnos-webconfig-files {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dsh-fnos-webconfig-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 14px;
+}
+
+.dsh-fnos-webconfig-file input[type="file"] {
+  max-width: 220px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+}
+
+.dsh-fnos-webconfig-file-label {
+  flex: 0 0 72px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.dsh-fnos-webconfig-file-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+}
+
+.dsh-fnos-webconfig-tls-warn {
+  color: var(--dsw-alias-state-warning-primary);
+}
+
+.dsh-fnos-webconfig-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 360px;
+}
+
+.dsh-fnos-webconfig-picker-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dsh-fnos-webconfig-picker-path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+}
+
+.dsh-fnos-webconfig-picker-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  max-height: 300px;
+}
+
+.dsh-fnos-webconfig-picker-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dsh-fnos-webconfig-picker-item:hover {
+  background: var(--dsw-alias-bg-layer-3);
+}
+
+.dsh-fnos-webconfig-picker-kind {
+  color: var(--dsw-alias-label-tertiary);
+}

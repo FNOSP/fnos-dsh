@@ -1,8 +1,9 @@
 /** Host routes for fnOS application shared-directory ACLs. */
 
+import { isTrustedPluginRequest } from '@tnnevol/dsh-plugin-kit'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { constants as fsConstants, createWriteStream, type Stats } from 'node:fs'
-import { access, mkdir, readdir, realpath, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'
+import { access, mkdir, readdir, readFile, realpath, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import { posix } from 'node:path'
 import { Writable } from 'node:stream'
 import type { Context } from '@deepseek-ai/cordis'
@@ -10,6 +11,8 @@ import type {} from '@deepseek-ai/dsh-host-webserver'
 import { callFnOsApi, FnOsApiError } from '../api/fnos-api.ts'
 import {
   FNOS_AUTHORIZED_CREATE_PATH,
+  FNOS_AUTHORIZED_FILE_READ_MAX_BYTES,
+  FNOS_AUTHORIZED_FILE_READ_PATH,
   FNOS_AUTHORIZED_DELETE_ENTRY_PATH,
   FNOS_AUTHORIZED_DIRECTORIES_DELETE_PATH,
   FNOS_AUTHORIZED_DIRECTORIES_PERSIST_PATH,
@@ -144,66 +147,18 @@ export function gatewayUserId(req: IncomingMessage | undefined): number | undefi
 }
 
 /**
- * The authority this request was actually delivered to, as the fnOS gateway
- * rewrote it.
+ * 插件路由的同源/可信请求判定（FNOS-069 反馈迭代）。
  *
- * `x-forwarded-*` is deliberately ignored here. The gateway never sets those
- * headers—it rewrites `host` and `origin` to the loopback authority instead
- * (`packages/fnos-gateway/src/middleware/request-headers.ts`), precisely so
- * strict same-origin plugin routes stay valid. Trusting a forwarded host would
- * compare two values of different provenance: the Origin arrives rewritten to
- * loopback while `x-forwarded-host` (injected by the platform proxy, or by any
- * intermediary that can add a header) still names the public domain. They can
- * never be equal, so every remote request failed with 403.
- *
- * Reading only `host` makes both sides of the comparison come from the same
- * rewrite, and keeps the decision out of reach of request-supplied headers.
- */
-function requestOrigin(req: IncomingMessage): string | undefined {
-  const host = header(req, 'host')
-  if (host === undefined) return undefined
-  // The gateway hop is plain loopback, so scheme comes from the socket itself.
-  const proto = (req.socket as IncomingMessage['socket'] & { encrypted?: boolean }).encrypted === true ? 'https' : 'http'
-  try {
-    return new URL(`${proto}://${host}`).origin
-  } catch {
-    return undefined
-  }
-}
-
-function normalizeOrigin(raw: string): string | undefined {
-  try {
-    return new URL(raw).origin
-  } catch {
-    return undefined
-  }
-}
-
-function localPeer(req: IncomingMessage): boolean {
-  const remote = req.socket.remoteAddress
-  return remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1'
-}
-
-/**
- * Accept the NAS gateway's same-origin requests, but reject cross-site calls.
- *
- * Three independent rejections, strongest signal first:
- * 1. `sec-fetch-site: cross-site` — set by the browser, not forgeable by page
- *    scripts; rejected before anything else is considered.
- * 2. An `Origin` that disagrees with the delivered authority — catches a page
- *    on another site issuing a credentialed request.
- * 3. No `Origin` at all from a non-loopback peer — a same-origin browser request
- *    always carries one, so its absence means a non-browser client.
- *
- * The comparison is only meaningful because both sides read the same rewritten
- * `host`; see {@link requestOrigin}.
+ * 委托 `@tnnevol/dsh-plugin-kit` 的 `isTrustedPluginRequest`，与 DSH 自身
+ * `/api` 的信任栅栏（上游 `isTrustedApiRequest`）同一口径：拒绝 cross-site、
+ * 带 Origin 时比较同权威、无 Origin 时由 Host 栅栏约束而不再要求回环对端。
+ * 历史缺陷与安全边界见共享模块注释。
  */
 export function isTrustedFnosRequest(req: IncomingMessage): boolean {
-  const fetchSite = header(req, 'sec-fetch-site')?.trim().toLowerCase()
-  if (fetchSite === 'cross-site') return false
-  const origin = header(req, 'origin')
-  if (origin !== undefined) return requestOrigin(req) === normalizeOrigin(origin)
-  return localPeer(req)
+  // FNOS-069 反馈迭代：统一走 @tnnevol/dsh-plugin-kit 的上游同口径判定。
+  // 旧实现在无 Origin 时要求对端回环；当监听地址为内网 IP 时网关到 DSH 的源地址是内网 IP，
+  // 授权目录等路由于是 403，而自动反代接口走 DSH 自身栅栏正常。委托共享判定后两边对齐。
+  return isTrustedPluginRequest(req)
 }
 
 function json(res: ServerResponse, status: number, value: unknown): void {
@@ -1351,6 +1306,58 @@ export function registerAuthorizedDirectoryRoutes(ctx: Context, options: { setti
             const path = listingPathValue(await readJsonBody(req))
             if (path === null) return json(res, 400, { error: 'invalid-fnos-path' })
             json(res, 200, await loadAuthorizedEntries(req, path))
+          } catch (error: unknown) {
+            if (error instanceof AuthorizedEntriesError) {
+              json(res, error.status, { error: error.code })
+              return
+            }
+            errorResponse(res, error)
+          }
+        },
+      }),
+      /**
+       * 从 NAS 已授权目录读取一份小型 PEM 文本文件（FNOS-070 反馈 2：TLS 证书来源选择）。
+       *
+       * 权限与已有读取路径同一套：真实路径落在授权根内、可读、当前 NAS 用户 ACL 通过；
+       * 只接收普通文件且大小不超过 128 KiB。返回内容只经同源请求交给本应用网关的
+       * Web 参数保存接口，不落日志、不写入插件配置。
+       */
+      register({
+        kind: 'exact',
+        path: FNOS_AUTHORIZED_FILE_READ_PATH,
+        handler: async (req, res) => {
+          if (req.method !== 'POST') return json(res, 405, { error: 'method not allowed' })
+          if (!authorize(req, res)) return
+          try {
+            const body = await readJsonBody(req)
+            const raw = typeof body === 'object' && body !== null && typeof (body as { path?: unknown }).path === 'string'
+              ? (body as { path: string }).path
+              : undefined
+            const path = normalizePathForAuthorization(raw)
+            if (path === undefined) return json(res, 400, { error: 'invalid-fnos-path' })
+            const validation = await validatePathForOpen(path, req)
+            if (!validation.ok) {
+              const status = validation.failure === 'fnos-path-not-found' ? 404
+                : validation.failure === 'fnos-user-permission-unavailable' ? 503
+                  : 403
+              return json(res, status, { error: validation.failure })
+            }
+            let fileStat
+            try {
+              fileStat = await stat(path)
+            } catch {
+              return json(res, 404, { error: 'fnos-path-not-found' })
+            }
+            if (!fileStat.isFile()) return json(res, 400, { error: 'fnos-path-not-file' })
+            if (fileStat.size > FNOS_AUTHORIZED_FILE_READ_MAX_BYTES) return json(res, 413, { error: 'fnos-file-too-large' })
+            let content: string
+            try {
+              content = await readFile(path, 'utf8')
+            } catch {
+              return json(res, 403, { error: 'fnos-path-not-readable' })
+            }
+            if (content.includes('\u0000')) return json(res, 400, { error: 'fnos-file-not-text' })
+            json(res, 200, { path, name: posix.basename(path), size: fileStat.size, content })
           } catch (error: unknown) {
             if (error instanceof AuthorizedEntriesError) {
               json(res, error.status, { error: error.code })

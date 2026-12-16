@@ -103,9 +103,9 @@ async function readNetworkIo(): Promise<{ rx: number, tx: number } | null> {
 /**
  * 端口信息。
  *
- * DSH 端口取环境变量 `DSH_UPSTREAM_PORT`（应用启动脚本写的就是它），本地开发常用
- * `DSH_WEB_PORT`；网关端口取 `wizard_port`（fnOS 注入的访问端口）。两端口可能相同
- * （网关把端口转发给同端口的 DSH），这里如实各报各的，不推断相等关系。
+ * 只解析 DSH Web 的实际监听端口：取环境变量 `DSH_UPSTREAM_PORT`（应用启动脚本写的
+ * 就是它），本地开发常用 `DSH_WEB_PORT`。网关只监听 Unix Socket，不占 TCP 端口，
+ * 因此不再读取 fnOS 旧环境变量 `wizard_port`，也不返回网关端口字段。
  *
  * @param env - 环境变量，便于测试注入。
  * @returns 端口信息；解析不出时字段缺省。
@@ -118,12 +118,7 @@ export function resolveRuntimePorts(env: NodeJS.ProcessEnv = process.env): Runti
   }
   // DSH 自身端口：应用脚本用 DSH_UPSTREAM_PORT，本地开发常用 DSH_WEB_PORT。
   const web = parse(env.DSH_UPSTREAM_PORT) ?? parse(env.DSH_WEB_PORT)
-  // 网关端口：fnOS 注入的 wizard_port 就是用户访问的端口。
-  const gateway = parse(env.wizard_port)
-  return {
-    ...(web === undefined ? {} : { web }),
-    ...(gateway === undefined ? {} : { gateway }),
-  }
+  return web === undefined ? {} : { web }
 }
 
 /**

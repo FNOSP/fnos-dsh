@@ -119,8 +119,8 @@ describe('FNOS-069 网关控制逻辑：读取与保存', () => {
     const snapshot = await control.read()
     expect(snapshot.resolved.host).toBe('192.168.1.10')
     expect(snapshot.resolved.port).toBe(45678)
-    expect(snapshot.resolved.trustedHosts).toBe('192.168.1.10')
-    expect(snapshot.resolved.sources).toEqual({ host: 'env', port: 'env', trustedHosts: 'env' })
+    expect(snapshot.resolved.trustedHosts).toBe('192.168.1.10,10.0.0.5')
+    expect(snapshot.resolved.sources).toEqual({ host: 'env', port: 'env', trustedHosts: 'env', publicUrl: 'default', tls: 'default' })
     expect(snapshot.editable).toBe(true)
     expect(snapshot.hasConfig).toBe(false)
   })
@@ -134,10 +134,10 @@ describe('FNOS-069 网关控制逻辑：读取与保存', () => {
     expect(getUpstream()).toEqual({ host: '10.0.0.5', port: 50001 })
     expect(getWebChanged()).toBeGreaterThan(0)
     const file = await readDshWebConfigFile(paths.configPath)
-    expect(file.document).toEqual({ version: 1, webHost: '10.0.0.5', webPort: 50001, trustedHosts: '10.0.0.5:5666,nas.local' })
+    expect(file.document).toEqual({ version: 1, webHost: '10.0.0.5', webPort: 50001, trustedHosts: '10.0.0.5:5666,nas.local', trustedHostsExplicit: true })
     const raw = JSON.parse(await readFile(paths.configPath, 'utf8')) as Record<string, unknown>
-    expect(raw).toEqual({ version: 1, webHost: '10.0.0.5', webPort: 50001, trustedHosts: '10.0.0.5:5666,nas.local' })
-    expect(saved.resolved.sources).toEqual({ host: 'config', port: 'config', trustedHosts: 'config' })
+    expect(raw).toEqual({ version: 1, webHost: '10.0.0.5', webPort: 50001, trustedHosts: '10.0.0.5:5666,nas.local', trustedHostsExplicit: true })
+    expect(saved.resolved.sources).toEqual({ host: 'config', port: 'config', trustedHosts: 'config', publicUrl: 'default', tls: 'default' })
     expect(saved.hasConfig).toBe(true)
   })
 
@@ -147,10 +147,10 @@ describe('FNOS-069 网关控制逻辑：读取与保存', () => {
     const restored = await control.apply({ webHost: '', webPort: '', trustedHosts: '' })
     expect(restored.resolved.host).toBe('192.168.1.10')
     expect(restored.resolved.port).toBe(45678)
-    expect(restored.resolved.trustedHosts).toBe('192.168.1.10')
-    expect(restored.resolved.sources).toEqual({ host: 'env', port: 'env', trustedHosts: 'env' })
+    expect(restored.resolved.trustedHosts).toBe('192.168.1.10,10.0.0.5')
+    expect(restored.resolved.sources).toEqual({ host: 'env', port: 'env', trustedHosts: 'env', publicUrl: 'default', tls: 'default' })
     expect(JSON.parse(await readFile(paths.configPath, 'utf8'))).toEqual({ version: 1 })
-    expect(webProcess.calls.at(-1)?.args).toEqual(['web', '--no-open', '--host', '192.168.1.10', '--port', '45678', '--trusted-host', '192.168.1.10'])
+    expect(webProcess.calls.at(-1)?.args).toEqual(['web', '--no-open', '--host', '192.168.1.10', '--port', '45678', '--trusted-host', '192.168.1.10', '--trusted-host', '10.0.0.5'])
   })
 
   it('非法输入：400 + 字段错误，不写文件、不重启、不改上游', async () => {

@@ -2,15 +2,16 @@
  * 安装/升级期的 DSH Web 运行参数探测（FNOS-069）。
  *
  * - 内网 IP：遍历本机网卡，取启用中的非回环单播地址，物理网卡优先，多个网段用
- *   英文逗号分隔；第一个地址同时作为默认监听地址与默认可信访问地址。
+ *   英文逗号分隔；第一个地址作为默认监听地址，**全部**内网地址作为默认可信访问地址。
  * - 随机可用端口：向操作系统申请一个空闲 TCP 端口后立即释放。
  *
  * 结果写入 `${TRIM_PKGVAR}/dsh-web.env`，作为菜单配置缺失时的兜底默认值。
- * 已存在且合法的键在普通升级中保留（不覆盖用户已生效的端口与地址）。
+ * 已存在且合法的键在普通安装/升级中保留（不覆盖用户已配置的端口与地址），只把本次
+ * 新探测到的内网网段合并进探测列表与可信地址（FNOS-070 反馈 3/5）。
  */
 import { createServer, isIPv4, isIPv6 } from 'node:net'
 import { networkInterfaces } from 'node:os'
-import { DSH_WEB_DEFAULTS_REVISION, DSH_WEB_DEFAULTS_REVISION_KEY, DSH_WEB_ENV_KEYS, formatTrustedAuthority, isValidWebHost, parseDshWebEnvText, parseDshWebPort, serializeDshWebEnvText, type DshWebEnvValues } from '../config/dsh-web-config.ts'
+import { DSH_WEB_DEFAULTS_REVISION, DSH_WEB_DEFAULTS_REVISION_KEY, DSH_WEB_ENV_KEYS, formatTrustedAuthorities, isValidWebHost, mergeTrustedHosts, parseDshWebEnvText, parseDshWebPort, serializeDshWebEnvText, type DshWebEnvValues } from '../config/dsh-web-config.ts'
 import { readDshWebEnvFile, writeDshWebEnvFile } from '../config/dsh-web-files.ts'
 import { validateTrustedHosts } from './trusted-hosts.ts'
 
@@ -105,14 +106,17 @@ export async function detectWebRuntime(options: { interfaces?: ReturnType<typeof
     ...(intranetIps.length > 0 ? { DSH_INTRANET_IPS: intranetIps.join(',') } : {}),
     DSH_WEB_HOST: first ?? '127.0.0.1',
     DSH_UPSTREAM_PORT: String(port),
-    ...(first === undefined ? {} : { DSH_TRUSTED_HOSTS: formatTrustedAuthority(first) }),
+    ...(intranetIps.length === 0 ? {} : { DSH_TRUSTED_HOSTS: formatTrustedAuthorities(intranetIps).join(',') }),
   }
   return { intranetIps, env }
 }
 
 export interface PrepareDshWebEnvOptions {
   envPath: string
-  /** 忽略既有探测结果，按本次探测重写（安装/升级时由安装回调始终传入）。 */
+  /**
+   * 忽略既有探测结果，按本次探测重写（仅在显式需要重置时使用；安装/升级不再传入）。
+   * 缺省保留已有合法配置，只补缺失/非法键并合并新网段。
+   */
   force?: boolean
   /** 可选的旧版向导字段：不迁入默认值；仅用于在告警中说明已忽略。 */
   legacyPort?: string
@@ -130,12 +134,14 @@ export interface PrepareDshWebEnvResult {
 }
 
 /**
- * 安装/升级时准备 `dsh-web.env`（FNOS-069）。
+ * 安装/升级时准备 `dsh-web.env`（FNOS-069/070）。
  *
- * 默认值只来自本次探测：内网 IP 列表、其中一个内网 IP 作为监听地址与可信访问地址、
- * 一个随机可用端口。传入 `force` 时始终写入本次探测结果；不传时仅补齐既有文件里
- * 缺失或非法的键（供测试或手工调用按需保留）。旧版本向导字段不会迁入默认值，只会
- * 记录一条告警。
+ * 默认保留已有合法配置（FNOS-070 反馈 3）：用户配置过的监听地址、端口与可信地址
+ * 在重新安装/升级后不被覆盖，只补齐缺失或非法的键；缺失的内网探测结论用本次探测
+ * 填充，新探测到的网段会合并进 `DSH_INTRANET_IPS` 与 `DSH_TRUSTED_HOSTS`（反馈 5）。
+ * 不带代际标记的旧文件（FNOS-069 之前的向导遗留迁入值）按旧语义重新探测生成。
+ * 传入 `force` 时始终写入本次探测结果（仅供显式重置或测试）。旧版本向导字段不会迁入
+ * 默认值，只会记录一条告警。
  */
 export async function prepareDshWebEnv(options: PrepareDshWebEnvOptions): Promise<PrepareDshWebEnvResult> {
   const warnings: string[] = []
@@ -151,9 +157,16 @@ export async function prepareDshWebEnv(options: PrepareDshWebEnvOptions): Promis
   if (detected.intranetIps.length === 0) {
     warnings.push('未探测到可用的内网 IP，DSH Web 默认监听 127.0.0.1，可在飞牛设置 → Web 参数 中手动指定')
   }
+  const detectedEnv: DshWebEnvValues = { ...detected.env }
   const next: DshWebEnvValues = { ...detected.env, [DSH_WEB_DEFAULTS_REVISION_KEY]: DSH_WEB_DEFAULTS_REVISION }
 
-  if (options.force !== true && existing.exists) {
+  // 不带代际标记的文件来自 FNOS-069 之前的旧向导迁入值：旧版本可能把向导端口/可信地址
+  // 写成了默认值，升级时按旧语义重新探测生成（与 10.1.2 首次升级时的处理一致）。
+  const legacyUnmarked = existing.exists && existing.env[DSH_WEB_DEFAULTS_REVISION_KEY] === undefined
+  if (legacyUnmarked) {
+    warnings.push('既有 dsh-web.env 缺少代际标记（旧向导遗留），已按本次探测重新生成默认值')
+  }
+  if (options.force !== true && existing.exists && !legacyUnmarked) {
     // 非强制模式：只补齐既有文件里不合法或缺失的键，探测结果不覆盖合法的已有值。
     for (const key of DSH_WEB_ENV_KEYS) {
       const previous = existing.env[key]
@@ -163,6 +176,19 @@ export async function prepareDshWebEnv(options: PrepareDshWebEnvOptions): Promis
           ? previous !== undefined && parseDshWebPort(previous) !== undefined
           : previous !== undefined && previous !== '' && validateTrustedHosts(previous).ok
       if (valid && previous !== undefined) next[key] = previous
+    }
+    // 反馈 5：新探测到的内网网段并入探测列表与可信访问地址，既有条目与顺序保留。
+    // 仅当旧文件可信地址自身有效（含全部条目）时才合并；非法旧值已被探测默认替换，不能把坏条目掺回去。
+    const previousTrustedValid = existing.env.DSH_TRUSTED_HOSTS !== undefined
+      && existing.env.DSH_TRUSTED_HOSTS.trim() !== ''
+      && validateTrustedHosts(existing.env.DSH_TRUSTED_HOSTS).ok
+    if (existing.env[DSH_WEB_DEFAULTS_REVISION_KEY] !== undefined && previousTrustedValid) {
+      if (detectedEnv.DSH_INTRANET_IPS !== undefined) {
+        next.DSH_INTRANET_IPS = mergeTrustedHosts(next.DSH_INTRANET_IPS ?? '', detectedEnv.DSH_INTRANET_IPS)
+      }
+      if (detectedEnv.DSH_TRUSTED_HOSTS !== undefined) {
+        next.DSH_TRUSTED_HOSTS = mergeTrustedHosts(next.DSH_TRUSTED_HOSTS ?? '', detectedEnv.DSH_TRUSTED_HOSTS)
+      }
     }
   }
 

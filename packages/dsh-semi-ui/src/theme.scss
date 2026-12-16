@@ -656,3 +656,55 @@ body[data-dsh-semi-theme] .semi-modal-error-icon,
 body[data-dsh-semi-theme] .semi-modal-confirm-error-icon {
   color: var(--dsw-alias-state-error-primary);
 }
+
+/* Disabled buttons use DSH semantic tokens for every type and theme variant.
+   Semi's own disabled rules mix per-type light surfaces with opacity, which
+   becomes a barely readable grey block on DSH dark panels. Keep one shared
+   treatment: a low-strength brand tint on the raised surface with tertiary
+   label text, and reset the inherited opacity to 1 in both light and dark.
+   Borderless and outline actions stay flat so their shape still matches the
+   enabled variants. The :not(.semi-button-loading) guard keeps a loading
+   action from being greyed out (execution state is loading, not disabled). */
+body[data-dsh-semi-theme] .semi-button.semi-button-disabled:not(.semi-button-loading),
+body[data-dsh-semi-theme] .semi-button.semi-button-disabled:not(.semi-button-loading):hover,
+body[data-dsh-semi-theme] .semi-button.semi-button-disabled:not(.semi-button-loading):active,
+body[data-dsh-semi-theme] .semi-button.semi-button-disabled:not(.semi-button-loading):focus-visible {
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 12%, var(--dsw-alias-bg-layer-3));
+  background-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 12%, var(--dsw-alias-bg-layer-3));
+  border-color: var(--dsw-alias-border-l1);
+  color: var(--dsw-alias-label-tertiary);
+  opacity: 1;
+}
+
+body[data-dsh-semi-theme] .semi-button.semi-button-disabled.semi-button-light:not(.semi-button-loading),
+body[data-dsh-semi-theme] .semi-button.semi-button-disabled.semi-button-light:not(.semi-button-loading):hover,
+body[data-dsh-semi-theme] .semi-button.semi-button-disabled.semi-button-light:not(.semi-button-loading):active,
+body[data-dsh-semi-theme] .semi-button.semi-button-disabled.semi-button-light:not(.semi-button-loading):focus-visible {
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 12%, var(--dsw-alias-bg-layer-3));
+  background-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 12%, var(--dsw-alias-bg-layer-3));
+  border-color: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  opacity: 1;
+}
+
+body[data-dsh-semi-theme] .semi-button.semi-button-disabled.semi-button-borderless:not(.semi-button-loading),
+body[data-dsh-semi-theme] .semi-button.semi-button-disabled.semi-button-borderless:not(.semi-button-loading):hover,
+body[data-dsh-semi-theme] .semi-button.semi-button-disabled.semi-button-borderless:not(.semi-button-loading):active,
+body[data-dsh-semi-theme] .semi-button.semi-button-disabled.semi-button-borderless:not(.semi-button-loading):focus-visible {
+  background: transparent;
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  opacity: 1;
+}
+
+body[data-dsh-semi-theme] .semi-button.semi-button-disabled.semi-button-outline:not(.semi-button-loading),
+body[data-dsh-semi-theme] .semi-button.semi-button-disabled.semi-button-outline:not(.semi-button-loading):hover,
+body[data-dsh-semi-theme] .semi-button.semi-button-disabled.semi-button-outline:not(.semi-button-loading):active,
+body[data-dsh-semi-theme] .semi-button.semi-button-disabled.semi-button-outline:not(.semi-button-loading):focus-visible {
+  background: transparent;
+  background-color: transparent;
+  border-color: var(--dsw-alias-border-l2);
+  color: var(--dsw-alias-label-tertiary);
+  opacity: 1;
+}

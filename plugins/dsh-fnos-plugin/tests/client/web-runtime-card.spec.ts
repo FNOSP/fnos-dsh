@@ -22,14 +22,18 @@ function snapshot() {
     resolved: {
       host: '192.168.1.10',
       port: 45678,
-      trustedHosts: '192.168.1.10',
-      sources: { host: 'env', port: 'env', trustedHosts: 'env' },
-      defaults: { host: '192.168.1.10', port: 45678, trustedHosts: '192.168.1.10' },
+      trustedHosts: '192.168.1.10,10.0.0.5',
+      publicUrl: '',
+      tls: false,
+      tlsMaterialReady: false,
+      sources: { host: 'env', port: 'env', trustedHosts: 'env', publicUrl: 'default', tls: 'default' },
+      defaults: { host: '192.168.1.10', port: 45678, trustedHosts: '192.168.1.10,10.0.0.5', publicUrl: '', tls: false },
       warnings: [],
     },
     config: {},
     editable: true,
     hasConfig: false,
+    tls: { enabled: false, ready: false, protocol: 'http' },
     web: { state: 'running', pid: 123 },
   }
 }
@@ -45,20 +49,38 @@ describe('FNOS-069 Web 参数菜单静态契约', () => {
     expect(order.every((value, index) => value >= 0 && (index === 0 || value > (order[index - 1] ?? -1)))).toBe(true)
   })
 
-  it('卡片提供三个字段、来源标记、保存/放弃/恢复默认与错误提示', () => {
-    for (const token of ['DshInput', 'DshButton', 'DshTag', 'DshEmpty', 'FnosEmptyIllustration']) expect(CARD, token).toContain(token)
-    expect(CARD).toContain("t('webConfigFieldHost')")
-    expect(CARD).toContain("t('webConfigFieldPort')")
-    expect(CARD).toContain("t('webConfigFieldTrusted')")
+  it('卡片提供真实值字段（含 publicUrl 与 TLS）、来源标记、保存/放弃/恢复默认与 Toast 反馈', () => {
+    for (const token of ['DshInput', 'DshButton', 'DshTag', 'DshEmpty', 'DshSwitch', 'DshSelect', 'DshModal', 'FnosEmptyIllustration']) expect(CARD, token).toContain(token)
+    for (const token of ['webConfigFieldHost', 'webConfigFieldPort', 'webConfigFieldTrusted', 'webConfigPublicUrl', 'webConfigTls', 'webConfigTlsSource', 'webConfigTlsSourceUpload', 'webConfigTlsSourceNas']) {
+      expect(CARD, token).toContain(`t('${token}')`)
+    }
     expect(CARD).toContain('SOURCE_LABEL_KEY')
     expect(CARD).toContain("t('webConfigRestoreDefaults')")
     expect(CARD).toContain("t('discard')")
     expect(CARD).toContain("t('save')")
     expect(CARD).toContain('DshWebConfigSaveError')
-    expect(CARD).toContain("role=\"alert\"")
-    expect(CARD).toContain('setError(cause.fields)')
-    // 恢复默认提交三个空字符串（删除菜单值）。
-    expect(CARD).toContain("{ webHost: '', webPort: '', trustedHosts: '' }")
+    expect(CARD).toContain('notifySuccess')
+    expect(CARD).toContain('notifyFailure')
+    expect(CARD).toContain("requestAuthorizedFileRead")
+    expect(CARD).toContain("accept={TLS_FILE_ACCEPT}")
+    expect(CARD).toContain("type=\"file\"")
+    // 不再用 placeholder 展示默认值，也不再用内联 notice / 成功提示。
+    expect(CARD).not.toContain('placeholder=')
+    expect(CARD).not.toContain('webConfig-success')
+    expect(CARD).not.toContain('webConfigSavedHint')
+    expect(CARD).not.toContain("setError(cause.fields)")
+    // 输入框直接回填 resolved 的真实值。
+    expect(CARD).toContain('const values = {')
+    expect(CARD).toContain('host: next.resolved.host')
+    expect(CARD).toContain('port: String(next.resolved.port)')
+    expect(CARD).toContain('trusted: next.resolved.trustedHosts')
+    expect(CARD).toContain("publicUrl: next.resolved.publicUrl ?? ''")
+    expect(CARD).toContain("tls: next.resolved.tls === true")
+    // 恢复默认提交空值 + tls:false（删除菜单值与托管证书）。
+    expect(CARD).toContain("submit({ webHost: '', webPort: '', trustedHosts: '', publicUrl: '', tls: false }, 'restore')")
+    // 保存主按钮执行中只 loading，不叠加 disabled。
+    expect(CARD).toContain("loading={action === 'save'}")
+    expect(CARD).toContain("disabled={!editable || (busy && action !== 'save') || (!busy && (!dirty || tlsIncomplete))}")
     // 本地开发态（网关标记 editable=false）不可保存，但可读。
     expect(CARD).toContain("snapshot?.editable !== false")
   })
@@ -88,6 +110,11 @@ describe('FNOS-069 Web 参数菜单静态契约', () => {
       'webConfigLoading', 'webConfigUnavailableTitle', 'webConfigUnavailableHint', 'webConfigSaved', 'webConfigRestored', 'webConfigSavedHint',
       'webConfigRestoreDefaults', 'webConfigInvalidHost', 'webConfigInvalidLocalHost', 'webConfigInvalidPort', 'webConfigInvalidTrusted',
       'webConfigSaveFailed', 'webConfigAdminOnly', 'webConfigLastError', 'webConfigWarnings',
+      'webConfigPublicUrl', 'webConfigFieldPublicUrlHint', 'webConfigInvalidPublicUrl', 'webConfigTls', 'webConfigTlsHint',
+      'webConfigTlsSource', 'webConfigTlsSourceUpload', 'webConfigTlsSourceNas', 'webConfigTlsSelectCert', 'webConfigTlsSelectKey',
+      'webConfigTlsCertLabel', 'webConfigTlsKeyLabel', 'webConfigTlsNotSelected', 'webConfigTlsReady', 'webConfigTlsNeedPair',
+      'webConfigTlsFileTooLarge', 'webConfigTlsReadFailed', 'webConfigTlsPickerTitle', 'webConfigTlsPickerRoots', 'webConfigTlsPickerBack',
+      'webConfigTlsPickerEmpty', 'webConfigTlsPickerLoading', 'webConfigTlsClose', 'webConfigInvalidTls', 'webConfigRestartFailed', 'webConfigSavedToast',
     ]
     expect(EN).toContain('configSectionWeb')
     expect(EN).toContain('configSectionWeb: "Web parameters"')
@@ -116,7 +143,7 @@ describe('FNOS-069 Web 参数客户端调用', () => {
   })
 
   it('POST 保存提交 JSON 并带管理员写标记', async () => {
-    const fetcher = vi.fn(async () => Response.json({ ...snapshot(), restarted: true, resolved: { ...snapshot().resolved, host: '10.0.0.5', sources: { host: 'config', port: 'config', trustedHosts: 'config' } } }))
+    const fetcher = vi.fn(async () => Response.json({ ...snapshot(), restarted: true, resolved: { ...snapshot().resolved, host: '10.0.0.5', sources: { ...snapshot().resolved.sources, host: 'config', port: 'config', trustedHosts: 'config' } } }))
     vi.stubGlobal('fetch', fetcher)
     const saved = await saveDshWebConfig({ webHost: '10.0.0.5', webPort: '50001', trustedHosts: '10.0.0.5' })
     expect(saved.resolved.host).toBe('10.0.0.5')
@@ -156,5 +183,67 @@ describe('FNOS-069 Web 参数客户端调用', () => {
   it('GET 非 2xx 抛出错误', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'web-config-unavailable' }, { status: 404 })))
     await expect(fetchDshWebConfig()).rejects.toThrow('HTTP 404')
+  })
+})
+
+
+describe('FNOS-070 Web 参数新契约：publicUrl、TLS 与 NAS 授权文件读取', () => {
+  it('保存请求透传 publicUrl 与 TLS PEM 字段（JSON 原文）', async () => {
+    const cert = '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----'
+    const key = '-----BEGIN PRIVATE KEY-----\nBBBB\n-----END PRIVATE KEY-----'
+    const fetcher = vi.fn(async () => Response.json({ ...snapshot(), restarted: true, resolved: { ...snapshot().resolved, publicUrl: 'https://nas.example.test/', tls: true, tlsMaterialReady: true }, tls: { enabled: true, ready: true, protocol: 'https' } }))
+    vi.stubGlobal('fetch', fetcher)
+    const saved = await saveDshWebConfig({
+      webHost: '192.168.1.10', webPort: '45678', trustedHosts: '192.168.1.10',
+      publicUrl: 'https://nas.example.test', tls: true, tlsCertPem: cert, tlsKeyPem: key,
+    })
+    expect(saved.restarted).toBe(true)
+    expect(saved.resolved.tls).toBe(true)
+    expect(saved.resolved.tlsMaterialReady).toBe(true)
+    expect(saved.tls).toEqual({ enabled: true, ready: true, protocol: 'https' })
+    const [, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit]
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      publicUrl: 'https://nas.example.test', tls: true, tlsCertPem: cert, tlsKeyPem: key,
+    })
+  })
+
+  it('仅开关 TLS（沿用已托管证书）时不带 PEM；关闭时提交 tls:false', async () => {
+    const fetcher = vi.fn(async () => Response.json(snapshot()))
+    vi.stubGlobal('fetch', fetcher)
+    await saveDshWebConfig({ tls: true })
+    expect(JSON.parse(String((fetcher.mock.calls[0] as unknown as [string, RequestInit])[1].body))).toEqual({ tls: true })
+    await saveDshWebConfig({ tls: false })
+    expect(JSON.parse(String((fetcher.mock.calls[1] as unknown as [string, RequestInit])[1].body))).toEqual({ tls: false })
+  })
+
+  it('400 字段错误包含 publicUrl / tls 字段', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+      error: 'invalid-dsh-web-config', message: 'invalid',
+      fields: [{ field: 'publicUrl', code: 'invalid-public-url', message: 'bad' }, { field: 'tls', code: 'tls-material-required', message: 'need cert' }],
+    }, { status: 400 })))
+    const error = await saveDshWebConfig({ publicUrl: 'bad', tls: true }).catch((cause: unknown) => cause) as DshWebConfigSaveError
+    expect(error.fields.map(field => field.field)).toEqual(['publicUrl', 'tls'])
+  })
+
+  it('requestAuthorizedFileRead：POST 同源路径、返回内容并校验大小上限', async () => {
+    const { requestAuthorizedFileRead, DirectoryRequestError } = await import('../../src/client/services/authorized-directories-client.ts')
+    const fetcher = vi.fn(async () => Response.json({ path: '/vol1/cert.pem', name: 'cert.pem', size: 12, content: 'CERT-CONTENT' }))
+    vi.stubGlobal('fetch', fetcher)
+    const result = await requestAuthorizedFileRead('/vol1/cert.pem')
+    expect(result).toEqual({ path: '/vol1/cert.pem', name: 'cert.pem', size: 12, content: 'CERT-CONTENT' })
+    const [url, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toContain('/plugins/dsh-fnos/authorized-directories/read-file')
+    expect(init.method).toBe('POST')
+    expect(init.credentials).toBe('same-origin')
+    expect(JSON.parse(String(init.body))).toEqual({ path: '/vol1/cert.pem' })
+    // 错误码原样透传（如 fnos-file-too-large），响应缺字段或超限视为无效。
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'fnos-file-too-large' }, { status: 413 })))
+    await expect(requestAuthorizedFileRead('/vol1/big.pem')).rejects.toMatchObject({ code: 'fnos-file-too-large' })
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ path: '/vol1/x', name: 'x', size: 200 * 1024, content: 'x' })))
+    const error = await requestAuthorizedFileRead('/vol1/x').catch((cause: unknown) => cause)
+    expect(error).toBeInstanceOf(DirectoryRequestError)
+    expect((error as { code: string }).code).toBe('invalid-file-read-response')
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ path: '/vol1/x', name: 'x', size: 1, content: 'x' }, { status: 403 })))
+    await expect(requestAuthorizedFileRead('/vol1/x')).rejects.toMatchObject({ code: 'HTTP 403' })
   })
 })

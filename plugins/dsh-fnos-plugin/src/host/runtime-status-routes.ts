@@ -7,6 +7,7 @@
  * @module dsh-fnos/runtime-status-routes
  */
 
+import { isTrustedPluginRequest } from '@tnnevol/dsh-plugin-kit'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-host-webserver'
@@ -28,17 +29,7 @@ function send(res: ServerResponse, status: number, value: unknown): void {
  * @param req - 请求。
  * @returns 是否可信。
  */
-function trusted(req: IncomingMessage): boolean {
-  const origin = req.headers.origin
-  if (origin === undefined) return true
-  const host = req.headers.host
-  if (host === undefined) return false
-  try {
-    return new URL(origin).host === host
-  } catch {
-    return false
-  }
-}
+function trusted(req: IncomingMessage): boolean { return isTrustedPluginRequest(req) }
 
 /**
  * 注册运行状态路由。

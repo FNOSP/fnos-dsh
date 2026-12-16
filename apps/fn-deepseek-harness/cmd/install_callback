@@ -455,9 +455,9 @@ prepare_dsh_web_environment() {
     if [ -n "${wizard_trusted_hosts:-}" ]; then
         legacy_args+=(--legacy-trusted-hosts "${wizard_trusted_hosts}")
     fi
-    # 每次都按本次探测重写默认值：探测写入的环境变量必须始终是「内网 IP + 随机端口」，
-    # 不能用上一次安装/旧向导的值顶替（用户偏好由菜单配置 dsh-web.json 承载，优先级更高）。
-    if ! output="$(run_install_callback_helper prepare-dsh-web-env "${DSH_WEB_ENV_FILE}" --force "${legacy_args[@]}" 2>&1)"; then
+    # FNOS-070：安装/升级保留已有合法配置（用户改过的监听地址、端口、可信地址不被覆盖），
+    # 只补齐缺失/非法键，并把本次新探测到的内网网段并入默认可信地址。
+    if ! output="$(run_install_callback_helper prepare-dsh-web-env "${DSH_WEB_ENV_FILE}" "${legacy_args[@]}" 2>&1)"; then
         log_error "Unable to detect DSH Web runtime defaults: ${output}"
         fail_install "Unable to detect a free DSH Web listen port. Check that the NAS networking stack is available and retry."
     fi

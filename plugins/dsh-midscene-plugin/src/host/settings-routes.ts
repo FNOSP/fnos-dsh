@@ -11,7 +11,7 @@
  *    都需要立即把**实际生效值**回给界面，否则界面显示与真实配置不一致。
  *
  * 端点挂在 DSH 的 Web 服务上（`ctx.webServer.register`），路径与其余插件同构：
- * `/plugins/<包名>/…`。变更类请求经 `trustedRequest` 校验（同源/本机对端），
+ * `/plugins/<包名>/…`。变更类请求经 `trustedRequest` 校验（同源/可信 Host），
  * 避免被第三方站点跨站触发。
  *
  * @module dsh-midscene/settings-routes
@@ -19,6 +19,7 @@
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
+import { isTrustedPluginRequest } from '@tnnevol/dsh-plugin-kit'
 // Type-only：拉入 `webServer` 服务的 Context 合并（运行时不 import，客户端模块表
 // 里没有这些包，运行时引入会报模块缺失）。
 import type {} from '@deepseek-ai/dsh-host-webserver'
@@ -85,26 +86,9 @@ export interface SettingsRouteDeps {
   readonly log: (message: string) => void
 }
 
-/** 判定请求是否来自可信来源（同源或本机对端）。 */
+/** 判定请求是否来自可信来源（统一委托 @tnnevol/dsh-plugin-kit，与 DSH 自身栅栏同口径）。 */
 function trustedRequest(request: IncomingMessage): boolean {
-  const header = (name: string): string | undefined => {
-    const value = request.headers[name]
-    return Array.isArray(value) ? value[0] : value
-  }
-  const fetchSite = header('sec-fetch-site')?.trim().toLowerCase()
-  if (fetchSite === 'cross-site') return false
-  const origin = header('origin')
-  if (origin !== undefined) {
-    const host = header('host')
-    if (host === undefined) return false
-    try {
-      return new URL(origin).host === host
-    } catch {
-      return false
-    }
-  }
-  const remote = request.socket.remoteAddress
-  return remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1'
+  return isTrustedPluginRequest(request)
 }
 
 /** 发送 JSON 响应。 */

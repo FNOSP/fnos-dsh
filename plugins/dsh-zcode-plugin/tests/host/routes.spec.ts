@@ -61,9 +61,13 @@ describe('同源信任边界', () => {
     }))).toBe(true)
   })
 
-  it('没有 Origin 时只信任回环地址', () => {
+  it('没有 Origin 时以 Host 栅栏为准：内网监听下网关的非回环源地址也放行', () => {
     expect(trustedRequest(request())).toBe(true)
     expect(trustedRequest(request({ remoteAddress: '::1' }))).toBe(true)
-    expect(trustedRequest(request({ remoteAddress: '10.0.0.5' }))).toBe(false)
+    expect(trustedRequest(request({
+      headers: { host: '192.168.124.181:33771' },
+      remoteAddress: '192.168.0.19',
+    }))).toBe(true)
+    expect(trustedRequest({ headers: {}, socket: { remoteAddress: '10.0.0.5' } } as unknown as IncomingMessage)).toBe(false)
   })
 })

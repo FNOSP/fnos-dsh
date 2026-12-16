@@ -40,8 +40,9 @@ interface FakeResponse {
 }
 
 function fakeRequest(method: string): FakeRequest {
-  // 没有 Origin 头 + 回环地址：走本机同源分支，不需要伪造网关头部。
-  return { method, headers: {}, socket: { remoteAddress: '127.0.0.1' } }
+  // 无 Origin 的普通 GET：Host 由 DSH WebServer 保证可信（FNOS-070 起委托共享信任判定，
+  // 缺失 Host 无法证明请求发往本监听器，会被拒绝）。
+  return { method, headers: { host: '127.0.0.1:8080' }, socket: { remoteAddress: '127.0.0.1' } }
 }
 
 function fakeResponse(): FakeResponse {

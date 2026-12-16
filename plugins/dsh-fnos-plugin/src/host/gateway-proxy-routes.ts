@@ -1,3 +1,4 @@
+import { isTrustedPluginRequest } from '@tnnevol/dsh-plugin-kit'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -31,13 +32,7 @@ async function body(req: IncomingMessage): Promise<unknown> { const chunks: Buff
  * callers include non-browser paths, and the same-origin check only arbitrates
  * requests that actually declare an origin.
  */
-function trusted(req: IncomingMessage): boolean {
-  const origin = req.headers.origin
-  if (origin === undefined) return true
-  const host = req.headers.host
-  if (host === undefined) return false
-  try { return new URL(origin).host === host } catch { return false }
-}
+function trusted(req: IncomingMessage): boolean { return isTrustedPluginRequest(req) }
 
 export function gatewayProxyPathsFile(env: NodeJS.ProcessEnv = process.env): string | undefined {
   const root = env.TRIM_PKGVAR?.trim()

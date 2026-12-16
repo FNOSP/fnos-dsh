@@ -8,6 +8,7 @@
  * @module dsh-opencode/routes
  */
 
+import { isTrustedPluginRequest } from '@tnnevol/dsh-plugin-kit'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-host-webserver'
@@ -43,51 +44,8 @@ export const OPENCODE_USAGE_UNAVAILABLE = 'opencode-usage-unavailable'
 /** 目录刷新失败的错误码。 */
 export const OPENCODE_CATALOG_UNAVAILABLE = 'opencode-catalog-unavailable'
 
-function header(req: IncomingMessage, name: string): string | undefined {
-  const value = req.headers[name]
-  return Array.isArray(value) ? value[0] : value
-}
-
-/**
- * 比较 Origin 与请求实际的 Host。
- *
- * 按 Origin 自身的协议解析 Host 的默认端口：网关到 DSH 这一跳是明文回环，
- * 而浏览器看到的是 https 公网域名，两边的 host 文本相同（网关已把 `host`
- * 改写成回环权威），但 scheme 不同，因此只比较权威、不比较 scheme。
- */
-function sameAuthority(origin: string, req: IncomingMessage): boolean {
-  let originUrl: URL
-  try {
-    originUrl = new URL(origin)
-  } catch {
-    return false
-  }
-  // 只接受 http(s)：opaque 的 `null` 与其它协议都不能命名本监听器。
-  if (originUrl.protocol !== 'https:' && originUrl.protocol !== 'http:') return false
-  const host = header(req, 'host')
-  if (host === undefined) return false
-  try {
-    // 按 Origin 的协议解析 Host 默认端口，再只比权威：网关到 DSH 是明文回环，
-    // 浏览器看到的是 https 公网域名，两边 host 文本相同而 scheme 不同。
-    return new URL(`${originUrl.protocol}//${host}`).host === originUrl.host
-  } catch {
-    return false
-  }
-}
-
-function localPeer(req: IncomingMessage): boolean {
-  const remote = req.socket.remoteAddress
-  return remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1'
-}
-
 /** 允许同源页面与 fnOS 网关的回环代理；跨站请求一律拒绝。 */
-export function trustedRequest(req: IncomingMessage): boolean {
-  const fetchSite = header(req, 'sec-fetch-site')?.trim().toLowerCase()
-  if (fetchSite === 'cross-site') return false
-  const origin = header(req, 'origin')
-  if (origin !== undefined) return sameAuthority(origin, req)
-  return localPeer(req)
-}
+export function trustedRequest(req: IncomingMessage): boolean { return isTrustedPluginRequest(req) }
 
 function json(res: ServerResponse, status: number, value: unknown): void {
   res.writeHead(status, {

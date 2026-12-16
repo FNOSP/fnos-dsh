@@ -6,6 +6,8 @@ import {
   FNOS_AUTHORIZED_DIRECTORIES_PATH,
   FNOS_AUTHORIZED_DIRECTORIES_PERSIST_PATH,
   FNOS_AUTHORIZED_ENTRIES_PATH,
+  FNOS_AUTHORIZED_FILE_READ_PATH,
+  FNOS_AUTHORIZED_FILE_READ_MAX_BYTES,
   FNOS_AUTHORIZED_RENAME_ENTRY_PATH,
   FNOS_PATH_CONVERSION_PATH,
   FNOS_PATH_OPEN_VALIDATION_PATH,
@@ -13,6 +15,7 @@ import {
   type AuthorizedDirectory,
   type AuthorizedEntry,
   type AuthorizedEntriesResponse,
+  type AuthorizedFileReadResponse,
   type ReadablePath,
 } from '../../contracts/authorized-directories-contract.ts'
 import { log } from '../logger.ts'
@@ -144,6 +147,45 @@ export async function requestAuthorizedEntries(path?: string): Promise<Authorize
     return { entries: [], truncated: false }
   }
   return entriesFromResponse(value as AuthorizedEntriesResponse)
+}
+
+/**
+ * 从 NAS 已授权目录读取一份小型文本文件（TLS 证书 / 私钥 PEM，FNOS-070）。
+ *
+ * 权限校验全部在 Host 侧（授权根 + 当前 NAS 用户 ACL + 大小上限 128 KiB）；
+ * 这里只负责发请求并原样抛出错误码（`fnos-path-not-authorized`、
+ * `fnos-path-not-found`、`fnos-file-too-large`、`fnos-file-not-authorized` 等）。
+ * 返回内容仅用于交给本应用网关的 Web 参数保存接口或留在组件状态里，不写日志、
+ * 不落本地存储、不回显在界面上。
+ *
+ * @param path - 授权目录内文件的内部路径。
+ * @returns 文件路径、名称、大小与文本内容。
+ */
+export async function requestAuthorizedFileRead(path: string): Promise<AuthorizedFileReadResponse> {
+  const response = await fetch(FNOS_AUTHORIZED_FILE_READ_PATH, {
+    method: 'POST',
+    headers: { ...requestHeaders(), 'content-type': 'application/json' },
+    credentials: 'same-origin',
+    body: JSON.stringify({ path }),
+  })
+  const value: unknown = await response.json().catch(() => undefined)
+  if (!response.ok) {
+    const code = typeof value === 'object' && value !== null && 'error' in value && typeof value.error === 'string'
+      ? value.error
+      : `HTTP ${response.status}`
+    throw new DirectoryRequestError(code)
+  }
+  const record = typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : undefined
+  const content = typeof record?.content === 'string' ? record.content : undefined
+  const resultPath = typeof record?.path === 'string' ? record.path : ''
+  const name = typeof record?.name === 'string' ? record.name : ''
+  const size = typeof record?.size === 'number' && Number.isFinite(record.size) ? record.size : undefined
+  if (content === undefined || resultPath.length === 0 || name.length === 0 || size === undefined || size > FNOS_AUTHORIZED_FILE_READ_MAX_BYTES) {
+    throw new DirectoryRequestError('invalid-file-read-response')
+  }
+  return { path: resultPath, name, size, content }
 }
 
 /**

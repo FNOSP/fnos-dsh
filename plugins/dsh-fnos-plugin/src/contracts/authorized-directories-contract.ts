@@ -31,6 +31,30 @@ export const FNOS_AUTHORIZED_ENTRIES_PATH = '/plugins/dsh-fnos/authorized-direct
  */
 export const FNOS_AUTHORIZED_CREATE_PATH = '/plugins/dsh-fnos/authorized-directories/create'
 
+/**
+ * Same-origin route that reads one small text file (TLS certificate / private key
+ * PEM) from an authorized NAS directory for upload to the local gateway control
+ * API. The file must be a regular file, readable by the current NAS user, inside
+ * an authorized root, and no larger than {@link FNOS_AUTHORIZED_FILE_READ_MAX_BYTES}.
+ */
+export const FNOS_AUTHORIZED_FILE_READ_PATH = '/plugins/dsh-fnos/authorized-directories/read-file'
+
+/** Maximum size of one file read through the authorized-file route (128 KiB). */
+export const FNOS_AUTHORIZED_FILE_READ_MAX_BYTES = 128 * 1024
+
+/** Request body of the authorized-file read route. */
+export interface AuthorizedFileReadRequest {
+  path: string
+}
+
+/** Response body of the authorized-file read route. */
+export interface AuthorizedFileReadResponse {
+  path: string
+  name: string
+  size: number
+  content: string
+}
+
 /** Kind of entry the create route may add. */
 export type AuthorizedCreateKind = 'directory' | 'file'
 

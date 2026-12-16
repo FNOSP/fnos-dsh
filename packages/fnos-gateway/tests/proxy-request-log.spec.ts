@@ -27,7 +27,7 @@ describe('网关请求日志', () => {
     // 这是网关自己发往 DSH 的请求，不是浏览器发起的，没有会话就不算认证。
     const REPORT = readFileSync(new URL('../src/server/proxy-request-log.ts', import.meta.url), 'utf8')
     expect(REPORT).toContain('session?: string')
-    expect(REPORT).toContain('headers: { cookie: session }')
+    expect(REPORT).toContain('cookie: session')
 
     const MW = readFileSync(new URL('../src/server/proxy-request-log-middleware.ts', import.meta.url), 'utf8')
     expect(MW).toContain('session: UpstreamSession')

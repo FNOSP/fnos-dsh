@@ -1,5 +1,5 @@
 /**
- * DSH Web 运行参数（监听地址、监听端口、可信访问地址）的统一配置模型（FNOS-069）。
+ * DSH Web 运行参数（监听地址、监听端口、可信访问地址、对外访问地址、TLS）的统一配置模型（FNOS-069/070）。
  *
  * 优先级：菜单配置（`dsh-web.json`）> 全局环境变量（安装/升级探测写入
  * `dsh-web.env`）> 内置默认。纯函数，不读写文件，便于网关、安装助手与插件共用
@@ -7,6 +7,7 @@
  */
 import { isIP } from 'node:net'
 import { formatTrustedHostIssues, validateTrustedHosts } from '../install-callback-helper/trusted-hosts.ts'
+import { validateTlsMaterial } from './dsh-web-tls.ts'
 
 export const DEFAULT_DSH_WEB_HOST = '127.0.0.1'
 export const DEFAULT_DSH_WEB_PORT = 3080
@@ -27,9 +28,9 @@ export const DSH_WEB_ENV_KEYS = [
 /**
  * 探测写入代际标记（`dsh-web.env` 内的第五个键，不导出为运行时环境变量）。
  *
- * 值为 `1` 表示这四个默认值完全来自探测（内网 IP + 随机端口）。旧版 10.1.0
- * 可能曾把旧向导的端口/可信地址迁入而缺少该标记，升级时据此丢弃并重新探测，
- * 保证默认值始终符合「网关默认取一个内网 IP 作为监听地址与可信地址 + 随机端口」。
+ * 值为 `1` 表示这些默认值是 FNOS-069 探测写入的合法配置。旧版 10.1.0 之前
+ * 可能把旧向导的端口/可信地址迁入而缺少该标记，升级时据此丢弃并重新探测；
+ * 带标记的文件在安装/升级时保留用户已配置的合法值，只补齐缺失/非法键与新网段。
  */
 export const DSH_WEB_DEFAULTS_REVISION_KEY = 'DSH_WEB_DEFAULTS_REVISION'
 export const DSH_WEB_DEFAULTS_REVISION = '1'
@@ -43,12 +44,20 @@ export interface DshWebConfigDocument {
   webHost?: string
   webPort?: number
   trustedHosts?: string
+  /** 用户在新界面显式保存过完整可信列表：解析时不再自动补入探测到的网段。 */
+  trustedHostsExplicit?: boolean
+  /** 对外公布的访问地址（`--public-url`），只影响公布的链接，不增加信任。 */
+  publicUrl?: string
+  /** 是否启用托管证书的 HTTPS 监听（`--tls-cert` / `--tls-key`）。 */
+  tls?: boolean
 }
 
 export interface DshWebRuntimeDefaults {
   host: string
   port: number
   trustedHosts: string
+  publicUrl: string
+  tls: boolean
 }
 
 export interface ResolvedDshWebConfig {
@@ -56,10 +65,17 @@ export interface ResolvedDshWebConfig {
   port: number
   trustedHosts: string
   trustedHostList: string[]
+  publicUrl: string
+  /** 是否请求了 TLS；仅当 `tlsMaterialReady` 为真时启动参数才带证书。 */
+  tls: boolean
+  /** 托管证书与私钥是否存在且非空。 */
+  tlsMaterialReady: boolean
   sources: {
     host: DshWebConfigSource
     port: DshWebConfigSource
     trustedHosts: DshWebConfigSource
+    publicUrl: DshWebConfigSource
+    tls: DshWebConfigSource
   }
   /** 未保存菜单配置时的生效值（环境变量或内置默认），供界面展示「恢复默认」后的结果。 */
   defaults: DshWebRuntimeDefaults
@@ -68,9 +84,19 @@ export interface ResolvedDshWebConfig {
   warnings: string[]
 }
 
+export type DshWebConfigFieldName = 'webHost' | 'webPort' | 'trustedHosts' | 'publicUrl' | 'tls'
+
 export interface DshWebConfigFieldError {
-  field: 'webHost' | 'webPort' | 'trustedHosts'
-  code: 'invalid-host' | 'host-not-local' | 'invalid-port' | 'invalid-trusted-hosts'
+  field: DshWebConfigFieldName
+  code:
+    | 'invalid-host'
+    | 'host-not-local'
+    | 'invalid-port'
+    | 'invalid-trusted-hosts'
+    | 'invalid-public-url'
+    | 'invalid-tls-material'
+    | 'tls-material-required'
+    | 'tls-pair-required'
   message: string
   detail?: string
 }
@@ -79,6 +105,8 @@ export interface DshWebConfigInputResult {
   ok: boolean
   document?: DshWebConfigDocument
   errors: DshWebConfigFieldError[]
+  /** 本次提交携带且通过配对校验的证书/私钥（仅启用 TLS 时生效）。 */
+  tlsMaterial?: { certPem: string; keyPem: string }
 }
 
 export interface ResolveDshWebConfigOptions {
@@ -87,6 +115,8 @@ export interface ResolveDshWebConfigOptions {
   processEnv?: NodeJS.ProcessEnv | undefined
   /** 可选的「本机网卡地址」校验；传入时配置/environment 中不在集合内的地址会被忽略。 */
   availableHosts?: ReadonlySet<string> | undefined
+  /** 托管 TLS 材料是否就绪（由文件层检查后传入）。 */
+  tlsMaterialReady?: boolean | undefined
 }
 
 /** 判断一个字符串是否是可用于监听的具体 IP 地址（拒绝通配地址与主机名）。 */
@@ -123,7 +153,38 @@ export function formatTrustedAuthority(address: string): string {
   return isIP(address) === 6 ? `[${address}]` : address
 }
 
-/** 解析安装/升级写入的 `KEY=VALUE` 文本；只认四个约定键，忽略空行与注释。 */
+/**
+ * 校验并规范化对外访问地址（`--public-url`），规则与上游 `dsh-web-app/src/public-url.ts` 一致：
+ * - 不能含 ASCII 空白或控制字符；
+ * - 必须是绝对 http(s) URL；
+ * - 不能带 `?query` 或 `#fragment`、不能带凭据；
+ * - 路径自动补尾 `/`；只影响公布链接，不授予信任。
+ */
+export function parseDshWebPublicUrl(value: string): { ok: true, value: string } | { ok: false, message: string } {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index)
+    if (code <= 0x20 || code === 0x7F) return { ok: false, message: '对外访问地址不能包含空格或控制字符' }
+  }
+  if (!/^https?:\/\//iu.test(value)) return { ok: false, message: '对外访问地址必须以 http:// 或 https:// 开头' }
+  if (value.includes('?') || value.includes('#')) return { ok: false, message: '对外访问地址不能包含查询串或片段（? 或 #）' }
+  const colon = value.indexOf('://')
+  const [authority = ''] = value.slice(colon + 3).split(/[/\\]/, 1)
+  if (authority === '') return { ok: false, message: '对外访问地址缺少主机名' }
+  if (authority.includes('@')) return { ok: false, message: '对外访问地址不能包含用户名或密码' }
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    return { ok: false, message: '对外访问地址不是合法的 http(s) URL' }
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:' || url.hostname === '') {
+    return { ok: false, message: '对外访问地址不是合法的 http(s) URL' }
+  }
+  if (!url.pathname.endsWith('/')) url.pathname += '/'
+  return { ok: true, value: url.href }
+}
+
+/** 解析安装/升级写入的 `KEY=VALUE` 文本；只认四个约定键与代际标记，忽略空行与注释。 */
 export function parseDshWebEnvText(text: string): DshWebEnvValues {
   const values: DshWebEnvValues = {}
   for (const rawLine of text.split(/\r?\n/u)) {
@@ -170,6 +231,48 @@ export function firstIntranetAddress(env: DshWebEnvValues): string | undefined {
   return undefined
 }
 
+/** `DSH_INTRANET_IPS` 中全部合法的内网 IP（保持探测顺序）。 */
+export function intranetAddresses(env: DshWebEnvValues): string[] {
+  const result: string[] = []
+  for (const candidate of splitList(env.DSH_INTRANET_IPS ?? '')) {
+    if (isValidWebHost(candidate) && !result.includes(candidate)) result.push(candidate)
+  }
+  return result
+}
+
+/** 把探测到的全部内网 IP 格式化为可信访问地址条目。 */
+export function formatTrustedAuthorities(addresses: readonly string[]): string[] {
+  const result: string[] = []
+  for (const address of addresses) {
+    const formatted = formatTrustedAuthority(address)
+    if (!result.includes(formatted)) result.push(formatted)
+  }
+  return result
+}
+
+/**
+ * 默认的可信访问地址：包含 `DSH_INTRANET_IPS` 中探测到的**全部**内网网段地址。
+ * 没有内网 IP 列表时回退到单个内网监听地址或环境变量中的可信地址。
+ */
+export function defaultTrustedHosts(env: DshWebEnvValues): string {
+  const intranet = intranetAddresses(env)
+  if (intranet.length > 0) return formatTrustedAuthorities(intranet).join(',')
+  const host = env.DSH_WEB_HOST
+  if (host !== undefined && isValidWebHost(host) && host !== '127.0.0.1' && host !== '::1') return formatTrustedAuthority(host)
+  const configured = env.DSH_TRUSTED_HOSTS
+  if (configured !== undefined && configured.trim() !== '' && validateTrustedHosts(configured).ok) return configured
+  return ''
+}
+
+/** 合并可信地址列表（保持既有顺序，把缺失的新网段追加入后，去重）。 */
+export function mergeTrustedHosts(existing: string, additions: string): string {
+  const result: string[] = []
+  for (const entry of [...splitList(existing), ...splitList(additions)]) {
+    if (!result.includes(entry)) result.push(entry)
+  }
+  return result.join(',')
+}
+
 function validDshWebEnv(values: DshWebEnvValues, availableHosts?: ReadonlySet<string>): DshWebEnvValues {
   const result: DshWebEnvValues = {}
   const host = values.DSH_WEB_HOST
@@ -181,7 +284,7 @@ function validDshWebEnv(values: DshWebEnvValues, availableHosts?: ReadonlySet<st
   const trusted = values.DSH_TRUSTED_HOSTS
   if (trusted !== undefined && trusted.length > 0 && validateTrustedHosts(trusted).ok) result.DSH_TRUSTED_HOSTS = trusted
   const intranet = values.DSH_INTRANET_IPS
-  if (intranet !== undefined) {
+  if (intranet !== undefined && intranet !== '') {
     const kept = splitList(intranet).filter(address => isValidWebHost(address) && (availableHosts === undefined || availableHosts.has(address)))
     if (kept.length > 0) result.DSH_INTRANET_IPS = kept.join(',')
   }
@@ -208,13 +311,21 @@ export function parseDshWebConfigDocument(value: unknown): { document: DshWebCon
     else warnings.push(`菜单配置的监听端口不合法，已忽略：${String(record.webPort)}`)
   }
   if (typeof record.trustedHosts === 'string' && record.trustedHosts.length > 0) {
-    if (validateTrustedHosts(record.trustedHosts).ok) document.trustedHosts = record.trustedHosts
-    else warnings.push(`菜单配置的可信访问地址不合法，已忽略：${record.trustedHosts}`)
+    if (validateTrustedHosts(record.trustedHosts).ok) {
+      document.trustedHosts = record.trustedHosts
+      if (record.trustedHostsExplicit === true) document.trustedHostsExplicit = true
+    } else warnings.push(`菜单配置的可信访问地址不合法，已忽略：${record.trustedHosts}`)
   }
+  if (typeof record.publicUrl === 'string' && record.publicUrl.length > 0) {
+    const parsed = parseDshWebPublicUrl(record.publicUrl)
+    if (parsed.ok) document.publicUrl = parsed.value
+    else warnings.push(`菜单配置的对外访问地址不合法，已忽略：${parsed.message}`)
+  }
+  if (record.tls === true) document.tls = true
   return { document, warnings }
 }
 
-function resolveFields(config: DshWebConfigDocument, env: DshWebEnvValues, availableHosts?: ReadonlySet<string>): ResolvedDshWebConfig {
+function resolveFields(config: DshWebConfigDocument, env: DshWebEnvValues, availableHosts?: ReadonlySet<string>, tlsMaterialReady = false): ResolvedDshWebConfig {
   const warnings: string[] = []
   const hostAllowed = (value: string): boolean => isValidWebHost(value) && (availableHosts === undefined || availableHosts.has(value))
 
@@ -256,23 +367,32 @@ function resolveFields(config: DshWebConfigDocument, env: DshWebEnvValues, avail
     }
   }
 
+  const envDefaultTrusted = defaultTrustedHosts(env)
   let trustedHosts: string
   let trustedSource: DshWebConfigSource
   if (config.trustedHosts !== undefined && config.trustedHosts.length > 0 && validateTrustedHosts(config.trustedHosts).ok) {
-    trustedHosts = config.trustedHosts
+    // 旧菜单配置（未带 explicit 标记）或从旧版本升级的用户：把本次探测到的新网段补进默认可信列表；
+    // 新界面显式保存过的完整列表（trustedHostsExplicit）以用户保存的为准，不再自动补回。
+    trustedHosts = config.trustedHostsExplicit === true
+      ? config.trustedHosts
+      : mergeTrustedHosts(config.trustedHosts, envDefaultTrusted)
     trustedSource = 'config'
-  } else if (env.DSH_TRUSTED_HOSTS !== undefined && env.DSH_TRUSTED_HOSTS.length > 0 && validateTrustedHosts(env.DSH_TRUSTED_HOSTS).ok) {
-    trustedHosts = env.DSH_TRUSTED_HOSTS
+  } else if (env.DSH_TRUSTED_HOSTS !== undefined && env.DSH_TRUSTED_HOSTS.trim().length > 0 && validateTrustedHosts(env.DSH_TRUSTED_HOSTS).ok) {
+    trustedHosts = mergeTrustedHosts(env.DSH_TRUSTED_HOSTS, envDefaultTrusted)
+    trustedSource = 'env'
+  } else if (envDefaultTrusted !== '') {
+    trustedHosts = envDefaultTrusted
     trustedSource = 'env'
   } else {
-    const intranet = firstIntranetAddress(env) ?? (env.DSH_WEB_HOST !== undefined && isValidWebHost(env.DSH_WEB_HOST) && env.DSH_WEB_HOST !== '127.0.0.1' && env.DSH_WEB_HOST !== '::1' ? env.DSH_WEB_HOST : undefined)
-    if (intranet !== undefined && hostAllowed(intranet)) {
-      trustedHosts = formatTrustedAuthority(intranet)
-      trustedSource = 'env'
-    } else {
-      trustedHosts = ''
-      trustedSource = 'default'
-    }
+    trustedHosts = ''
+    trustedSource = 'default'
+  }
+
+  const publicUrl = config.publicUrl !== undefined && config.publicUrl.length > 0 ? config.publicUrl : ''
+  const publicUrlSource: DshWebConfigSource = publicUrl === '' ? 'default' : 'config'
+  const tls = config.tls === true
+  if (tls && !tlsMaterialReady) {
+    warnings.push('菜单配置已启用 TLS，但托管的证书或私钥缺失；DSH Web 仍以 HTTP 启动，请重新上传证书与私钥')
   }
 
   const trustedHostList = trustedHosts === '' ? [] : trustedHosts.split(',').map(value => value.trim()).filter(Boolean)
@@ -281,8 +401,17 @@ function resolveFields(config: DshWebConfigDocument, env: DshWebEnvValues, avail
     port,
     trustedHosts,
     trustedHostList,
-    sources: { host: hostSource, port: portSource, trustedHosts: trustedSource },
-    defaults: { host: DEFAULT_DSH_WEB_HOST, port: DEFAULT_DSH_WEB_PORT, trustedHosts: '' },
+    publicUrl,
+    tls,
+    tlsMaterialReady: tls && tlsMaterialReady,
+    sources: {
+      host: hostSource,
+      port: portSource,
+      trustedHosts: trustedSource,
+      publicUrl: publicUrlSource,
+      tls: tls ? 'config' : 'default',
+    },
+    defaults: { host: DEFAULT_DSH_WEB_HOST, port: DEFAULT_DSH_WEB_PORT, trustedHosts: '', publicUrl: '', tls: false },
     config,
     env,
     warnings,
@@ -308,24 +437,33 @@ export function resolveDshWebConfig(options: ResolveDshWebConfigOptions = {}): R
       warnings.push(`环境变量 ${key} 的值不合法，已忽略：${mergedEnvRaw[key] ?? ''}`)
     }
   }
-  const defaultsResolved = resolveFields({ version: 1 }, env, availableHosts)
-  const resolved = resolveFields(options.config ?? { version: 1 }, env, availableHosts)
+  const defaultsResolved = resolveFields({ version: 1 }, env, availableHosts, false)
+  const resolved = resolveFields(options.config ?? { version: 1 }, env, availableHosts, options.tlsMaterialReady === true)
   return {
     ...resolved,
-    defaults: { host: defaultsResolved.host, port: defaultsResolved.port, trustedHosts: defaultsResolved.trustedHosts },
+    defaults: {
+      host: defaultsResolved.host,
+      port: defaultsResolved.port,
+      trustedHosts: defaultsResolved.trustedHosts,
+      publicUrl: defaultsResolved.publicUrl,
+      tls: defaultsResolved.tls,
+    },
     warnings: [...warnings, ...resolved.warnings],
   }
 }
 
 export interface ValidateDshWebConfigInputOptions {
   availableHosts?: ReadonlySet<string>
+  /** 已托管在磁盘上的证书/私钥（启用 TLS 但本次未重新上传时沿用）。 */
+  existingTlsMaterial?: { certPem?: string, keyPem?: string } | undefined
 }
 
 /**
  * 校验菜单位置提交的完整输入。
  *
  * 规则：空字符串或 undefined 表示删除该字段的菜单值（回退环境变量默认）；
- * 不做静默改写；错误带字段和原因。
+ * 不做静默改写；错误带字段和原因。TLS 开启时证书与私钥必须同时可用且配对：
+ * 要么本次同时提供两份 PEM，要么沿用已托管且配对有效的材料。
  */
 export function validateDshWebConfigInput(value: unknown, options: ValidateDshWebConfigInputOptions = {}): DshWebConfigInputResult {
   const errors: DshWebConfigFieldError[] = []
@@ -365,13 +503,76 @@ export function validateDshWebConfigInput(value: unknown, options: ValidateDshWe
         errors.push({ field: 'trustedHosts', code: 'invalid-trusted-hosts', message: '可信访问地址不合法', detail: formatTrustedHostIssues(validation.issues) })
       } else {
         document.trustedHosts = trustedHosts
+        // 通过新界面保存的非空可信列表视为用户显式确认的完整列表。
+        document.trustedHostsExplicit = true
       }
     }
   }
-  return errors.length === 0 ? { ok: true, document, errors } : { ok: false, errors }
+  const publicUrl = record.publicUrl
+  if (publicUrl !== undefined && publicUrl !== null && publicUrl !== '') {
+    if (typeof publicUrl !== 'string') {
+      errors.push({ field: 'publicUrl', code: 'invalid-public-url', message: '对外访问地址必须是字符串' })
+    } else {
+      const parsed = parseDshWebPublicUrl(publicUrl)
+      if (!parsed.ok) errors.push({ field: 'publicUrl', code: 'invalid-public-url', message: parsed.message })
+      else document.publicUrl = parsed.value
+    }
+  }
+
+  let tlsMaterial: { certPem: string; keyPem: string } | undefined
+  const tlsRaw = record.tls
+  if (tlsRaw !== undefined && typeof tlsRaw !== 'boolean') {
+    errors.push({ field: 'tls', code: 'invalid-tls-material', message: 'TLS 开关必须是布尔值' })
+  }
+  const tlsRequested = tlsRaw === true
+  const certInput = record.tlsCertPem
+  const keyInput = record.tlsKeyPem
+  const certText = typeof certInput === 'string' ? certInput.trim() : ''
+  const keyText = typeof keyInput === 'string' ? keyInput.trim() : ''
+  if (certInput !== undefined && certInput !== null && typeof certInput !== 'string') {
+    errors.push({ field: 'tls', code: 'invalid-tls-material', message: 'TLS 证书必须是 PEM 文本' })
+  }
+  if (keyInput !== undefined && keyInput !== null && typeof keyInput !== 'string') {
+    errors.push({ field: 'tls', code: 'invalid-tls-material', message: 'TLS 私钥必须是 PEM 文本' })
+  }
+  const hasCertInput = certText !== ''
+  const hasKeyInput = keyText !== ''
+  if (hasCertInput !== hasKeyInput) {
+    errors.push({ field: 'tls', code: 'tls-pair-required', message: '更换 TLS 证书时必须同时提供证书与私钥' })
+  } else if (hasCertInput && hasKeyInput) {
+    const validation = validateTlsMaterial(certText, keyText)
+    if (!validation.ok) {
+      errors.push({ field: 'tls', code: 'invalid-tls-material', message: validation.message ?? 'TLS 证书与私钥无效' })
+    } else {
+      tlsMaterial = { certPem: certText, keyPem: keyText }
+    }
+  }
+
+  if (tlsRequested) {
+    document.tls = true
+    const certPem = tlsMaterial?.certPem ?? options.existingTlsMaterial?.certPem
+    const keyPem = tlsMaterial?.keyPem ?? options.existingTlsMaterial?.keyPem
+    if (certPem === undefined || certPem.trim() === '' || keyPem === undefined || keyPem.trim() === '') {
+      errors.push({ field: 'tls', code: 'tls-material-required', message: '启用 TLS 需要先上传或选择证书与私钥' })
+    } else if (tlsMaterial === undefined) {
+      // 沿用托管材料：再校验一次配对，避免材料被替换或损坏后带着坏证书重启。
+      const validation = validateTlsMaterial(certPem, keyPem)
+      if (!validation.ok) errors.push({ field: 'tls', code: 'invalid-tls-material', message: validation.message ?? '已托管的 TLS 证书与私钥无效，请重新上传' })
+    }
+  }
+
+  if (errors.length > 0) return { ok: false, errors }
+  return { ok: true, document, errors, ...(tlsMaterial === undefined ? {} : { tlsMaterial }) }
 }
 
 /** 判断解析出的运行参数能否用于启动 DSH Web（用于日志和测试断言）。 */
 export function describeDshWebConfig(resolved: ResolvedDshWebConfig): string {
-  return `host=${resolved.host} port=${String(resolved.port)} trustedHosts=${resolved.trustedHosts === '' ? '(none)' : resolved.trustedHosts}`
+  const parts = [
+    `host=${resolved.host}`,
+    `port=${String(resolved.port)}`,
+    `trustedHosts=${resolved.trustedHosts === '' ? '(none)' : resolved.trustedHosts}`,
+  ]
+  if (resolved.publicUrl !== '') parts.push(`publicUrl=${resolved.publicUrl}`)
+  if (resolved.tls) parts.push(`tls=${resolved.tlsMaterialReady ? 'https' : 'unavailable'}`)
+  return parts.join(' ')
 }

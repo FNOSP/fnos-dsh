@@ -6,3 +6,4 @@ export {
   type CredentialFileFacts,
   type CredentialFileState,
 } from './credential-permission.ts'
+export { isTrustedPluginRequest } from './request-trust.ts'

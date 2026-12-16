@@ -1,4 +1,5 @@
 import { request as httpRequest } from 'node:http'
+import { request as httpsRequest } from 'node:https'
 import { createHash } from 'node:crypto'
 import type { WebProcessController } from './web-process.js'
 import { formatHostPort } from '../config/dsh-web-config.ts'
@@ -13,16 +14,21 @@ const DEFAULT_EXCHANGE_TIMEOUT_MS = 10_000
 export interface UpstreamTarget {
   host: string
   port: number
+  /** 为真时经 HTTPS 连接上游（FNOS-070 TLS 监听，自签证书不做 CA 校验）。 */
+  tls?: boolean
 }
 
 /**
- * DSH 浏览器会话 Cookie 名：`dsh-auth-` + base64url(sha256(authority))。
+ * DSH 浏览器会话 Cookie 名：`dsh-auth-` + base64url(sha256(audience))。
  *
- * `authority` 是网关转发请求时携带的 Host 头（`host:port`，IPv6 带方括号），
- * 与上游 DSH 的 `requestAudience` 口径一致。导出供测试按同一规则构造请求。
+ * `audience` 是网关转发请求时携带的 Host 头（`host:port`，IPv6 带方括号），
+ * 与上游 DSH 的 `requestAudience` 口径一致；TLS 监听时上游把 audience 记为
+ * `https://host:port`（协议参与会话指纹，FNOS-070），因此这里同样带 scheme。
+ * 导出供测试按同一规则构造请求。
  */
-export function browserSessionCookieName(upstreamHost: string, upstreamPort: number): string {
-  return `dsh-auth-${createHash('sha256').update(formatHostPort(upstreamHost, upstreamPort)).digest('base64url')}`
+export function browserSessionCookieName(upstreamHost: string, upstreamPort: number, tls = false): string {
+  const authority = formatHostPort(upstreamHost, upstreamPort)
+  return `dsh-auth-${createHash('sha256').update(tls ? `https://${authority}` : authority).digest('base64url')}`
 }
 
 export interface UpstreamSessionOptions {
@@ -66,13 +72,14 @@ export class UpstreamSession {
   }
 
   private authorityOf(target: UpstreamTarget): string {
-    return formatHostPort(target.host, target.port)
+    const authority = formatHostPort(target.host, target.port)
+    return target.tls === true ? `https://${authority}` : authority
   }
 
   private cookieNameOf(target: UpstreamTarget): string {
     return this.options.getUpstream === undefined && this.options.cookieName !== undefined
       ? this.options.cookieName
-      : browserSessionCookieName(target.host, target.port)
+      : browserSessionCookieName(target.host, target.port, target.tls === true)
   }
 
   /** 当前持有的会话（`名=值`），尚未换取或与当前上游不匹配时为 undefined。 */
@@ -128,12 +135,14 @@ export class UpstreamSession {
     const cookieName = this.cookieNameOf(target)
     const timeoutMs = this.options.exchangeTimeoutMs ?? DEFAULT_EXCHANGE_TIMEOUT_MS
     return new Promise((resolve, reject) => {
-      const request = httpRequest({
+      const request = (target.tls === true ? httpsRequest : httpRequest)({
         host: target.host,
         port: target.port,
         method: 'GET',
         path: `/?token=${encodeURIComponent(token)}`,
-        headers: { host: this.authorityOf(target) },
+        // Host 头始终是裸权威 `host:port`；上游用监听协议（http/https）自行计算会话 audience。
+        headers: { host: formatHostPort(target.host, target.port) },
+        ...(target.tls === true ? { rejectUnauthorized: false } : {}),
       }, response => {
         response.resume()
         const setCookie = response.headers['set-cookie'] ?? []

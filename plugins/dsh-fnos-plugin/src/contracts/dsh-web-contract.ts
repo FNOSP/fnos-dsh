@@ -1,9 +1,12 @@
 /**
- * 「Web 参数」菜单的契约（FNOS-069）。
+ * 「Web 参数」菜单的契约（FNOS-069/070）。
  *
  * 菜单直接调用应用网关的控制接口读取与保存 DSH Web 运行参数：
  * - GET 返回当前生效值、每项来源与默认值；
  * - POST 由网关校验、写入 dsh-web.json 并按新参数重启 DSH Web，失败自动回退。
+ *
+ * 这里是网关快照的独立镜像（插件不直接依赖网关源码），新增字段时须与
+ * `packages/fnos-gateway` 的 `ResolvedDshWebConfig` / 快照类型保持一致。
  *
  * 路径与网关侧 `WEB_CONTROL_CONFIG_PATH` 保持一致。
  */
@@ -16,32 +19,63 @@ export interface DshWebRuntimeDefaults {
   host: string
   port: number
   trustedHosts: string
+  /** 对外公布的访问地址默认值（未保存菜单配置时的生效值），'' 表示未设置。 */
+  publicUrl: string
+  /** 默认是否启用 TLS（托管证书的 HTTPS 监听）。 */
+  tls: boolean
 }
 
 export interface DshWebRuntimeSnapshot {
   host: string
   port: number
   trustedHosts: string
+  /** 对外公布的访问地址（`--public-url`），'' 表示未设置；只影响公布链接，不增加信任。 */
+  publicUrl: string
+  /** 是否请求启用托管证书的 HTTPS 监听。 */
+  tls: boolean
+  /** 托管证书与私钥是否就绪；`tls` 为真但它为假时 DSH Web 仍以 HTTP 启动。 */
+  tlsMaterialReady: boolean
   sources: {
     host: DshWebConfigSource
     port: DshWebConfigSource
     trustedHosts: DshWebConfigSource
+    publicUrl: DshWebConfigSource
+    tls: DshWebConfigSource
   }
   defaults: DshWebRuntimeDefaults
   warnings: string[]
 }
 
+/** 菜单保存的配置文档（`dsh-web.json`），仅镜像界面会用到的字段。 */
+export interface DshWebConfigDocumentView {
+  webHost?: string
+  webPort?: number
+  trustedHosts?: string
+  /** 用户显式保存过完整可信列表：解析时不再自动补入探测到的网段。 */
+  trustedHostsExplicit?: boolean
+  publicUrl?: string
+  tls?: boolean
+}
+
+/** TLS 开关与托管材料就绪状态（不含证书/私钥内容）。 */
+export interface DshWebTlsStatus {
+  enabled: boolean
+  ready: boolean
+  protocol: 'http' | 'https'
+}
+
 export interface DshWebConfigSnapshotResponse {
   resolved: DshWebRuntimeSnapshot
-  config: { webHost?: string, webPort?: number, trustedHosts?: string }
+  config: DshWebConfigDocumentView
   editable: boolean
   hasConfig?: boolean
+  tls?: DshWebTlsStatus
   web?: { state: 'running' | 'starting' | 'stopped' | 'error', pid?: number, error?: string }
   restarted?: boolean
 }
 
 export interface DshWebConfigFieldError {
-  field: 'webHost' | 'webPort' | 'trustedHosts'
+  field: 'webHost' | 'webPort' | 'trustedHosts' | 'publicUrl' | 'tls'
   code: string
   message: string
   detail?: string
@@ -49,8 +83,14 @@ export interface DshWebConfigFieldError {
 
 export interface DshWebConfigSaveInput {
   webHost?: string
-  webPort?: string
+  webPort?: string | number
   trustedHosts?: string
+  publicUrl?: string
+  tls?: boolean
+  /** PEM 证书文本；仅本次更换 TLS 材料时与 `tlsKeyPem` 成对提交，不入库、不回显。 */
+  tlsCertPem?: string
+  /** PEM 私钥文本；仅本次更换 TLS 材料时与 `tlsCertPem` 成对提交，不落日志、不回显。 */
+  tlsKeyPem?: string
 }
 
 export interface DshWebConfigSaveFailure {
