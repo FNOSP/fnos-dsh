@@ -4,7 +4,7 @@ title: FNOS-069 DSH Web 运行参数统一管理测试用例
 description: 验证飞牛设置「Web 参数」菜单、配置优先级与来源、安装/升级探测内网 IP 与随机端口写入环境变量、向导字段移除、网关保存即重启与失败回退，以及真实 NAS 验收。
 requirement: /requirements/FNOS-069-dsh-web-runtime-settings
 plan: /plans/PLAN-FNOS-069-dsh-web-runtime-settings
-status: 实施中
+status: 通过
 owner: tnnevol
 targetVersion: 10.1.0
 lastVerified: 2026-12-16
@@ -68,8 +68,8 @@ verifiedAt: 2026-12-16
 | TC-069-24 | FNOS-069-01 | 客户端 GET/POST 与服务端错误解析 | AC-01/06 | stub fetch | `fetchDshWebConfig`/`saveDshWebConfig` | 走 `/__fnos-gateway/control/web/config`，POST 带 `x-requested-with: fetch`，422/400 抛出带字段与快照的错误 | P0 |
 | TC-069-25 | FNOS-069-07 | 九语言文案齐全且样式无硬编码颜色 | AC-01/08 | 静态源码 | locale/SCSS 断言 | 26 个新键在 9 语言存在，`dsh-fnos-webconfig` 只用 `--dsw-*` token | P1 |
 | TC-069-26 | FNOS-069-07 | 全仓 typecheck / test / check --all | AC-08 | 实现完成 | 根目录命令 | 全部通过 | P1 |
-| TC-069-27 | FNOS-069-03/05 | 真实 NAS：安装向导只有 npm 源，安装后 dsh-web.env 生成四键，DSH Web 以探测 IP/端口启动 | AC-03/04/05 | Chrome 应用中心安装 10.1.0 FPK | 观察向导、只读日志与进程 | 向导无端口/可信字段；env 四键存在；进程参数与 env 一致；不再固定 3080 | P0 |
-| TC-069-28 | FNOS-069-01/02/06 | 真实 NAS：菜单显示默认值与来源，修改 host/port/trusted 保存后立即生效；非法值被拒；恢复默认；升级保留配置 | AC-01/02/06/07 | 安装后运行中 | 页面操作，fNOS 应用日志与只读检查 | 保存成功后新参数生效且入口不变；非法值不生效；恢复默认回落 env；升级后配置保留 | P0 |
+| TC-069-27 | FNOS-069-03/05 | 真实 NAS：升级向导只有 npm 源，安装后 dsh-web.env 生成，DSH Web 以探测 IP/随机端口启动 | AC-03/04/05 | Chrome 应用中心升级 10.1.1 FPK | 观察向导、网关配置接口、直连端口与运行页进程 | 向导只有 npm 源与说明文案；`DSH_INTRANET_IPS` 等多网段列表存在；DSH Web 监听 `192.168.124.181:35989`，旧 3080/回环端口无监听 | P0 |
+| TC-069-28 | FNOS-069-01/02/06 | 真实 NAS：菜单显示默认值与来源，修改 host/port/trusted 保存后立即生效；非法值被拒；恢复默认；升级保留配置 | AC-01/02/06/07 | 安装后运行中 | 页面操作，网关配置接口与直连检查 | 菜单含「Web 参数」；默认来源为环境变量默认值；非法输入 400 就地报错；保存 `192.168.0.19:38901` 后生效、旧地址无监听；端口 1 启动失败 422 并回退旧配置与旧进程；恢复默认回 `192.168.124.181:35989`；升级 10.1.2 后菜单配置保留、默认值刷新为本次探测的 `192.168.124.181:33771` | P0 |
 
 ## 执行结果
 
@@ -80,8 +80,8 @@ verifiedAt: 2026-12-16
 | TC-069-14 | 通过 | 构建后的 `app/scripts/install-callback-helper.mjs prepare-dsh-web-env` 在本机临时目录输出四键（`DSH_INTRANET_IPS=192.168.124.177,192.168.0.15,172.16.2.199,fd0a:...`、host、port、trusted），文件 mode 0600；`env-file-value` 正确读回单键；`--legacy-port/--legacy-trusted-hosts` 迁移有单测覆盖 |
 | TC-069-16 ~ TC-069-22 | 通过 | `tests/dsh-web-control.spec.ts` 11 条、`tests/web-process-reconfigure.spec.ts` 2 条通过；网关全量 32 文件 221 条通过 |
 | TC-069-23 ~ TC-069-25 | 通过 | 插件 `tests/client/web-runtime-card.spec.ts` 10 条与全量 63 文件 984 条通过 |
-| TC-069-26 | 通过 | `pnpm run check -- --all`：27 个任务成功（全仓 typecheck、单测、lint/格式、SDD 与 i18n 检查、文档站构建）；网关 `build:app` 与插件 `build` 成功 |
-| TC-069-27、TC-069-28 | 待执行 | 真实 NAS 安装验收待完成 |
+| TC-069-26 | 通过 | `pnpm run check -- --all`：27 个任务成功（全仓 typecheck、单测、lint/格式、SDD 与 i18n 检查、文档站构建）；网关 `build:app` 与插件 `build` 成功；最终文档回填后再次通过 |
+| TC-069-27、TC-069-28 | 通过 | 真实 fnOS NAS（x86，`http://192.168.0.19:5666/`）经应用中心从 10.0.1 逐级升级 10.1.0 → 10.1.1 → 10.1.2；证据见 [FNOS-069 NAS 验收记录](/validation/FNOS-069-nas-release-10.1.2-2026-12-16) |
 
 ## 问题记录
 
@@ -95,4 +95,4 @@ verifiedAt: 2026-12-16
 
 ## 最终结论
 
-本地实现与包级验证已完成：网关 220 条、插件 984 条、CLI 168 条测试通过，`pnpm run check -- --all` 27 个任务成功；真实 NAS 安装/升级与菜单生效验收（TC-069-27、TC-069-28）尚未执行，结论待真实环境回填。
+本地实现与真实 NAS 验收均已完成：网关 221 条、插件 984 条、CLI 168 条测试通过，`pnpm run check -- --all` 27 个任务成功；真实 fnOS NAS 从 10.0.1 逐级升级到 10.1.2，验证了向导字段移除、探测内网 IP 与随机端口、菜单校验/保存生效/失败回退/恢复默认以及升级保留菜单配置，FNOS-069 AC-01～AC-08 全部通过。

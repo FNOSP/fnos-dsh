@@ -2,7 +2,7 @@
 id: PLAN-FNOS-069
 title: PLAN-FNOS-069 DSH Web 运行参数统一管理
 description: 在 fnos-gateway 新增共享的 DSH Web 配置模型与探测工具；FNOS 插件新增 Web 参数菜单与保存生效路由；FPK 向导移除监听端口和可信访问地址，安装/升级探测内网 IP 与随机端口并写入环境变量文件；网关按配置优先级启动和热切换 DSH Web。
-status: in-progress
+status: completed
 owner: tnnevol
 planDate: 2026-12-16
 targetVersion: 10.1.0
@@ -16,7 +16,7 @@ lastVerified: 2026-12-16
 | 计划编号 | PLAN-FNOS-069 |
 | 计划日期 | 2026-12-16 |
 | 对应需求 | [FNOS-069 DSH Web 运行参数统一管理](/requirements/FNOS-069-dsh-web-runtime-settings) |
-| 计划状态 | 实施中 |
+| 计划状态 | 已完成 |
 
 ## 计划目标
 
@@ -190,8 +190,8 @@ sequenceDiagram
 | T02 网关动态切换与控制路由 | 已完成（控制逻辑 11 条 + 真实子进程 reconfigure 2 条） |
 | T03 FPK 向导与生命周期 | 已完成（CLI 基线 168 条；helper 实跑通过） |
 | T04 插件菜单与路由 | 已完成（插件 984 条；typecheck 与 build 通过） |
-| T05 文档、测试与版本 | 文档/测试已回填，版本 10.1.0 与本需求提交见下一节 |
-| T06 真实 NAS 安装验收 | 待执行 |
+| T05 文档、测试与版本 | 已完成（版本 10.1.2，需求提交与版本提交已分离） |
+| T06 真实 NAS 安装验收 | 已完成（10.0.1 → 10.1.0 → 10.1.1 → 10.1.2 真机逐级升级验证，记录见 `docs/validation/FNOS-069-nas-release-10.1.2-2026-12-16.md`） |
 
 ## 变更记录
 
@@ -199,4 +199,5 @@ sequenceDiagram
 | --- | --- | --- |
 | 2026-12-16 | 建立计划 | 拆分 T01–T06 任务与验收映射，明确配置优先级、env/JSON 位置、网关动态切换与回退、向导迁移策略 |
 | 2026-12-16 | 真机反馈修正 | 首轮 NAS 升级验证发现旧向导的 3080 与旧可信地址被迁入 `dsh-web.env`，默认值不符合「探测内网 IP + 随机端口」要求；改为 `install_callback` 以 `prepare-dsh-web-env --force` 按本次探测重写默认值并写 `DSH_WEB_DEFAULTS_REVISION=1`，旧向导字段只告警不迁入；菜单配置仍优先并升级保留 |
+| 2026-12-16 | 真机验收记录 | T06 完成：真实 fnOS NAS（x86）从 10.0.1 逐级升级到 10.1.2；新参数保存生效、非法输入 400、端口 1 启动失败 422 回退、恢复默认、升级保留菜单配置并刷新默认值均通过；验收后版本 10.1.2 |
 | 2026-12-16 | 实施记录 | T01–T04 完成：`selectIntranetAddresses` 只收内网 RFC1918/CGNAT IPv4 与 IPv6 ULA；网关共享配置模块生成 `app/dsh-web-files-*.mjs` chunk（已 gitignore，随 FPK 打包）；控制路由 `GET/POST /__fnos-gateway/control/web/config`；插件卡片直接调用该控制路由（未新增插件宿主路由，避免重复转发）；T05 文档与测试回填，真实 NAS 验收待执行 |

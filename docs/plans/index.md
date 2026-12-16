@@ -113,6 +113,6 @@ flowchart TD
 | PLAN-FNOS-066 | [DSH 0.3.0-rc.1 基线升级](/plans/PLAN-FNOS-066-dsh-030-rc1-adaptation) | 实施完成（T01–T20 完成；T17 DSH Web Chrome 真实交互通过并修复 failover 路由 400；T21 真实 NAS 与 DSH Desktop 等待用户通知） |
 | PLAN-FNOS-067 | [DSH 0.3.0-rc.2 基线升级](/plans/PLAN-FNOS-067-dsh-030-rc2-adaptation) | 已完成（2026-12-15 提出人验收通过；T01–T12 全部完成：真实 NAS 升级 9.0.7 与 fnOS 插件测试通过，T11 文档与版本收尾，T12 推送 main 与 v10.0.1） |
 | PLAN-FNOS-068 | [插件发布 latest 与 next 同指最新版本](/plans/PLAN-FNOS-068-publish-latest-next-same-version) | 已完成（2026-12-15 提出人验收通过；T01–T05 全部完成；七个插件已发布 10.0.1，latest 与 next 同指 10.0.1） |
-| PLAN-FNOS-069 | [DSH Web 运行参数统一管理](/plans/PLAN-FNOS-069-dsh-web-runtime-settings) | 实施中（T01–T04 实现与包级测试完成；T05 文档/版本与 T06 真实 NAS 安装验收待执行） |
+| PLAN-FNOS-069 | [DSH Web 运行参数统一管理](/plans/PLAN-FNOS-069-dsh-web-runtime-settings) | 已完成（T01–T06 全部完成；网关 221 条、插件 984 条、CLI 168 条通过；真实 NAS 10.0.1 → 10.1.2 验收通过，版本 10.1.2） |
 
 只有进入当前实施阶段的需求功能才应在本页建立计划。未排期的 P2、后续计划和待确认功能保留在需求清单中。

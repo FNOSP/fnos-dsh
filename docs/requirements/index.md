@@ -125,6 +125,6 @@ flowchart TD
 | FNOS-066 | [DSH 0.3.0-rc.1 基线升级](/requirements/FNOS-066-dsh-030-rc1-adaptation) | 已验收（基线、七插件锚定、Node 24.22.3、React 19、插件配置页迁移；全仓 typecheck、2614 条单测、`check --all`、文档站与 FPK 构建通过；**DSH Web、DSH Desktop 与真实 fnOS NAS 升级安装均通过**） |
 | FNOS-067 | [DSH 0.3.0-rc.2 基线升级](/requirements/FNOS-067-dsh-030-rc2-adaptation) | 已完成（2026-12-15 提出人验收通过；基线、七插件锚定、cua-bundle 清理、2625 条单测与 check --all 通过；**DSH Web、DSH Desktop 六个非 fnOS 插件与真实 fnOS NAS 升级及 fnOS 插件全部通过**） |
 | FNOS-068 | [插件发布 latest 与 next 同指最新版本](/requirements/FNOS-068-publish-latest-next-same-version) | 已完成（2026-12-15 提出人验收通过；发布后 latest 与 next 同指最新版本；发布/鉴权/dist-tag 全部使用 pnpm CLI；已发布七个插件 10.0.1，npm 上 latest 与 next 均为 10.0.1） |
-| FNOS-069 | [DSH Web 运行参数统一管理](/requirements/FNOS-069-dsh-web-runtime-settings) | 实施中（飞牛设置新增 Web 参数菜单；向导移除监听端口与可信访问地址；安装/升级探测内网 IP 与随机可用端口并写入环境变量；本地包级测试通过；真实 NAS 验收待执行） |
+| FNOS-069 | [DSH Web 运行参数统一管理](/requirements/FNOS-069-dsh-web-runtime-settings) | 已完成（2026-12-16 真实 NAS 验收通过；10.1.2：飞牛设置新增 Web 参数菜单，默认值菜单配置 > 环境变量 > 内置默认；向导移除监听端口与可信地址；安装/升级探测内网 IP 与随机端口；网关保存即重启、失败回退） |
 
 新增需求先登记在本页和对应需求文档，确认进入实施后再创建或调整对应计划。
