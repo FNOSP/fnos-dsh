@@ -439,6 +439,29 @@ describe('FNOS-071 非回环监听与 TLS 下的官方账号回调中继', () =>
     expect(accountCallbackRelayTarget({ host: '127.0.0.1', port: 0 })).toBeUndefined()
   })
 
+  it('TLS 监听时用 HTTPS 自签投递，Host 仍为回环权威', async () => {
+    const { createServer } = await import('node:https')
+    const { readFile } = await import('node:fs/promises')
+    const { deliverAccountCallback } = await import('../../src/host/account-login-relay.ts')
+    const cert = await readFile(new URL('../../../../packages/fnos-gateway/tests/fixtures/tls/server-cert.pem', import.meta.url))
+    const key = await readFile(new URL('../../../../packages/fnos-gateway/tests/fixtures/tls/server-key.pem', import.meta.url))
+    const seen: Array<{ url: string | undefined, host: string | undefined }> = []
+    const server = createServer({ cert, key }, (req, res) => {
+      seen.push({ url: req.url, host: req.headers.host })
+      res.writeHead(302, { location: 'https://example.invalid/authorized' }).end()
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    const address = server.address()
+    if (address === null || typeof address === 'string') throw new Error('no port')
+    try {
+      const status = await deliverAccountCallback({ host: '127.0.0.1', port: address.port, protocol: 'https:' }, 'tls-code', 'tls-state')
+      expect(status).toBe(302)
+      expect(seen[0]).toEqual({ url: '/oauth/callback?code=tls-code&state=tls-state', host: `127.0.0.1:${String(address.port)}` })
+    } finally {
+      await new Promise<void>(resolve => server.close(() => resolve()))
+    }
+  })
+
   it('实际投递 /oauth/callback?code&state 时带 Host 回环权威并接受 302 完成', async () => {
     const { createServer } = await import('node:http')
     const { deliverAccountCallback } = await import('../../src/host/account-login-relay.ts')
@@ -510,5 +533,35 @@ describe('FNOS-071 login-start 路由传入官方 AccountClientMetadata', () => 
     expect(HOST).toContain('locale: /^zh/iu.test(acceptLanguage)')
     expect(HOST).toContain('timezoneOffsetSeconds: -new Date().getTimezoneOffset() * 60')
     expect(HOST).not.toContain("service.startSignIn('web'")
+  })
+})
+
+describe('FNOS-071 取消登录：按官方 cancelSignIn(attemptId) 清理残留尝试', () => {
+  it('先读当前 attempt id，再按 id 取消；没有进行中尝试时不调用', async () => {
+    const { cancelCurrentAccountAttempt } = await import('../../src/host/account-login-relay.ts')
+    const canceled: unknown[] = []
+    let active: string | undefined = 'attempt-1'
+    const account = {
+      startSignIn: async () => undefined,
+      getState: async () => (active === undefined ? { status: 'signed-out', attempt: null } : { status: 'signed-out', attempt: { id: active, phase: 'waiting-browser' } }),
+      cancelSignIn: async (attemptId: string) => { canceled.push(attemptId); active = undefined },
+    }
+    await cancelCurrentAccountAttempt(account)
+    expect(canceled).toEqual(['attempt-1'])
+    await cancelCurrentAccountAttempt(account)
+    expect(canceled).toEqual(['attempt-1'])
+  })
+
+  it('兼容只有无参 cancel 的旧替身', async () => {
+    const { cancelCurrentAccountAttempt } = await import('../../src/host/account-login-relay.ts')
+    let called = 0
+    await cancelCurrentAccountAttempt({ startSignIn: async () => undefined, getState: async () => ({}), cancel: async () => { called += 1 } })
+    expect(called).toBe(1)
+  })
+
+  it('路由源码使用 cancelCurrentAccountAttempt，不再调用不存在的 service.cancel?.()', () => {
+    expect(HOST).toContain('await cancelCurrentAccountAttempt(service)')
+    expect(HOST).not.toContain('await service.cancel?.()')
+    expect(HOST).toContain('cancelSignIn?: (attemptId: string) => Promise<unknown>')
   })
 })

@@ -4,7 +4,7 @@ title: FNOS-071 修改监听地址/端口后官方账号登录回调仍可用
 description: 修复 DSH Web 改为监听内网 IP（或启用 TLS）后，插件账号登录中继仍硬编码连接 127.0.0.1 导致回调投递失败的问题：中继改连 webServer 实际监听地址与协议，Host 头仍保持本次登录登记的 loopback 权威；会话日志导出到 NAS 的内部取数同步适配。登录交互（粘贴 127.0.0.1 回调地址）不变。
 status: in-progress
 owner: tnnevol
-targetVersion: 10.1.5
+targetVersion: 10.1.6
 lastVerified: 2026-12-17
 ---
 
@@ -18,7 +18,7 @@ lastVerified: 2026-12-17
 | 关联计划 | [PLAN-FNOS-071 修改监听地址/端口后官方账号登录回调仍可用](/plans/PLAN-FNOS-071-account-login-relay-non-loopback) |
 | 前序需求 | [FNOS-053](/requirements/FNOS-053-account-login-callback-relay)、[FNOS-070](/requirements/FNOS-070-dsh-web-settings-feedback) |
 | 影响应用 | `fn-deepseek-harness`（FPK）、`@tnnevol/dsh-fnos` |
-| 目标版本 | 10.1.5（patch） |
+| 目标版本 | 10.1.6（patch） |
 
 ## 需求背景
 
@@ -44,6 +44,7 @@ FNOS-070 完成 Web 参数菜单后，用户可以把 DSH Web 的监听地址从
 - **连接地址只来自宿主 `webServer`**：中继连接 `webServer.host`（通配 `0.0.0.0` → `127.0.0.1`、`::` → `::1`、空 → `127.0.0.1`）与 `webServer.port`；`webServer.protocol === 'https:'` 时走 `node:https`（`rejectUnauthorized:false`，仅限本机/自身监听的自签材料）。
 - **Host 头只来自本次登录尝试**：记录 `startSignIn` 实际采用的 callbackOrigin 权威；已有进行中尝试复用时不覆盖（避免第二次调用来自不同地址时记错 Host）。无记录时回退 `127.0.0.1:{port}`。仅接受无空白、无 `/ \ ? # @` 的权威文本。
 - **请求目标固定**：仍只接受 `code`/`state` 两个具名参数，目标路径固定 `/oauth/callback`，不接受调用方给 URL（防 SSRF）。
+- **取消登录按官方签名**：官方只提供 `cancelSignIn(attemptId)`；插件「取消」路由先读当前 attempt id 再按 id 取消，并在成功后清空本地记录的 callbackOrigin 权威；没有进行中尝试时视为已取消。
 - **向后兼容**：回环监听时行为与原实现一致；账号路由同源校验不变。
 
 ## 不在范围内

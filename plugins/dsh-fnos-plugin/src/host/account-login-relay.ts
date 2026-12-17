@@ -142,7 +142,28 @@ export function deliverAccountCallback(
 export interface AccountServiceLike {
   startSignIn: (client: unknown, callbackOrigin: string, source: string) => Promise<unknown>
   getState: () => Promise<unknown>
+  /** 官方按 attemptId 取消指定登录尝试（`cancelSignIn(attemptId)`）。 */
+  cancelSignIn?: (attemptId: string) => Promise<unknown>
+  /** 仅用于兼容旧版/测试替身的无参取消方法。 */
   cancel?: () => Promise<unknown>
+}
+
+/**
+ * 取消当前进行中的官方登录尝试。
+ *
+ * 官方服务只暴露 `cancelSignIn(attemptId)`：要先从 `getState()` 读到当前 attempt 的 id，
+ * 再按 id 取消。旧实现直接调用不存在的 `service.cancel?.()`，可选链让调用静默成功，
+ * 残留尝试让下一次「登录」复用已取消/将过期的授权链接。没有进行中尝试时视为已取消。
+ * @param account - 账号服务实例。
+ */
+export async function cancelCurrentAccountAttempt(account: AccountServiceLike): Promise<void> {
+  if (typeof account.cancelSignIn === 'function') {
+    const state = await account.getState() as { attempt?: { id?: unknown } } | undefined
+    const id = state?.attempt?.id
+    if (typeof id === 'string' && id !== '') await account.cancelSignIn(id)
+    return
+  }
+  await account.cancel?.()
 }
 
 /**
@@ -341,7 +362,9 @@ export function registerAccountLoginRelay(ctx: Context): void {
       const service = readAccountService()
       if (service === undefined) return send(res, 503, { error: 'account-service-unavailable' })
       try {
-        await service.cancel?.()
+        await cancelCurrentAccountAttempt(service)
+        lastAttemptId = undefined
+        attemptCallbackAuthority = undefined
         send(res, 200, { ok: true })
       } catch (error) {
         send(res, 500, { error: 'cancel-failed', message: error instanceof Error ? error.message : String(error) })

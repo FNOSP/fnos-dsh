@@ -6,7 +6,7 @@ requirement: /requirements/FNOS-071-account-login-relay-non-loopback
 plan: /plans/PLAN-FNOS-071-account-login-relay-non-loopback
 status: 部分通过
 owner: tnnevol
-targetVersion: 10.1.5
+targetVersion: 10.1.6
 lastVerified: 2026-12-17
 verifiedAt: 2026-12-17
 ---
@@ -43,7 +43,7 @@ verifiedAt: 2026-12-17
 
 ### 包级（2026-12-17）
 
-- `plugins/dsh-fnos-plugin`：`pnpm --filter @tnnevol/dsh-fnos typecheck` 通过；`eslint`（改动文件）通过；全量 `test` 64 文件 / 1002 条通过。新增/更新：`tests/client/account-login.spec.ts` 37 条（含 TC-071-01..05）、`tests/host/session-log-export-source.spec.ts` 8 条（含 TC-071-06/07）。
+- `plugins/dsh-fnos-plugin`：`pnpm --filter @tnnevol/dsh-fnos typecheck` 通过；`eslint`（改动文件）通过；全量 `test` 64 文件 / 1002 条通过。新增/更新：`tests/client/account-login.spec.ts` 37 条（含 TC-071-01..05）、`tests/host/session-log-export-source.spec.ts` 8 条（含 TC-071-06/07）；账号相关共 40 条，新增 HTTPS 自签投递与取消尝试用例。
 - 全仓 `pnpm run check -- --all`：见计划与验收记录（本文件回填最终结果）。
 
 ### 真机（2026-12-17，10.1.3 → 10.1.4）
@@ -54,6 +54,8 @@ verifiedAt: 2026-12-17
 
 - **BUG-071-01（已修复）**：FNOS-070 后 DSH Web 默认监听内网 IP（或 TLS），账号回调中继仍 `fetch(http://127.0.0.1:{port})`，真机 10.1.3 调中继返回 502 `callback-unreachable: fetch failed`；会话日志导出内部取数在 TLS 下也会失败。已按计划修复，单测覆盖。
 - **BUG-071-02（已修复，10.1.5）**：FNOS-053 遗留的宿主直调路由 `POST /plugins/dsh-fnos/account/login-start` 把字符串 `'web'` 当作官方 `startSignIn` 的 `client: AccountClientMetadata` 传入，官方 `platformWireLocale(client.locale)` 抛 `Cannot read properties of undefined (reading 'toLowerCase')`，路由 500。真机 10.1.4 验证时发现；改为传 `{ version: getDshRuntimeVersion(), locale, timezoneOffsetSeconds }`（与官方 Web 客户端 `accountClientMetadata` 同构），补静态断言。该路由不在插件正常界面流程中（正常流程由官方弹框的「登录」按钮调用官方 Remote），但属于 FNOS-071 声称可用的宿主 API，一并修复并纳入 10.1.5。
+
+- **BUG-071-03（已修复，10.1.6）**：插件 `POST /plugins/dsh-fnos/account/login-cancel` 调用 `service.cancel?.()`，但官方账号服务只暴露 `cancelSignIn(attemptId)`，没有无参 `cancel`；可选链让调用静默成功、返回 `{ok:true}` 却什么都不取消。真机 10.1.5 验证：关闭登录对话框后 `login-state` 仍是同一 `attemptId` 的 `waiting-browser`，再次点登录会复用残留的旧授权链接。改为 `cancelCurrentAccountAttempt`：先 `getState()` 取当前 attempt id 再 `cancelSignIn(id)`，成功后清空登记的 callbackOrigin 权威；补单测（含仅有无参 cancel 的旧替身兼容）。
 
 ## 最终结论
 

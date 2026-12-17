@@ -5,7 +5,7 @@ description: 修复账号回调服务端中继在非回环监听/TLS 下连接 1
 status: in-review
 owner: tnnevol
 planDate: 2026-12-17
-targetVersion: 10.1.5
+targetVersion: 10.1.6
 lastVerified: 2026-12-17
 ---
 
@@ -24,6 +24,8 @@ lastVerified: 2026-12-17
   - `accountCallbackRelayTarget(listener)` 从 `webServer.host/port/protocol` 计算连接目标：通配地址回落回环、IPv6 去掉方括号作为 `host`、`Host` 仍为 `127.0.0.1:{port}`；端口尚未就绪返回 `undefined`。
   - `deliverAccountCallback(listener, code, state, callbackAuthority?)` 用 `node:http`/`node:https` 请求，`Host` 取本次登录尝试实际登记的 callbackOrigin 权威（如用户通过 SSH 本地端口发起时为 `127.0.0.1:<本地端口>`），否则用 `127.0.0.1:{port}`；TLS 时 `rejectUnauthorized:false`（自签）；仍不跟随重定向、仅看状态码。
   - `patchCallbackOrigin` 的 `onUsed` 回调在 `startSignIn` 返回后记录本次实际使用的 origin 与返回的 attempt id；若官方复用了已有进行中尝试（同一 attempt id 且已有记录）则不覆盖。`loopbackOrigin()` 每次实时读 `webServer.port`，不在插件加载时冻结端口。
+  - `cancelCurrentAccountAttempt(account)` 读取 `getState().attempt.id` 后调用官方 `cancelSignIn(id)`；旧实现调用的 `service.cancel?.()` 在官方服务上不存在，可选链让取消静默成功、残留 `waiting-browser` 尝试（真机 10.1.5 发现，见 BUG-071-03）。
+  - `POST /plugins/dsh-fnos/account/login-start` 传入官方 `AccountClientMetadata` 对象（`version: getDshRuntimeVersion()`、`locale`、`timezoneOffsetSeconds`），不再传来源字符串（BUG-071-02）。
 - **会话日志导出**：`fetchSessionLogZip` 读取 `webServer.host/port/protocol`：监听内网 IP 时直接连接该地址（回环监听取回环，通配地址回落回环），TLS 时用 `node:https` + `rejectUnauthorized:false`，并携带当前浏览器 Cookie 与 Host 权威；维持原有 abort 信号与状态码语义。
 
 ## 影响范围
