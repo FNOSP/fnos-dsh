@@ -501,3 +501,14 @@ describe('FNOS-071 回调中继：保留登录尝试登记的 callbackOrigin 权
     }
   })
 })
+
+describe('FNOS-071 login-start 路由传入官方 AccountClientMetadata', () => {
+  it('宿主路径传入版本/语言/时区偏移对象，不再把字符串当客户端元数据', () => {
+    // 官方 startSignIn(client, callbackOrigin, source) 的第一参是 AccountClientMetadata；
+    // 传字符串会让其内部 toLowerCase 抛错（真机 10.1.4 验证时发现旧宿主直调路由 500）。
+    expect(HOST).toContain('version: getDshRuntimeVersion()')
+    expect(HOST).toContain('locale: /^zh/iu.test(acceptLanguage)')
+    expect(HOST).toContain('timezoneOffsetSeconds: -new Date().getTimezoneOffset() * 60')
+    expect(HOST).not.toContain("service.startSignIn('web'")
+  })
+})

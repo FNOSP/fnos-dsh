@@ -37,6 +37,7 @@ import { request as httpsRequest } from 'node:https'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-host-webserver'
+import { getDshRuntimeVersion } from '@deepseek-ai/dsh-app-boot'
 import {
   FNOS_ACCOUNT_LOGIN_CANCEL_ROUTE,
   FNOS_ACCOUNT_LOGIN_RELAY_ROUTE,
@@ -139,7 +140,7 @@ export function deliverAccountCallback(
  * 形状，官方没有导出对应的公开类型，用结构描述可以让「接口变了」在编译期暴露。
  */
 export interface AccountServiceLike {
-  startSignIn: (client: string, callbackOrigin: string, source: string) => Promise<unknown>
+  startSignIn: (client: unknown, callbackOrigin: string, source: string) => Promise<unknown>
   getState: () => Promise<unknown>
   cancel?: () => Promise<unknown>
 }
@@ -260,10 +261,17 @@ export function registerAccountLoginRelay(ctx: Context): void {
           由宿主发起，而不是等客户端点官方按钮。原因：客户端要「拦截官方登录」，
           而官方两个渲染点的显示条件互相牵制（`loginVisible && !onboarding`），
           从外部改不到。走这条路，官方界面可以完全不参与登录流程。
+          第一个参数是官方 AccountClientMetadata（version/locale/timezoneOffsetSeconds），
+          不是客户端来源字符串——传错会让平台客户端头拼装抛错。
         */
         const origin = loopbackOrigin()
         if (origin === undefined) return send(res, 503, { error: 'web-port-unavailable' })
-        await service.startSignIn('web', origin, 'web')
+        const acceptLanguage = typeof req.headers['accept-language'] === 'string' ? req.headers['accept-language'] : ''
+        await service.startSignIn({
+          version: getDshRuntimeVersion(),
+          locale: /^zh/iu.test(acceptLanguage) || acceptLanguage === '' ? 'zh-CN' : 'en-US',
+          timezoneOffsetSeconds: -new Date().getTimezoneOffset() * 60,
+        }, origin, 'web')
         const authorizeUrl = await waitForAuthorizeUrl(service)
         send(res, 200, authorizeUrl === undefined ? { error: 'authorize-url-unavailable' } : { authorizeUrl })
       } catch (error) {
