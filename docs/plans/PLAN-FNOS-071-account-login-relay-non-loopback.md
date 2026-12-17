@@ -16,7 +16,7 @@ lastVerified: 2026-12-17
 | 计划编号 | PLAN-FNOS-071 |
 | 计划日期 | 2026-12-17 |
 | 对应需求 | [FNOS-071](/requirements/FNOS-071-account-login-relay-non-loopback) |
-| 计划状态 | 包级完成，待真机验收 |
+| 计划状态 | 已完成（包级与真实 NAS 10.1.6 验证；完整账号授权闭环待用户确认） |
 
 ## 技术分析
 
@@ -36,7 +36,7 @@ lastVerified: 2026-12-17
 | `plugins/dsh-fnos-plugin/src/host/authorized-directories.ts` | `fetchSessionLogZip` 适配非回环监听与 TLS、IPv6/通配地址 |
 | `plugins/dsh-fnos-plugin/tests/client/account-login.spec.ts` | 更新静态断言，新增目标解析、实际投递、TLS、SSH 权威与 override 非法值测试 |
 | `plugins/dsh-fnos-plugin/tests/host/session-log-export-source.spec.ts` | 新增非回环、IPv6、自签 HTTPS 会话日志取数测试 |
-| 文档、索引、manifest、i18n | FNOS-071 需求/计划/测试、用户文档、10.1.4 版本与更新说明 |
+| 文档、索引、manifest、i18n | FNOS-071 需求/计划/测试、用户文档、10.1.6 版本与更新说明 |
 
 ## 任务分解
 
@@ -45,16 +45,17 @@ lastVerified: 2026-12-17
 | T01 | 账号回调中继适配实际监听地址/协议/TLS 与 attempt 权威记录 | 已完成 |
 | T02 | 会话日志导出内部取数适配非回环与 TLS | 已完成 |
 | T03 | 单测、类型检查、Lint、全仓检查 | 已完成（类型/Lint/单测见测试文档） |
-| T04 | 版本 10.1.4、FPK 构建、真实 NAS 升级与登录路由/中继验证、文档回填 | 进行中 |
+| T04 | 版本 10.1.6、FPK 构建、真实 NAS 升级与登录路由/中继验证、文档回填 | 已完成（10.1.4 → 10.1.5 → 10.1.6 逐次通过应用中心手动安装升级；真机结果见验收记录） |
 
 ## 验证
 
-- `plugins/dsh-fnos-plugin` 全量 vitest、typecheck、eslint、build；全仓 `pnpm run check -- --all`。
-- 真机 10.1.3 → 10.1.4 后：在 Web 参数已为内网地址（或再次修改 host/端口）时：
+- `plugins/dsh-fnos-plugin` 全量 vitest（64 文件 / 1007 条）、typecheck、eslint、build 通过；全仓 `pnpm run check -- --all` 27/27 任务通过。
+- 真机 10.1.3 → 10.1.6 后（10.1.4、10.1.5、10.1.6 均经应用中心手动安装从电脑上传升级）：在 Web 参数为内网监听地址时：
   - `POST /plugins/dsh-fnos/account/login-start` 返回真实 `authorizeUrl`，回调地址为新的 `127.0.0.1:{DSH 端口}`；
   - 以无效 `code/state` 调 `POST /plugins/dsh-fnos/account/login-relay`，不再返回 502 `callback-unreachable`，而是到达官方 `/oauth/callback` 监听器并返回其 400 状态（`upstreamStatus:400`、`ok:false`），证明中继在实际内网监听地址下可投递；
-  - TLS 模式下同样可投递（可切换 TLS 后复测后恢复原配置）；
-  - 会话日志导出到 NAS 仍可用（至少通过单测覆盖；真机如条件允许再验证）。
+  - TLS 模式下同样可投递（真机 10.1.6 启用 TLS 后中继返回 `upstreamStatus:400`，随后恢复 `tls:false`）；
+  - 真机实测：10.1.4/10.1.5 暴露的 BUG-071-02（login-start 500）与 BUG-071-03（取消未清残留尝试）已修复并在 10.1.6 复测；
+  - 会话日志导出到 NAS 仅包级验证（真实自签 HTTPS 服务），真机界面未验证；完整账号授权闭环待用户确认。
 
 ## 回滚
 

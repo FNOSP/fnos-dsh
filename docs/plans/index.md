@@ -115,6 +115,6 @@ flowchart TD
 | PLAN-FNOS-068 | [插件发布 latest 与 next 同指最新版本](/plans/PLAN-FNOS-068-publish-latest-next-same-version) | 已完成（2026-12-15 提出人验收通过；T01–T05 全部完成；七个插件已发布 10.0.1，latest 与 next 同指 10.0.1） |
 | PLAN-FNOS-069 | [DSH Web 运行参数统一管理](/plans/PLAN-FNOS-069-dsh-web-runtime-settings) | 已完成（T01–T06 全部完成；网关 221 条、插件 984 条、CLI 168 条通过；真实 NAS 10.0.1 → 10.1.2 验收通过，版本 10.1.2） |
 | PLAN-FNOS-070 | [DSH Web 参数菜单反馈迭代](/plans/PLAN-FNOS-070-dsh-web-settings-feedback) | 实施中（T01 信任统一、T02 配置模型、T03 HTTPS 上游、T04 保留与多网段、T05 界面、T06 通道显示、T07 检查、T08 真机验收） |
-| PLAN-FNOS-071 | [修改监听地址/端口后官方账号登录回调仍可用](/plans/PLAN-FNOS-071-account-login-relay-non-loopback) | 包级完成，待真机（10.1.4：中继适配非回环监听/TLS；会话日志取数适配） |
+| PLAN-FNOS-071 | [修改监听地址/端口后官方账号登录回调仍可用](/plans/PLAN-FNOS-071-account-login-relay-non-loopback) | 已完成（包级 + 真实 NAS 10.1.6 验证；完整真实账号授权闭环待用户确认） |
 
 只有进入当前实施阶段的需求功能才应在本页建立计划。未排期的 P2、后续计划和待确认功能保留在需求清单中。

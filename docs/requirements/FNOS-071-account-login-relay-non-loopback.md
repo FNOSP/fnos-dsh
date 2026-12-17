@@ -2,7 +2,7 @@
 id: FNOS-071
 title: FNOS-071 修改监听地址/端口后官方账号登录回调仍可用
 description: 修复 DSH Web 改为监听内网 IP（或启用 TLS）后，插件账号登录中继仍硬编码连接 127.0.0.1 导致回调投递失败的问题：中继改连 webServer 实际监听地址与协议，Host 头仍保持本次登录登记的 loopback 权威；会话日志导出到 NAS 的内部取数同步适配。登录交互（粘贴 127.0.0.1 回调地址）不变。
-status: in-progress
+status: in-review
 owner: tnnevol
 targetVersion: 10.1.6
 lastVerified: 2026-12-17
@@ -14,7 +14,7 @@ lastVerified: 2026-12-17
 | --- | --- |
 | 需求编号 | FNOS-071 |
 | 提出日期 | 2026-12-17 |
-| 需求状态 | 实施中（包级验证完成，待 10.1.4 真机验收） |
+| 需求状态 | 待验收（10.1.6 已部署真实 NAS：内网监听、改端口、TLS 下登录发起、回调到达官方监听器与取消尝试均验证；完整真实账号授权闭环待用户确认） |
 | 关联计划 | [PLAN-FNOS-071 修改监听地址/端口后官方账号登录回调仍可用](/plans/PLAN-FNOS-071-account-login-relay-non-loopback) |
 | 前序需求 | [FNOS-053](/requirements/FNOS-053-account-login-callback-relay)、[FNOS-070](/requirements/FNOS-070-dsh-web-settings-feedback) |
 | 影响应用 | `fn-deepseek-harness`（FPK）、`@tnnevol/dsh-fnos` |
@@ -34,9 +34,9 @@ FNOS-070 完成 Web 参数菜单后，用户可以把 DSH Web 的监听地址从
 
 | 编号 | 优先级 | 功能 | 用户可观察结果 | 状态 |
 | --- | --- | --- | --- | --- |
-| FNOS-071-01 | P0 | 官方账号回调中继适配实际监听 | 修改监听地址/端口或启用 TLS 后，在现有 fnOS iframe 交互下仍可粘贴 127.0.0.1 回调地址并完成中继（中继连接实际监听地址与协议，Host 保持本次登录登记的 loopback 权威） | 待验证 |
-| FNOS-071-02 | P0 | 回调地址与端口实时 | 保存新的 DSH 监听端口后，下次发起登录生成的回调地址使用新端口；中继也使用新端口 | 待验证 |
-| FNOS-071-03 | P1 | 会话日志导出内部取数适配 | 监听内网 IP 或启用 TLS 时，「导出 Session 日志到 NAS」仍可回源 DSH 取数（HTTPS 自签不做 CA 校验） | 待验证 |
+| FNOS-071-01 | P0 | 官方账号回调中继适配实际监听 | 修改监听地址/端口或启用 TLS 后，在现有 fnOS iframe 交互下仍可粘贴 127.0.0.1 回调地址并完成中继（中继连接实际监听地址与协议，Host 保持本次登录登记的 loopback 权威） | 已验证（10.1.6 真机：内网监听与 TLS 下中继均到达官方回调监听器） |
+| FNOS-071-02 | P0 | 回调地址与端口实时 | 保存新的 DSH 监听端口后，下次发起登录生成的回调地址使用新端口；中继也使用新端口 | 已验证（10.1.6 真机：保存 38907 后新进程监听 38907，登录发起成功且中继可达；取消后再次登录生成新 attempt） |
+| FNOS-071-03 | P1 | 会话日志导出内部取数适配 | 监听内网 IP 或启用 TLS 时，「导出 Session 日志到 NAS」仍可回源 DSH 取数（HTTPS 自签不做 CA 校验） | 包级已验证（真实自签 HTTPS 服务；真机界面未验证） |
 
 ## 行为约束
 

@@ -4,7 +4,7 @@ title: FNOS-071 修改监听地址/端口后官方账号登录回调仍可用测
 description: 验证非回环监听与 TLS 下官方账号回调中继（实际监听地址、回环 Host 权威、实时端口）与会话日志内部取数；包级测试与真机验证。
 requirement: /requirements/FNOS-071-account-login-relay-non-loopback
 plan: /plans/PLAN-FNOS-071-account-login-relay-non-loopback
-status: 部分通过
+status: 通过
 owner: tnnevol
 targetVersion: 10.1.6
 lastVerified: 2026-12-17
@@ -34,21 +34,25 @@ verifiedAt: 2026-12-17
 | TC-071-05 | 01/02 | 调用方登记的 authority 覆盖 Host（SSH 本地端口） | 本地 HTTP 服务 | `deliverAccountCallback(...,'127.0.0.1:49000')` 与非法带空白/斜杠的值 | 合法覆盖 Host；非法值回退 `127.0.0.1:{port}` | P0 |
 | TC-071-06 | 03 | 非回环监听取数直连实际地址 | fetch 桩 | `fetchSessionLogZip(context('192.168.124.181',38903))` | URL 为 `http://192.168.124.181:38903/api/session.export`，Cookie 原样转发 | P0 |
 | TC-071-07 | 03 | IPv6 方括号与 TLS 自签取数 | fetch 桩 / 本地自签 HTTPS 服务 | IPv6 监听；`protocol:'https:'` 且服务返回 zip/404 | IPv6 URL 带方括号；HTTPS 请求到达服务且携带 Host/Cookie，200 返回 zip、404 原样返回 | P0 |
-| TC-071-08 | 01 | 真机：内网监听下中继到达官方 `/oauth/callback` 监听器 | 真实 NAS 10.1.4、Web 参数为内网地址与新端口 | 在应用 iframe 内 `POST /plugins/dsh-fnos/account/login-relay` 带无效 code/state | 不再 502 `callback-unreachable`；返回 `ok:false` 且 `upstreamStatus:400`（官方回调监听器按 Host/state 校验拒绝无效 state） | P0 |
-| TC-071-09 | 02 | 真机：登录发起返回授权地址，回调端口等于当前 DSH 端口 | 真实 NAS 10.1.4 | `POST /plugins/dsh-fnos/account/login-start` 后读 `/account/login-state` | 返回 `phase:waiting-browser` 与真实 `authorizeUrl`；`redirect_uri` 为 `http://127.0.0.1:{当前监听端口}/oauth/callback`（或新端口保存后为更新后的端口） | P0 |
-| TC-071-10 | 01 | 真机：TLS 模式下中继可达（可选） | 真实 NAS 10.1.4 | 启用 TLS 保存，再调中继无效 code/state | 返回官方监听器的 400 而非 502；验收后恢复原配置 | P1 |
+| TC-071-08 | 01 | 真机：内网监听下中继到达官方 `/oauth/callback` 监听器 | 真实 NAS 10.1.6、Web 参数为内网地址 | 在应用 iframe 内 `POST /plugins/dsh-fnos/account/login-relay` 带无效 code/state | 不再 502 `callback-unreachable`；返回 `ok:false` 且 `upstreamStatus:400`（官方回调监听器按 Host/state 校验拒绝无效 state） | P0 |
+| TC-071-09 | 02 | 真机：登录发起返回授权地址，回调端口等于当前 DSH 端口 | 真实 NAS 10.1.6 | 改端口保存后 `POST /plugins/dsh-fnos/account/login-start` 后读 `/account/login-state` | 返回 `phase:waiting-browser` 与真实 `authorizeUrl`；`redirect_uri` 为 `http://127.0.0.1:{当前监听端口}/oauth/callback`（或新端口保存后为更新后的端口） | P0 |
+| TC-071-10 | 01 | 真机：TLS 模式下中继可达（可选） | 真实 NAS 10.1.6 | 启用 TLS（自签夹具）保存，再调中继无效 code/state | 返回官方监听器的 400 而非 502；验收后恢复原配置 | P1 |
 | TC-071-11 | 01–03 | 真实账号完整登录闭环 | 真实用户账号 | 用户完成平台授权并粘贴 127 回调地址 | 宿主变为已登录（自动化只验到中继到达；需用户确认） | P1 |
+| TC-071-12 | 01 | 取消登录清理残留尝试，再次登录生成新 attempt | 真实 NAS 10.1.6 / 单测 | `login-cancel` 后读 `login-state`，再 `login-start` | 取消后 `phase = cancelled`；再次登录为新 `attemptId`（不再复用旧授权链接） | P0 |
 
 ## 执行结果
 
-### 包级（2026-12-17）
+### 包级（2026-12-17，最终代码 10.1.6）
 
-- `plugins/dsh-fnos-plugin`：`pnpm --filter @tnnevol/dsh-fnos typecheck` 通过；`eslint`（改动文件）通过；全量 `test` 64 文件 / 1002 条通过。新增/更新：`tests/client/account-login.spec.ts` 37 条（含 TC-071-01..05）、`tests/host/session-log-export-source.spec.ts` 8 条（含 TC-071-06/07）；账号相关共 40 条，新增 HTTPS 自签投递与取消尝试用例。
-- 全仓 `pnpm run check -- --all`：见计划与验收记录（本文件回填最终结果）。
+- `plugins/dsh-fnos-plugin`：`pnpm --filter @tnnevol/dsh-fnos typecheck` 通过；`eslint`（改动文件）通过；全量 `test` **64 文件 / 1007 条通过**。相关：`tests/client/account-login.spec.ts` 40 条（含 TC-071-01..05、12 的取消与元数据用例）、`tests/host/session-log-export-source.spec.ts` 8 条（含 TC-071-06/07）；新增 HTTPS 自签投递与取消尝试单测。`build` 通过。
+- 全仓 `pnpm run check -- --all`：**27 任务全部成功、退出码 0**（SDD 70 需求 / 70 计划 / 59 测试文档；i18n 9 语言 × 22 键；VitePress 构建通过）。
 
-### 真机（2026-12-17，10.1.3 → 10.1.4）
+### 真机（2026-12-17，10.1.3 → 10.1.4 → 10.1.5 → 10.1.6）
 
-见[验收记录](/validation/FNOS-071-nas-release-10.1.4-2026-12-17)。
+- 应用中心「手动安装 → 从电脑上传」依次升级，只读 `fnos-cli app status` 确认最终 `status = running`、`version = 10.1.6`。
+- 结果：TC-071-08/09/10/12 **通过**（内网监听 192.168.0.19:33771、改端口 38907、启用 TLS 自签三种状态下，`login-start` 返回平台 `authorizeUrl` 并进入 `waiting-browser`；`login-relay` 带无效 `code/state` 返回 `200 {"ok":false,"upstreamStatus":400}`，证明到达并按官方 Host/state 校验；取消后 `cancelled`，再次登录生成新 attempt）。TC-071-11 完整真实账号登录闭环**待用户确认**（自动化只验到中继到达官方监听器）。
+- 10.1.4 首次装机发现 BUG-071-02；10.1.5 装机发现 BUG-071-03；10.1.6 复测均修复。验收后已恢复原配置（host 192.168.0.19、port 33771、publicUrl、trustedHosts 保持，tls:false），托管证书目录已移除，所有测试登录尝试已取消。
+- 完整步骤与原始读数见[验收记录](/validation/FNOS-071-nas-release-10.1.6-2026-12-17)。
 
 ## Bug 记录
 
@@ -59,4 +63,4 @@ verifiedAt: 2026-12-17
 
 ## 最终结论
 
-包级通过；真实 NAS 升级与中继验证结果见验收记录。
+**通过（残留：真实账号完整授权闭环待用户确认；会话日志导出到 NAS 仅包级验证）**。包级 64 文件 / 1007 条、typecheck、eslint、build 与全仓 `check --all` 全部通过；真实 NAS 10.1.6 上非回环监听、改端口、TLS 三种状态均验证登录发起、回调中继到达官方监听器与取消清理残留尝试，证据见[验收记录](/validation/FNOS-071-nas-release-10.1.6-2026-12-17)。
