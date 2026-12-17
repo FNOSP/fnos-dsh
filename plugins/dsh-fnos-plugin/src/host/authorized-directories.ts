@@ -774,13 +774,38 @@ export async function fetchSessionLogZip(
   signal: AbortSignal,
   cookie: string | undefined,
 ): Promise<Response> {
-  const { host, port } = ctx.webServer
-  // 绑定 0.0.0.0 时仍走 loopback：本机请求不需要经过对外网卡。
-  const address = host === '0.0.0.0' ? '127.0.0.1' : host
-  const url = new URL(DSH_SESSION_LOG_EXPORT_PATH, `http://${address}:${String(port)}`)
+  const { host, port, protocol } = ctx.webServer as { host?: string, port?: number, protocol?: 'http:' | 'https:' }
+  // 绑定通配地址时仍走 loopback：本机请求不需要经过对外网卡；绑定内网 IP 时直接连它。
+  const address = host === '0.0.0.0' ? '127.0.0.1' : host === '::' ? '::1' : host ?? '127.0.0.1'
+  const scheme = protocol === 'https:' ? 'https' : 'http'
+  const formatted = address.includes(':') && !address.startsWith('[') ? `[${address}]` : address
+  const url = new URL(DSH_SESSION_LOG_EXPORT_PATH, `${scheme}://${formatted}:${String(port)}`)
   url.searchParams.set('sessionId', sessionId)
   url.searchParams.set('includeDescendants', 'true')
   const headers = cookie === undefined ? undefined : { cookie }
+  // TLS 监听（FNOS-070）：内网/回环自签证书不做 CA 校验，这一跳只在本机内完成。
+  if (scheme === 'https') {
+    const { request: httpsRequest } = await import('node:https')
+    return await new Promise<Response>((resolve, reject) => {
+      const request = httpsRequest({
+        host: address,
+        port,
+        method: 'GET',
+        path: url.pathname + url.search,
+        headers: { host: url.host, ...(headers ?? {}) },
+        rejectUnauthorized: false,
+        signal,
+      }, (response) => {
+        const chunks: Buffer[] = []
+        response.on('data', chunk => { chunks.push(Buffer.from(chunk)) })
+        response.on('end', () => {
+          resolve(new Response(Buffer.concat(chunks), { status: response.statusCode ?? 0, headers: response.headers as HeadersInit }))
+        })
+      })
+      request.on('error', reject)
+      request.end()
+    })
+  }
   return fetch(url, { method: 'GET', ...(headers === undefined ? {} : { headers }), signal })
 }
 

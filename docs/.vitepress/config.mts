@@ -492,6 +492,10 @@ const requirementsSidebar = [
         text: 'FNOS-070 DSH Web 参数菜单反馈迭代',
         link: '/requirements/FNOS-070-dsh-web-settings-feedback'
       },
+      {
+        text: 'FNOS-071 修改监听地址/端口后官方账号登录回调仍可用',
+        link: '/requirements/FNOS-071-account-login-relay-non-loopback'
+      },
       ]
   }
 ]
@@ -745,6 +749,10 @@ const plansSidebar = [
         text: 'PLAN-FNOS-070 DSH Web 参数菜单反馈迭代',
         link: '/plans/PLAN-FNOS-070-dsh-web-settings-feedback'
       },
+      {
+        text: 'PLAN-FNOS-071 修改监听地址/端口后官方账号登录回调仍可用',
+        link: '/plans/PLAN-FNOS-071-account-login-relay-non-loopback'
+      },
     ]
   }
 ]
@@ -962,6 +970,10 @@ const testsSidebar = [
       {
         text: 'FNOS-070 DSH Web 参数菜单反馈迭代',
         link: '/tests/FNOS-070-dsh-web-settings-feedback'
+      },
+      {
+        text: 'FNOS-071 修改监听地址/端口后官方账号登录回调仍可用',
+        link: '/tests/FNOS-071-account-login-relay-non-loopback'
       },
     ]
   }

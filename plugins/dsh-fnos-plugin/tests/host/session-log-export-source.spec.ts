@@ -18,8 +18,8 @@ interface FetchCall {
   init: RequestInit | undefined
 }
 
-function context(host: '127.0.0.1' | '0.0.0.0', port: number): { webServer: { host: string, port: number } } {
-  return { webServer: { host, port } }
+function context(host: string, port: number, protocol?: 'http:' | 'https:'): { webServer: { host: string, port: number, protocol?: 'http:' | 'https:' } } {
+  return { webServer: protocol === undefined ? { host, port } : { host, port, protocol } }
 }
 
 function stubFetch(response: Response): FetchCall[] {
@@ -79,5 +79,55 @@ describe('「导出到 NAS」的上游取数', () => {
     // 不能吞掉 404：会话不存在与导出失败要能区分开。
     expect(response.ok).toBe(false)
     expect(response.status).toBe(404)
+  })
+})
+
+describe('FNOS-071 非回环监听与 TLS 下的上游取数', () => {
+  it('监听内网 IP 时直接连接实际监听地址（不能连不存在的 127.0.0.1）', async () => {
+    const calls = stubFetch(new Response('zip', { status: 200 }))
+    await fetchSessionLogZip(context('192.168.124.181', 38903) as never, 'session-1', new AbortController().signal, 'dsh-auth-x=1')
+    expect(calls[0]!.url).toContain('http://192.168.124.181:38903/api/session.export')
+    expect(calls[0]!.url).not.toContain('127.0.0.1')
+    expect(calls[0]!.init?.headers).toEqual({ cookie: 'dsh-auth-x=1' })
+  })
+
+  it('IPv6 监听地址按 URL 方括号形式连接', async () => {
+    const calls = stubFetch(new Response('zip', { status: 200 }))
+    await fetchSessionLogZip(context('fd00::1', 38903) as never, 'session-1', new AbortController().signal, undefined)
+    expect(calls[0]!.url).toContain('http://[fd00::1]:38903/api/session.export')
+  })
+
+  it('TLS 监听时走 HTTPS 并接受自签证书', async () => {
+    const { createServer } = await import('node:https')
+    const { readFile } = await import('node:fs/promises')
+    const cert = await readFile(new URL('../../../../packages/fnos-gateway/tests/fixtures/tls/server-cert.pem', import.meta.url))
+    const key = await readFile(new URL('../../../../packages/fnos-gateway/tests/fixtures/tls/server-key.pem', import.meta.url))
+    const seen: Array<{ host: string | undefined, url: string | undefined, cookie: string | undefined }> = []
+    const server = createServer({ cert, key }, (req, res) => {
+      seen.push({ host: req.headers.host, url: req.url, cookie: req.headers.cookie })
+      if (req.url?.includes('missing')) { res.writeHead(404).end('session not found'); return }
+      res.writeHead(200, { 'content-type': 'application/zip' }).end(Buffer.from('PKzip'))
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    const address = server.address()
+    if (address === null || typeof address === 'string') throw new Error('no port')
+    // 不拦截 fetch：本用例实际走 node:https 连接自签服务。
+    const originalFetch = globalThis.fetch
+    let fetchCalled = false
+    vi.stubGlobal('fetch', (...args: unknown[]) => { fetchCalled = true; return (originalFetch as (...a: unknown[]) => unknown)(...args) })
+    try {
+      const response = await fetchSessionLogZip(context('127.0.0.1', address.port, 'https:') as never, 'session-2', new AbortController().signal, 'dsh-auth-x=1')
+      expect(response.status).toBe(200)
+      expect(await response.text()).toBe('PKzip')
+      expect(fetchCalled).toBe(false)
+      expect(seen[0]!.url).toContain('/api/session.export')
+      expect(seen[0]!.host).toBe(`127.0.0.1:${String(address.port)}`)
+      expect(seen[0]!.cookie).toBe('dsh-auth-x=1')
+      const missing = await fetchSessionLogZip(context('127.0.0.1', address.port, 'https:') as never, 'missing', new AbortController().signal, undefined)
+      expect(missing.status).toBe(404)
+    } finally {
+      vi.unstubAllGlobals()
+      await new Promise<void>(resolve => server.close(() => resolve()))
+    }
   })
 })

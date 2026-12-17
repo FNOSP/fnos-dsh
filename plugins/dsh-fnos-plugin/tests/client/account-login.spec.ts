@@ -13,7 +13,9 @@ describe('账号登录：回调改道', () => {
       官方校验在发出请求前就抛错——用户看到「点了没反应」。
     */
     expect(HOST).toContain('LOOPBACK_ORIGIN')
-    expect(HOST).toMatch(/LOOPBACK_ORIGIN\.test\(origin\) \? origin : loopback/u)
+    // FNOS-071：非回环原样改写为回环权威，但端口每次实时读取 webServer.port（监听端口变化后仍正确）。
+    expect(HOST).toContain('LOOPBACK_ORIGIN.test(origin) ? origin : loopbackOrigin() ?? origin')
+    expect(HOST).toContain('const loopbackOrigin = (): string | undefined => {')
   })
 
   it('端口取运行时真实值，不写死', () => {
@@ -22,14 +24,17 @@ describe('账号登录：回调改道', () => {
     expect(HOST).not.toMatch(/127\.0\.0\.1:3080/u)
   })
 
-  it('中继只收 code/state，目标 URL 固定在服务端', () => {
+  it('中继只收 code/state，目标 URL 固定在服务端并连实际监听地址', () => {
     /*
       **不接受调用方给 URL**：那会变成 SSRF 入口（让 NAS 去请求任意内网地址）。
+      FNOS-071：连接地址取 webServer.host（非回环监听时为内网 IP），Host 头仍为
+      回环权威 127.0.0.1:<port>；不能硬编码连接 127.0.0.1，否则非回环监听下 ECONNREFUSED。
     */
-    expect(HOST).toContain("target.searchParams.set('code', code)")
-    expect(HOST).toContain("target.searchParams.set('state', state)")
-    // 目标 host 必须来自服务端，不能来自请求体。
-    expect(HOST).toMatch(/new URL\(`http:\/\/127\.0\.0\.1:\$\{relayPort\}\/oauth\/callback`\)/u)
+    expect(HOST).toContain("new URLSearchParams({ code, state })")
+    expect(HOST).toContain('deliverAccountCallback(listener, code, state, attemptCallbackAuthority)')
+    expect(HOST).toContain('headers: { host: authority }')
+    expect(HOST).toContain('hostHeader:') // hostHeader 模板字面量由 accountCallbackRelayTarget 生成，单测覆盖
+    expect(HOST).not.toContain("fetch(target")
   })
 
   it('startSignIn 返回时 authorizeUrl 还没生成，要等状态推进', () => {
@@ -418,3 +423,81 @@ describe('账号登录：契约', () => {
     // 点完重新压下去，并在下一帧再确认一次（React 重渲会重写 style）。
     expect(overlay).toContain('requestAnimationFrame(() => { hideOfficial(found.host) })')
   })
+
+describe('FNOS-071 非回环监听与 TLS 下的官方账号回调中继', () => {
+  it('连接地址取监听地址，Host 头保持回环权威，TLS 时走 HTTPS', async () => {
+    const { accountCallbackRelayTarget } = await import('../../src/host/account-login-relay.ts')
+    expect(accountCallbackRelayTarget({ host: '192.168.124.181', port: 33771, protocol: 'http:' })).toEqual({
+      host: '192.168.124.181', port: 33771, secure: false, hostHeader: '127.0.0.1:33771',
+    })
+    expect(accountCallbackRelayTarget({ host: 'fd00::1', port: 45678, protocol: 'https:' })).toEqual({
+      host: 'fd00::1', port: 45678, secure: true, hostHeader: '127.0.0.1:45678',
+    })
+    expect(accountCallbackRelayTarget({ host: '0.0.0.0', port: 45678 })).toMatchObject({ host: '127.0.0.1', secure: false })
+    expect(accountCallbackRelayTarget({ host: '::', port: 45678 })).toMatchObject({ host: '::1' })
+    expect(accountCallbackRelayTarget({ host: '127.0.0.1', port: undefined })).toBeUndefined()
+    expect(accountCallbackRelayTarget({ host: '127.0.0.1', port: 0 })).toBeUndefined()
+  })
+
+  it('实际投递 /oauth/callback?code&state 时带 Host 回环权威并接受 302 完成', async () => {
+    const { createServer } = await import('node:http')
+    const { deliverAccountCallback } = await import('../../src/host/account-login-relay.ts')
+    const seen: Array<{ url: string | undefined, host: string | undefined }> = []
+    const server = createServer((req, res) => {
+      seen.push({ url: req.url, host: req.headers.host })
+      res.writeHead(302, { location: 'https://example.invalid/authorized' })
+      res.end()
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    const address = server.address()
+    if (address === null || typeof address === 'string') throw new Error('no port')
+    try {
+      const status = await deliverAccountCallback({ host: '127.0.0.1', port: address.port, protocol: 'http:' }, 'the-code', 'the-state')
+      expect(status).toBe(302)
+      expect(seen[0]).toEqual({ url: '/oauth/callback?code=the-code&state=the-state', host: `127.0.0.1:${String(address.port)}` })
+    } finally {
+      await new Promise<void>(resolve => server.close(() => resolve()))
+    }
+  })
+})
+
+describe('FNOS-071 回调中继：保留登录尝试登记的 callbackOrigin 权威', () => {
+  it('patchCallbackOrigin 记录实际使用的 origin 并透传 startSignIn 结果', async () => {
+    const { patchCallbackOrigin } = await import('../../src/host/account-login-relay.ts')
+    const calls: unknown[][] = []
+    const account = {
+      startSignIn: async (...args: unknown[]) => { calls.push(args); return { ok: true } },
+      getState: async () => undefined,
+    }
+    const seen: Array<{ origin: string, result: unknown }> = []
+    patchCallbackOrigin(account, origin => origin === 'http://192.168.0.19:5666' ? 'http://127.0.0.1:33771' : origin, (origin, result) => { seen.push({ origin, result }) })
+    await account.startSignIn('web', 'http://192.168.0.19:5666', 'web')
+    await account.startSignIn('web', 'http://127.0.0.1:49000', 'web')
+    expect(calls[0]).toEqual(['web', 'http://127.0.0.1:33771', 'web'])
+    expect(calls[1]).toEqual(['web', 'http://127.0.0.1:49000', 'web'])
+    expect(seen.map(item => item.origin)).toEqual(['http://127.0.0.1:33771', 'http://127.0.0.1:49000'])
+    expect(seen[0]!.result).toEqual({ ok: true })
+  })
+
+  it('deliverAccountCallback 可用调用方登记的 authority 覆盖 Host（SSH 本地端口场景）', async () => {
+    const { createServer } = await import('node:http')
+    const { deliverAccountCallback } = await import('../../src/host/account-login-relay.ts')
+    const seen: Array<string | undefined> = []
+    const server = createServer((req, res) => {
+      seen.push(req.headers.host)
+      res.writeHead(400).end()
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    const address = server.address()
+    if (address === null || typeof address === 'string') throw new Error('no port')
+    try {
+      const status = await deliverAccountCallback({ host: '127.0.0.1', port: address.port, protocol: 'http:' }, 'c', 's', '127.0.0.1:49000')
+      expect(status).toBe(400)
+      expect(seen[0]).toBe('127.0.0.1:49000')
+      await deliverAccountCallback({ host: '127.0.0.1', port: address.port, protocol: 'http:' }, 'c', 's', 'bad host/with slash')
+      expect(seen[1]).toBe(`127.0.0.1:${String(address.port)}`)
+    } finally {
+      await new Promise<void>(resolve => server.close(() => resolve()))
+    }
+  })
+})

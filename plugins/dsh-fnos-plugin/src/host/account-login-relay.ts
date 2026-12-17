@@ -14,6 +14,15 @@
  * `webServer.port` 是运行时真实端口。写死 `3080` 会在 `--port` 改过之后让改写值
  * 与实际监听端口对不上，回调落到一个没人监听的地址上。
  *
+ * ## 修改监听地址/端口后为什么仍能中继（FNOS-071）
+ *
+ * 回调 origin 必须保持回环（官方协议限制），但 DSH Web 现在默认只监听内网 IP，
+ * 不再监听 127.0.0.1；因此服务端中继不能连 127.0.0.1，而要连**实际监听地址**，
+ * 并在请求头里把 `Host` 写成 `127.0.0.1:<webServer.port>`，让官方已登记的
+ * `webserver/request` 回调监听器认领它（它按 Host 匹配 callbackOrigin）。
+ * TLS 启用时这一跳走 HTTPS（接受自签证书）；浏览器侧的回调 URL 仍是回环地址，
+ * 用户粘贴后由这里完成服务端投递。
+ *
  * ## 安全边界
  *
  * 中继只接受 `code`/`state` 两个具名参数，目标 URL 固定为本机回调路由。
@@ -23,6 +32,8 @@
  */
 
 import { isTrustedPluginRequest } from '@tnnevol/dsh-plugin-kit'
+import { request as httpRequest } from 'node:http'
+import { request as httpsRequest } from 'node:https'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-host-webserver'
@@ -35,6 +46,91 @@ import {
 
 /** 只接受 http + loopback 的回调地址。 */
 const LOOPBACK_ORIGIN = /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):\d+$/
+
+/** 宿主 Web 监听器的只读事实（来自 webServer 服务，不来自请求头）。 */
+export interface AccountLoginListener {
+  readonly host?: string | undefined
+  readonly port?: number | undefined
+  readonly protocol?: 'http:' | 'https:' | undefined
+}
+
+/** 服务端回调中继的目标：连接实际监听地址，Host 仍用回环权威。 */
+export interface AccountCallbackRelayTarget {
+  readonly host: string
+  readonly port: number
+  readonly secure: boolean
+  readonly hostHeader: string
+}
+
+/**
+ * 由宿主监听器事实计算回调中继目标（纯函数，便于测试）。
+ *
+ * - 连接地址取 `webServer.host`（实际绑定地址），端口取 `webServer.port`；
+ * - `Host` 固定为 `127.0.0.1:<port>`，与官方回调监听器登记的 callbackOrigin 一致；
+ * - `webServer.protocol === 'https:'` 时走 HTTPS，且接受用户自签证书。
+ * @param listener - 宿主 Web 监听器事实。
+ * @returns 目标；端口尚未就绪时返回 undefined。
+ */
+export function accountCallbackRelayTarget(listener: AccountLoginListener): AccountCallbackRelayTarget | undefined {
+  const port = listener.port
+  if (port === undefined || !Number.isSafeInteger(port) || port <= 0) return undefined
+  const raw = (listener.host ?? '').trim()
+  const unbracketed = raw.startsWith('[') && raw.endsWith(']') ? raw.slice(1, -1) : raw
+  let host: string
+  if (unbracketed === '' || unbracketed === '0.0.0.0') host = '127.0.0.1'
+  else if (unbracketed === '::') host = '::1'
+  else host = unbracketed
+  return {
+    host,
+    port,
+    secure: listener.protocol === 'https:',
+    hostHeader: `127.0.0.1:${port}`,
+  }
+}
+
+/**
+ * 把用户粘贴回来的 code/state 投递给官方已登记的回调监听器。
+ *
+ * 不跟随重定向：官方完成换码后的 302 是给浏览器的，服务端中继只读取状态码。
+ * `callbackAuthority` 是本次登录尝试登记的 callbackOrigin 的权威（`host:port`）。
+ * 官方回调监听器按 Host 精确匹配它；通过 SSH 端口转发以本机其他端口访问时，
+ * 该权威的端口与 DSH 实际监听端口不同，所以需要传回来。缺省回退到
+ * `127.0.0.1:<webServer.port>`。
+ * @param listener - 宿主 Web 监听器事实。
+ * @param code - 平台回调里的授权码。
+ * @param state - 本次登录尝试的 state。
+ * @param callbackAuthority - 本次尝试登记的 callbackOrigin 权威（可选）。
+ * @returns 上游 `/oauth/callback` 的 HTTP 状态码。
+ */
+export function deliverAccountCallback(
+  listener: AccountLoginListener,
+  code: string,
+  state: string,
+  callbackAuthority?: string | undefined,
+): Promise<number> {
+  const target = accountCallbackRelayTarget(listener)
+  if (target === undefined) return Promise.reject(new Error('web-port-unavailable'))
+  const authority = callbackAuthority !== undefined && /^[^\s/\\?#@]+$/u.test(callbackAuthority) ? callbackAuthority : target.hostHeader
+  const query = new URLSearchParams({ code, state }).toString()
+  return new Promise<number>((resolve, reject) => {
+    const request = (target.secure ? httpsRequest : httpRequest)({
+      host: target.host,
+      port: target.port,
+      method: 'GET',
+      path: `/oauth/callback?${query}`,
+      headers: { host: authority },
+      ...(target.secure ? { rejectUnauthorized: false } : {}),
+      timeout: 15_000,
+    }, (response) => {
+      const status = response.statusCode ?? 0
+      response.resume()
+      resolve(status)
+    })
+    request.once('timeout', () => { request.destroy(new Error('account callback relay timed out')) })
+    request.once('error', reject)
+    request.end()
+  })
+}
 
 /**
  * 账号服务实例上本模块用到的成员。
@@ -90,11 +186,14 @@ async function waitForAuthorizeUrl(
 export function patchCallbackOrigin(
   account: AccountServiceLike,
   resolveOrigin: (origin: string) => string,
+  onUsed?: (origin: string, result: unknown) => void,
 ): () => void {
   const original = account.startSignIn.bind(account)
-  account.startSignIn = (client, callbackOrigin, loginSource) => {
+  account.startSignIn = async (client, callbackOrigin, loginSource) => {
     const used = resolveOrigin(callbackOrigin)
-    return original(client, used, loginSource)
+    const result = await original(client, used, loginSource)
+    onUsed?.(used, result)
+    return result
   }
   return () => { account.startSignIn = original }
 }
@@ -140,6 +239,14 @@ function send(res: ServerResponse, status: number, value: unknown): void {
  * @param ctx - 宿主上下文（需已注入 `webServer`）。
  */
 export function registerAccountLoginRelay(ctx: Context): void {
+  /** 当前官方回调 origin；端口在宿主重启后由注入的 ctx 读新值，不写死。 */
+  const loopbackOrigin = (): string | undefined => {
+    const port = ctx.webServer.port
+    return port !== undefined && Number.isSafeInteger(port) && port > 0 ? `http://127.0.0.1:${port}` : undefined
+  }
+  /** 本次登录尝试实际登记的 callbackOrigin 权威（用于中继请求的 Host 头，兼容 SSH 本地端口）。 */
+  let attemptCallbackAuthority: string | undefined
+  let lastAttemptId: string | undefined
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: FNOS_ACCOUNT_LOGIN_START_ROUTE,
@@ -154,11 +261,9 @@ export function registerAccountLoginRelay(ctx: Context): void {
           而官方两个渲染点的显示条件互相牵制（`loginVisible && !onboarding`），
           从外部改不到。走这条路，官方界面可以完全不参与登录流程。
         */
-        const port = ctx.webServer.port
-        if (port === undefined || !Number.isSafeInteger(port) || port <= 0) {
-          return send(res, 503, { error: 'web-port-unavailable' })
-        }
-        await service.startSignIn('web', `http://127.0.0.1:${port}`, 'web')
+        const origin = loopbackOrigin()
+        if (origin === undefined) return send(res, 503, { error: 'web-port-unavailable' })
+        await service.startSignIn('web', origin, 'web')
         const authorizeUrl = await waitForAuthorizeUrl(service)
         send(res, 200, authorizeUrl === undefined ? { error: 'authorize-url-unavailable' } : { authorizeUrl })
       } catch (error) {
@@ -178,20 +283,20 @@ export function registerAccountLoginRelay(ctx: Context): void {
       const state = typeof payload?.state === 'string' ? payload.state : ''
       if (code === '' || state === '') return send(res, 400, { error: 'missing-code-or-state' })
       /*
-        目标永远用**真实端口**：用户电脑上的 127.0.0.1 是打不开的，只有 NAS 自己
-        访问自己的 loopback 才能把码交回账号服务。这正是这个方案的核心一跳。
+        用户电脑上的 127.0.0.1 是打不开的，只有 NAS 自己把码交回账号服务。
+        注意 DSH Web 可能只监听内网 IP（或已启用 TLS）：连接**实际监听地址**，
+        但 Host 仍写回环权威 `127.0.0.1:<port>`，官方回调监听器按 Host 匹配
+        callbackOrigin；连 127.0.0.1 在非回环监听下会 ECONNREFUSED。
       */
-      const relayPort = ctx.webServer.port
-      if (relayPort === undefined || !Number.isSafeInteger(relayPort) || relayPort <= 0) {
-        return send(res, 503, { error: 'web-port-unavailable' })
+      const listener: AccountLoginListener = {
+        host: ctx.webServer.host,
+        port: ctx.webServer.port,
+        protocol: ctx.webServer.protocol,
       }
-      const target = new URL(`http://127.0.0.1:${relayPort}/oauth/callback`)
-      target.searchParams.set('code', code)
-      target.searchParams.set('state', state)
+      if (accountCallbackRelayTarget(listener) === undefined) return send(res, 503, { error: 'web-port-unavailable' })
       try {
-        // redirect: 'manual' —— 账号服务的回调会 302 回应用页，我们不跟这一跳。
-        const response = await fetch(target, { redirect: 'manual' })
-        send(res, 200, { ok: response.status >= 200 && response.status < 400, upstreamStatus: response.status })
+        const upstreamStatus = await deliverAccountCallback(listener, code, state, attemptCallbackAuthority)
+        send(res, 200, { ok: upstreamStatus >= 200 && upstreamStatus < 400, upstreamStatus })
       } catch (error) {
         send(res, 502, { error: 'callback-unreachable', message: error instanceof Error ? error.message : String(error) })
       }
@@ -247,10 +352,18 @@ export function registerAccountLoginRelay(ctx: Context): void {
     if (service === undefined || typeof service.startSignIn !== 'function') return
     accountService = service
     child.effect(() => () => { accountService = undefined })
-    const port = ctx.webServer.port
-    if (port === undefined || !Number.isSafeInteger(port) || port <= 0) return
-    const loopback = `http://127.0.0.1:${port}`
-    const restore = patchCallbackOrigin(service, origin => (LOOPBACK_ORIGIN.test(origin) ? origin : loopback))
+    // 端口不在此处捕获：每次发起登录时实时读取 webServer.port，避免监听端口变化后用过期的回环地址。
+    const restore = patchCallbackOrigin(service, origin => (
+      LOOPBACK_ORIGIN.test(origin) ? origin : loopbackOrigin() ?? origin
+    ), (used, result) => {
+      // 官方 startSignIn 在已有进行中尝试时会直接复用该尝试（不改 callbackOrigin）；
+      // 只有确实开启了新尝试才更新权威，避免第二次调用来自 SSH 转发等不同来源时记错 Host。
+      const attempt = (result as { attempt?: { id?: unknown } } | null | undefined)?.attempt
+      const id = typeof attempt?.id === 'string' ? attempt.id : undefined
+      if (id !== undefined && id === lastAttemptId && attemptCallbackAuthority !== undefined) return
+      lastAttemptId = id
+      try { attemptCallbackAuthority = new URL(used).host } catch { attemptCallbackAuthority = undefined }
+    })
     child.effect(() => restore)
   })
 }
