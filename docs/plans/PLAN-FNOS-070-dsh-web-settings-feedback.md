@@ -3,10 +3,10 @@ id: PLAN-FNOS-070
 title: PLAN-FNOS-070 DSH Web 参数菜单反馈迭代
 description: 实现 FNOS-070：统一插件请求信任判定、扩展配置模型与 TLS 托管、网关 HTTPS 上游、插件界面重做、运行页通道语义、测试与真机验收。
 requirement: /requirements/FNOS-070-dsh-web-settings-feedback
-status: in-review
+status: completed
 owner: tnnevol
 targetVersion: 10.1.3
-lastVerified: 2026-12-16
+lastVerified: 2026-12-17
 ---
 
 # PLAN-FNOS-070 DSH Web 参数菜单反馈迭代
@@ -64,7 +64,7 @@ lastVerified: 2026-12-16
 | T05 | 插件界面：真实值、全量字段、TLS 选择与选择器、Toast、loading、禁用样式、9 语言 | plugin-ui | 已完成 |
 | T06 | 运行页去掉 wizard_port 显示、通道契约与测试 | plugin-ui | 已完成 |
 | T07 | 包级测试、类型检查、构建、`pnpm run check -- --all` | lead | 已完成（包级） |
-| T08 | 版本 10.1.3、FPK 构建、真实 NAS 升级验收与文档回填 | lead | 部分完成（FPK/真机待执行） |
+| T08 | 版本 10.1.3、FPK 构建、真实 NAS 升级验收与文档回填 | lead | 已完成（10.1.3 FPK 构建、10.1.2 → 10.1.3 真机升级验收与文档回填） |
 
 ## 验证
 
@@ -81,7 +81,7 @@ lastVerified: 2026-12-16
 - `packages/dsh-plugin-kit`：19 条通过（新增 request-trust 7 条）；`packages/dsh-semi-ui`：15 条通过、typecheck/build 通过；`plugins/dsh-midscene`：211 条通过、typecheck/build 通过；codex-auth 22 文件、zcode、opencode 21 文件 400 条均通过并 typecheck/build。
 - `pnpm run typecheck`：12 个包全部通过。
 - `pnpm run check -- --all`：27 个任务通过，SDD 文档检查、i18n 检查、VitePress build 通过。
-- 尚未执行：FPK 构建、10.1.2 → 10.1.3 真实 fnOS NAS 升级与界面/TLS 真机验收（见测试文档；未填写的真机用例保持待执行）。
+- 已完成：`pnpm run build -- --fpk --app fn-deepseek-harness --bundle-dsh-plugins` 构建 10.1.3 FPK；10.1.2 → 10.1.3 真实 NAS 升级验收（配置保留、真实值回填、授权目录 200、运行页网关通道、TLS 上传保存/HTTPS 上游/422 回滚/关闭删除材料/恢复默认）见[验收记录](/validation/FNOS-070-nas-release-10.1.3-2026-12-17)与[测试用例文档](/tests/FNOS-070-dsh-web-settings-feedback)。
 
 ## 回滚
 
