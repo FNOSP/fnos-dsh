@@ -17,7 +17,7 @@ lastVerified: 2026-12-18
 | 计划编号 | PLAN-FNOS-073 |
 | 计划日期 | 2026-12-18 |
 | 对应需求 | [FNOS-073](/requirements/FNOS-073-unified-fnos-environment) |
-| 计划状态 | 实施中（包级实现与测试通过；真实 NAS 验收与发版待执行） |
+| 计划状态 | 实施中（包级实现与测试通过；全仓 check --all、文档构建、版本 10.1.9 与含插件的 x86 FPK 已完成；真实 NAS 验收待执行） |
 
 ## 技术分析
 
@@ -59,10 +59,11 @@ lastVerified: 2026-12-18
 | T02 | 服务层改用统一环境并删除 host-bridge 旧判据 | 已完成（包级） |
 | T03 | 组件、入口与快捷键接入环境快照并更新注释 | 已完成（包级） |
 | T04 | 重写/更新测试并通过类型检查与包级测试 | 已完成（typecheck 通过；65 文件 1038 条通过） |
-| T05 | 全仓检查、版本更新、FPK 构建与真实 NAS 验收 | 待执行 |
+| T05 | 全仓检查、版本更新、FPK 构建与真实 NAS 验收 | 进行中（全仓检查、文档构建、版本 10.1.9 与 x86 FPK 已完成；真实 NAS 验收待执行） |
 
 ## 验证
 
 - 包级：`pnpm --filter @tnnevol/dsh-fnos typecheck` 通过；`pnpm --filter @tnnevol/dsh-fnos test`：65 个测试文件、1038 条测试全部通过。
-- 仓级：`pnpm run check` / 全仓测试待执行；版本更新与 FPK 构建待执行。
+- 仓级：`pnpm run check --all` 通过，27 个 turbo 任务成功（含全仓 typecheck/test、SDD、i18n 与文档构建）。
+- 发版：`pnpm run version -- patch --yes` 生成 `chore: release v10.1.9` 提交与本地 tag；`fnos-dsh-cli build --fpk --app fn-deepseek-harness --bundle-dsh-plugins` 产出带 `@tnnevol/dsh-fnos@10.1.9` 插件包的 FPK（见测试文档产物路径）。
 - 真机：NAS iframe、NAS App、NAS Web 独立页与直连 DSH Web 的行为待 10.1.9 安装后验收（见测试用例文档 TC-073-*）。

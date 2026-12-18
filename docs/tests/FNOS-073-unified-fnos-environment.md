@@ -56,4 +56,6 @@ verifiedAt: 2026-12-18
 
 ## 执行结果
 
-- 2026-12-18 包级：`pnpm --filter @tnnevol/dsh-fnos typecheck` 通过；`pnpm --filter @tnnevol/dsh-fnos test` 通过 65 个测试文件、1038 条测试（环境分类、异步快照、SDK 载体、服务与组件静态契约等）。真实 NAS 用例 TC-073-21..24 待 10.1.9 FPK 安装后执行。
+- 2026-12-18 包级：`pnpm --filter @tnnevol/dsh-fnos typecheck` 通过；`pnpm --filter @tnnevol/dsh-fnos test` 通过 65 个测试文件、1038 条测试（环境分类、异步快照、SDK 载体、服务与组件静态契约等）。
+- 2026-12-18 仓级：`pnpm run check --all` 通过（27 个 turbo 任务、SDD 72/72/61、i18n 9 语言与文档构建均通过）；`pnpm run version -- patch --yes` 生成 10.1.9 版本提交与本地 tag；含 `@tnnevol/dsh-fnos@10.1.9` 的 x86 FPK 已构建并核对包内插件含统一环境代码：`apps/fn-deepseek-harness/dist/fn-deepseek-harness-x86-v10.1.9-dsh-0.3.0-rc.2/fn-deepseek-harness-x86-v10.1.9-dsh-0.3.0-rc.2.fpk`。
+- 真实 NAS 用例 TC-073-21..24 待 10.1.9 FPK 安装后执行。
