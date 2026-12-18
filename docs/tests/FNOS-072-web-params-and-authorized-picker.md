@@ -4,7 +4,7 @@ title: FNOS-072 授权目录选择组件与 Web 参数交互优化测试用例
 description: 验证 TLS 来源化交互、下拉视觉修正、共享上传组件、独立授权选择器及工作区/证书两处接入，以及可信访问地址对 Docker/虚拟接口地址的过滤与旧数据清理。
 requirement: /requirements/FNOS-072-web-params-and-authorized-picker
 plan: /plans/PLAN-FNOS-072-web-params-and-authorized-picker
-status: 部分通过
+status: 通过（真机部分项待补验）
 owner: tnnevol
 targetVersion: 10.1.7
 lastVerified: 2026-12-18
@@ -63,3 +63,18 @@ verifiedAt: 2026-12-18
 - `@tnnevol/dsh-fnos`：`typecheck` 通过；`test` **65 文件 / 1019 条通过**（含新增 `picker-selection.spec.ts` 4 条与 `web-runtime-card.spec.ts` 新增 7 条）；`build` 通过；改动文件 `eslint` 0 error（仅 React 编译器风格警告）。
 - 全仓 `pnpm run check -- --all`：**27 任务全部成功，退出码 0**；SDD 校验 71 需求 / 71 计划 / 60 测试文档、i18n 9 语言 × 22 键、VitePress 构建通过。
 - 说明：上述静态契约测试已按拆分后的文件更新（读取 `FnosAuthorizedPicker.tsx` 验证树/授权/右键/弹框，读取 `FnosAuthorizedPathPicker.tsx` 验证会话适配层的定位、关闭出口与滚动保留）。
+
+### 真实 NAS（10.1.7，2026-12-18，详见 [验收记录](/validation/FNOS-072-nas-release-10.1.7-2026-12-18)）
+
+- 经应用中心「手动安装 → 从电脑上传」从 10.1.6 升级到 10.1.7 成功（`fnos-cli app status`：`version=10.1.7`、`status=running`）。
+- **TC-072-01/03**：TLS 区无独立开关；首屏来源为「关闭」；选「从电脑上传」出现两个 DshUpload（`选择证书`/`选择私钥`，accept 分别为 `.pem,.crt,.cer` 与 `.pem,.key`）；注入 `server-cert.pem`/`server-key.pem` 后显示文件名并启用保存；保存后 `tls=true, tlsMaterialReady=true, protocol=https`，重载后来源回填「沿用已安装的证书」并提示「已安装证书」；改回「关闭」保存后 `tls=false, protocol=http`，证书清理。放弃会清空已选文件并恢复原来源。
+- **TC-072-04/05**：4 个输入框 Semi 包装层均 32px，TLS 来源下拉 32px；选中项图标 `rgb(15,17,21)` 可见、背景 `rgba(38,49,72,0.1)`；未选项图标透明、背景透明。
+- **TC-072-08~12**：源码级断言（组件独立、props/事件齐全、disabled 规则）与会话输入区真机回归：文件与文件夹面板（6 个已授权根）、右键菜单 6 项（打开/重命名/新建文件夹/新建文件/复制原始路径/删除）、Esc 只关菜单不关面板、再次点图标收起面板。
+- **TC-072-13~15**：工作区「添加工作区」→「选择工作区目录」→ 路径栏左侧 fnOS 图标按钮（`data-dsh-fnos-workspace-shortcut`）→ 弹出 320×360 新选择器（标题「已授权的 NAS 目录」、仅文件夹可选、无旧 Dropdown 菜单）；点击 `存储空间2/1000/fnos-fpk` 后面板收起、官方弹框显示 `/ vol2 1000 fnos-fpk` 面包屑；点「取消」关闭（未提交新工作区）。
+- **TC-072-16/17**：NAS 证书选择器高 420px、标题「选择证书」、无「新增授权」按钮；根目录节点全部 `disabled`（仅文件），展开后 `.zip` 等不匹配项为 `disabled`；根区域右键无自定义菜单。**未实际选中一个可用 `.pem` 证书完成读取**（当前已授权目录下无适配测试证书），记为待补验；读取错误分支由包级测试覆盖。
+- **TC-072-18~21**：升级前 `defaults.trustedHosts` 含 `172.18/172.19/172.20/172.21.0.1`、`dsh-web.env` 373B；升级后 `defaults.trustedHosts = "192.168.124.181,192.168.0.19"`、`env` 无 Docker 地址、`dsh-web.env` 285B，用户显式可信列表与监听地址/端口/publicUrl 保留，`warnings=[]`，界面「可信访问地址」回填无 Docker IP。
+- **TC-072-22**：包级与全仓 `pnpm run check -- --all` 27 任务通过（同前）。
+
+### 结论
+
+包级测试与全仓检查全部通过；真实 NAS 上 Web 参数交互、DshUpload、下拉视觉、Docker 地址清理与两个选择器入口的界面表现已验证。遗留待补验：① NAS 证书选择器实际选中并读取真实 `.pem` 文件；② 工作区弹框点击「打开」提交创建（为避免改动用户工作区暂未执行）；③ 深色主题截图与窄屏/触屏长按定位。以上不阻塞本次发布，由后续真机补验。
