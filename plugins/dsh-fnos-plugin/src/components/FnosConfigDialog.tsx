@@ -18,7 +18,7 @@
 
 import { useState } from 'react'
 import type { UsedIconName } from './IconifyIcon.tsx'
-import { HAS_FNOS_HOST_BRIDGE } from '../client/services/runtime-env.ts'
+import { SHOWS_AUTHORIZED_DIRECTORIES } from '../client/services/runtime-env.ts'
 import { DshEmpty } from '@tnnevol/dsh-semi-ui'
 import { FnosEmptyIllustration } from './FnosEmptyIllustration.tsx'
 import { DshModal } from '@tnnevol/dsh-semi-ui'
@@ -112,23 +112,25 @@ export function FnosConfigDialog({ visible, onClose, t }: FnosConfigDialogProps)
         </nav>
         <div className="dsh-fnos-config-panel">
           {/*
-            **只有「授权目录」依赖 fnOS 宿主，其余分组在本地 DSH Web 里照常可用。**
+            **授权目录列表只需要 fnOS 网关托管的 Host 接口；宿主桥只影响添加授权/打开入口。**
 
             五个分组的实际依赖不同：
 
             | 分组 | 数据来源 | 本地可用 |
             | --- | --- | --- |
-            | 授权目录 | fnOS 宿主桥（选目录、ACL） | 否 |
+            | 授权目录 | fnOS 网关下的 Host 路由（列表/取消授权）；宿主桥只用于授权与打开目录 | 仅网关托管时可用（独立 Web 可用，本地 `dsh web` 不可用） |
             | 插件管理 | 插件自己的网关代理路由 | 是 |
             | Web 参数 | 应用网关的 Web 控制接口（菜单保存即时生效） | 否（本地可读配置、不可保存） |
             | 运行 | 插件自己的 runtime-status 路由 | 是 |
             | 日志 | 插件自己的 runtime-logs 路由 | 是 |
 
-            所以不能按环境整体屏蔽——那样会把三个本来能用的面板一起换成缺省页。
-            只在需要 fnOS 的那个分组里给缺省页，并说明原因；Web 参数在本地开发态
-            由卡片自己处理不可用提示。
+            所以不能按环境整体屏蔽——那样会把几个本来能用的面板一起换成缺省页。
+            独立 Web（网关托管但没有宿主桥）里授权目录的列表与取消授权仍走 Host
+            路由，卡片照常渲染（`SHOWS_AUTHORIZED_DIRECTORIES`），由卡片自己隐藏
+            无法操作的添加授权与打开入口；只有连网关都未托管（本地 `dsh web`）
+            时才给缺省页。Web 参数在本地开发态由卡片自己处理不可用提示。
           */}
-          {section === 'directories' && !HAS_FNOS_HOST_BRIDGE ? (
+          {section === 'directories' && !SHOWS_AUTHORIZED_DIRECTORIES ? (
             <DshEmpty
               className="dsh-fnos-config-empty"
               image={<FnosEmptyIllustration size={140} />}
@@ -136,7 +138,7 @@ export function FnosConfigDialog({ visible, onClose, t }: FnosConfigDialogProps)
               description={t('configEmptyDescription')}
             />
           ) : null}
-          {section === 'directories' && HAS_FNOS_HOST_BRIDGE ? <AuthorizedDirectoriesCard t={t} /> : null}
+          {section === 'directories' && SHOWS_AUTHORIZED_DIRECTORIES ? <AuthorizedDirectoriesCard t={t} /> : null}
           {section === 'plugins' ? <GatewayProxyCard t={t} /> : null}
           {section === 'web' ? <WebRuntimeCard t={t} /> : null}
           {section === 'runtime' ? <RuntimeStatusCard t={t} /> : null}

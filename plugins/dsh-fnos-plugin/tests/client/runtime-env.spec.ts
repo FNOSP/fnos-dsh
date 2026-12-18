@@ -20,14 +20,20 @@ function derive(domEnv: 'embedded' | 'standalone' | 'none', uaMarker: boolean): 
   standalone: boolean
   bridge: boolean
   showsFileMgr: boolean
+  gatewayHosted: boolean
+  authorizedDirectories: boolean
 } {
   const app = uaMarker && domEnv !== 'embedded'
+  const bridge = app || domEnv === 'embedded'
+  const gatewayHosted = domEnv !== 'none'
   return {
     app,
     embedded: domEnv === 'embedded',
     standalone: domEnv === 'standalone',
-    bridge: app || domEnv === 'embedded',
+    bridge,
     showsFileMgr: domEnv === 'embedded',
+    gatewayHosted,
+    authorizedDirectories: gatewayHosted || bridge,
   }
 }
 
@@ -75,5 +81,19 @@ describe('运行时环境四态', () => {
     expect(shows('standalone', false), 'NAS 独立浏览器').toBe(false)
     expect(shows('none', false), '本地独立 web').toBe(false)
     expect(shows('none', true), 'App 环境').toBe(false)
+  })
+
+  it('授权目录管理在网关托管或宿主桥可用时显示（独立 Web 也显示列表与取消授权）', () => {
+    /*
+      FNOS-072 反馈：独立 Web 下只是不能「添加授权」与「打开 NAS 目录」，
+      授权列表渲染与取消授权（走插件自己的 Host 路由）是正常的。因此授权
+      目录管理不能再按 `HAS_FNOS_HOST_BRIDGE` 门控，否则会把整块换成缺省页。
+      只有本地 `dsh web`（网关未托管且无宿主桥）才显示缺省页。
+    */
+    const shows = (dom: 'embedded' | 'standalone' | 'none', ua: boolean): boolean => derive(dom, ua).authorizedDirectories
+    expect(shows('embedded', false), 'NAS web 内嵌').toBe(true)
+    expect(shows('standalone', false), 'NAS 独立浏览器').toBe(true)
+    expect(shows('none', false), '本地独立 web').toBe(false)
+    expect(shows('none', true), 'App 环境（宿主桥兜底）').toBe(true)
   })
 })

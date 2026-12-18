@@ -5,7 +5,7 @@ description: 共享上传组件与 Semi 下拉主题修正、独立授权选择�
 status: in-progress
 owner: tnnevol
 planDate: 2026-12-18
-targetVersion: 10.1.7
+targetVersion: 10.1.8
 lastVerified: 2026-12-18
 ---
 
@@ -16,7 +16,7 @@ lastVerified: 2026-12-18
 | 计划编号 | PLAN-FNOS-072 |
 | 计划日期 | 2026-12-18 |
 | 对应需求 | [FNOS-072](/requirements/FNOS-072-web-params-and-authorized-picker) |
-| 计划状态 | 已完成（10.1.7 已构建 FPK 并在真实 NAS 升级验证；个别真机补验项见验收记录） |
+| 计划状态 | 实施中（10.1.7 已完成；10.1.8 补独立 Web 授权目录降级修复，待真机验收） |
 
 ## 技术分析
 
@@ -81,6 +81,12 @@ lastVerified: 2026-12-18
 - 真实 NAS 遗留：`dsh-web.env`（373B）与 `dsh-web.json`（250B）将在 10.1.7 应用中心升级时由新逻辑清理；验收时只读核对升级前内容与升级后菜单回填/文件内容。
 - 更新 `packages/fnos-gateway/tests/dsh-web-config.spec.ts` 中期待 `172.17.0.1`/`172.18.0.1` 的用例为「虚拟网卡地址被排除」，并新增旧 env 清理、显式保存过滤、物理 172 网段保留、主机名/带端口条目保留等用例；同步 FNOS-070 文档说明本次迁移。
 
+### 8. 独立 Web 授权目录降级（FNOS-072-08）
+
+- 根因：`FnosConfigDialog` 用 `HAS_FNOS_HOST_BRIDGE` 决定「授权目录」整组是渲染卡片还是缺省页；但授权列表、刷新与取消授权走的是插件自己的 Host 路由（`/plugins/dsh-fnos/authorized-directories*`），只要求页面由 fnOS 网关托管，不依赖宿主桥。独立 Web（新标签页直接打开 `/app/fn-deepseek-harness/`，`<base>` 命中但非 iframe）因此被过度屏蔽。
+- 改动：`runtime-env.ts` 新增 `SHOWS_AUTHORIZED_DIRECTORIES = IS_FNOS_GATEWAY_HOSTED || HAS_FNOS_HOST_BRIDGE`（后者兜底 App 环境）；`FnosConfigDialog` 的「授权目录」分组改用它判断缺省页/卡片。`AuthorizedDirectoriesCard` 的「添加授权」图标按钮包在 `HAS_FNOS_HOST_BRIDGE ? (...) : null` 中，独立 Web 隐藏；每行「打开」已由 `SHOWS_FILE_MANAGER_ENTRY`（仅内嵌 web）隐藏，取消授权与刷新不门控。通用组件 `FnosAuthorizedPicker` 头部的「新增授权」按钮改为 `showAuthorizeButton && HAS_FNOS_HOST_BRIDGE`，独立 Web 即使调用方传 `showAuthorizeButton` 也不出现；会话多选、工作区选择器在独立 Web 下仍可浏览与选择已授权目录。
+- 测试：更新 `config-dialog.spec.ts`（缺省页判据改为 `SHOWS_AUTHORIZED_DIRECTORIES`，新增独立 Web 卡片渲染与入口隐藏断言）、`runtime-env.spec.ts`（新增授权目录显示矩阵）、`web-runtime-card.spec.ts`（授权按钮条件改为 `showAuthorizeButton && HAS_FNOS_HOST_BRIDGE`）；真实 NAS 升级 10.1.8 后验证独立 Web 界面。
+
 ## 影响范围
 
 | 文件 | 变更 |
@@ -95,6 +101,8 @@ lastVerified: 2026-12-18
 | `packages/fnos-gateway/src/install-callback-helper/web-runtime-detect.ts` | 探测排除虚拟接口；升级清理 |
 | `packages/fnos-gateway/src/config/dsh-web-config.ts`、`dsh-web-files.ts` | 解析/校验过滤 Docker 地址 |
 | 测试、文档、索引、manifest、i18n | 见「验证」与 T06 |
+| `plugins/dsh-fnos-plugin/src/client/services/runtime-env.ts` | 新增 `SHOWS_AUTHORIZED_DIRECTORIES` 能力常量（FNOS-072-08） |
+| `plugins/dsh-fnos-plugin/tests/client/config-dialog.spec.ts`、`runtime-env.spec.ts`、`web-runtime-card.spec.ts` | 更新授权目录门控与授权按钮条件断言 |
 
 ## 任务分解
 
@@ -106,6 +114,7 @@ lastVerified: 2026-12-18
 | T04 | 工作区目录选择接入新选择器并更新相关测试 | 已完成 |
 | T05 | Docker/虚拟接口 IP 过滤：探测、解析、保存、升级清理与单测 | 已完成 |
 | T06 | 测试、全仓检查、文档与索引、版本 10.1.7、FPK 构建与真实 NAS 验收 | 已完成 |
+| T07 | 独立 Web 授权目录降级修复（卡片照常渲染、隐藏添加授权/打开入口）、测试与文档、10.1.8 真机验收 | 进行中 |
 
 ## 验证
 

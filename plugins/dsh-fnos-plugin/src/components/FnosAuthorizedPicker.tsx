@@ -41,7 +41,7 @@ import {
 import { listenFnosAppAuthResult } from '../client/services/app-auth.ts'
 import { pickAuthorizedDirectory } from '../client/services/authorized-directory-picker.ts'
 import { isFnosHosted } from '../client/services/environment.ts'
-import { IS_FNOS_WEB_RUNTIME, SHOWS_FILE_MANAGER_ENTRY } from '../client/services/runtime-env.ts'
+import { HAS_FNOS_HOST_BRIDGE, IS_FNOS_WEB_RUNTIME, SHOWS_FILE_MANAGER_ENTRY } from '../client/services/runtime-env.ts'
 import { openFnosEntry } from '../client/services/file-opener.ts'
 import { createTrimApp } from '../client/services/sdk.ts'
 import { FnosEmptyIllustration } from './FnosEmptyIllustration.tsx'
@@ -721,7 +721,8 @@ export function FnosAuthorizedPicker({
       {panelOnly ? null : <div aria-hidden="true" className="dsh-fnos-path-panel-material" />}
       <div className="dsh-fnos-path-panel-header">
         <span className="dsh-fnos-path-panel-title">{title ?? t('inputPickerTitle')}</span>
-        {showAuthorizeButton ? (
+        {/* 「新增授权」需要 fnOS 宿主桥，独立 Web 下隐藏不可操作的入口。 */}
+        {showAuthorizeButton && HAS_FNOS_HOST_BRIDGE ? (
           <Tooltip content={t('authorizeNewDirectory')}>
             <button
               type="button"

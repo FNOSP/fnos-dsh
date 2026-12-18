@@ -160,3 +160,20 @@ export const IS_FNOS_WEB_RUNTIME: boolean = !IS_FNOS_APP_ENV
  * 不依赖桥的推导。
  */
 export const SHOWS_FILE_MANAGER_ENTRY: boolean = IS_FNOS_EMBEDDED_WEB_ENV
+
+/**
+ * 是否显示授权目录管理（列表、刷新与取消授权）。
+ *
+ * 这些动作走插件自己的 Host 路由，**不依赖 fnOS 宿主桥**：
+ *
+ * | 环境 | 显示 | 说明 |
+ * | --- | --- | --- |
+ * | 内嵌 web / App | 是 | 宿主桥可用，添加/打开/取消授权全部可用 |
+ * | 独立 web（网关托管、无宿主桥） | 是 | 列表与取消授权走 Host 路由；添加授权与打开目录入口按宿主桥/内嵌判据隐藏 |
+ * | 本地 `dsh web`（网关未托管） | 否 | 没有 fnOS 授权数据来源，显示缺省页 |
+ *
+ * 早前这个门控写成 `HAS_FNOS_HOST_BRIDGE`，把独立 web 整块换成了缺省页；
+ * 实际在独立 web 下列表与取消授权都能正常工作。`|| HAS_FNOS_HOST_BRIDGE`
+ * 用于兜底 App 环境（宿主桥可用但网关未必注入 `<base>`）。
+ */
+export const SHOWS_AUTHORIZED_DIRECTORIES: boolean = IS_FNOS_GATEWAY_HOSTED || HAS_FNOS_HOST_BRIDGE

@@ -310,8 +310,9 @@ describe('FNOS-072 选择器组件、工作区入口与 Docker 可信地址过�
     expect(PICKER).toContain('onSelect?.({ path: entry.path')
     expect(PICKER).toContain('applySelectable')
     expect(PICKER).toContain('isPickerEntrySelectable')
-    // 授权按钮默认显示：只有显式 showAuthorizeButton 时才渲染。
-    expect(PICKER).toContain('{showAuthorizeButton ? (')
+    // 授权按钮默认显示：只有显式 showAuthorizeButton 且宿主桥可用（独立 Web 无桥）时才渲染。
+    expect(PICKER).toContain('{showAuthorizeButton && HAS_FNOS_HOST_BRIDGE ? (')
+    expect(PICKER).toContain('独立 Web 下隐藏不可操作的入口')
     // 关闭右键时不传 onContextMenu 且不挂长按监听。
     expect(PICKER).toContain('...(allowContextMenu ? { onContextMenu: handleContextMenu } : {})')
     expect(PICKER).toContain('if (!allowContextMenu) return')

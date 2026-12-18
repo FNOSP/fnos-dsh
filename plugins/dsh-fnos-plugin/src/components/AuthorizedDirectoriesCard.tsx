@@ -7,7 +7,7 @@ import { diagnosePickerResult, isPickerCancellation, isPickerNoSelection, logPic
 import { createTrimApp } from '../client/services/sdk.ts'
 import { IconifyIcon } from './IconifyIcon.tsx'
 import { createAuthState, listenFnosAppAuthResult, openFnosAppAuth, usesAppAuthFlow } from '../client/services/app-auth.ts'
-import { SHOWS_FILE_MANAGER_ENTRY } from '../client/services/runtime-env.ts'
+import { HAS_FNOS_HOST_BRIDGE, SHOWS_FILE_MANAGER_ENTRY } from '../client/services/runtime-env.ts'
 import { openFnosFileManager } from '../client/services/file-manager.ts'
 import {
   DirectoryRequestError,
@@ -569,17 +569,24 @@ export function AuthorizedDirectoriesCard({ t }: AuthorizedDirectoriesCardProps)
 
               `aria-label` 必须留：图标按钮没有可见文本，没有它读屏软件只会念「按钮」。
             */}
-            <DshTooltip content={t('add')}>
-              <button
-                type="button"
-                className="dsh-fnos-icon-button"
-                aria-label={t('add')}
-                disabled={busy || state.status === 'loading'}
-                onClick={() => { void addDirectory() }}
-              >
-                <IconifyIcon name="lucide:folder-plus" />
-              </button>
-            </DshTooltip>
+            {/*
+              「添加授权」需要 fnOS 宿主桥调起原生选择器。独立 Web（网关托管但
+              没有宿主桥）里这一步无法操作，直接隐藏入口；列表与取消授权仍走
+              Host 路由，照常可用。
+            */}
+            {HAS_FNOS_HOST_BRIDGE ? (
+              <DshTooltip content={t('add')}>
+                <button
+                  type="button"
+                  className="dsh-fnos-icon-button"
+                  aria-label={t('add')}
+                  disabled={busy || state.status === 'loading'}
+                  onClick={() => { void addDirectory() }}
+                >
+                  <IconifyIcon name="lucide:folder-plus" />
+                </button>
+              </DshTooltip>
+            ) : null}
             <DshTooltip content={t('refresh')}>
               <button
                 type="button"

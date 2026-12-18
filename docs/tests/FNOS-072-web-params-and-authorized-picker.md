@@ -6,7 +6,7 @@ requirement: /requirements/FNOS-072-web-params-and-authorized-picker
 plan: /plans/PLAN-FNOS-072-web-params-and-authorized-picker
 status: 通过（真机部分项待补验）
 owner: tnnevol
-targetVersion: 10.1.7
+targetVersion: 10.1.8
 lastVerified: 2026-12-18
 verifiedAt: 2026-12-18
 ---
@@ -53,6 +53,9 @@ verifiedAt: 2026-12-18
 | TC-072-20 | 07 | 解析/保存过滤与不误删 | 配置或 env 含 Docker 地址、物理 172 地址、`nas.example.test`、`localhost:5668`、`[fd00::1]` | `resolveDshWebConfig`、`validateDshWebConfigInput` | 解析结果、defaults、界面回填与保存后的配置均无 Docker 虚拟地址；物理 `172.16–31` 普通主机地址、主机名、带端口写法与 localhost 保留；有移除时产生告警 | P0 |
 | TC-072-21 | 07 | 真机升级清理与界面回填 | 真实 NAS 10.1.7 | 只读查看升级前 `dsh-web.env`/`dsh-web.json`，应用中心升级后检查文件、Web 参数回填与网关生效参数 | 文件不再含虚拟接口地址；可信访问地址输入框只显示真实网卡/域名；保存/重启正常；验收后恢复原配置 | P0 |
 | TC-072-22 | 01–07 | 包级与全仓检查 | 最终代码 | 各包 typecheck/test/build、eslint、`pnpm run check -- --all` | 全部通过并记录条数 | P0 |
+| TC-072-23 | 08 | 独立 Web 授权目录渲染与入口隐藏 | 真实 NAS 10.1.8 独立浏览器页面（非 iframe、网关托管） | 打开「飞牛设置 → 授权目录」 | 渲染授权目录卡片与目录列表（用户目录 + 应用共享目录），不显示「当前环境不支持」；无「添加授权」图标按钮；每行无「打开」，用户目录保留「取消授权」；「刷新」可用 | P0 |
+| TC-072-24 | 08 | 独立 Web 取消授权仍可用 | 真实 NAS 10.1.8 独立浏览器页面 | 在授权目录卡片点某用户目录「取消授权」→确认；再次刷新 | 请求走 Host 路由并完成，列表移除该目录且给出 Toast 结果；不依赖宿主桥。验证后若影响用户目录须恢复 | P1 |
+| TC-072-25 | 08 | 独立 Web 选择器头部无新增授权、本地开发态仍为缺省页 | 源码/单测 + 真实 NAS 10.1.8 | 检查 `FnosAuthorizedPicker` 头部条件与 `runtime-env` 显示矩阵；本地 `dsh web` 打开授权目录分组 | 独立 Web 选择器（如会话文件面板/工作区浮层）头部不显示「新增授权」；`none` 环境授权目录分组显示缺省页 | P1 |
 
 ## 执行结果
 
@@ -74,6 +77,11 @@ verifiedAt: 2026-12-18
 - **TC-072-16/17**：NAS 证书选择器高 420px、标题「选择证书」、无「新增授权」按钮；根目录节点全部 `disabled`（仅文件），展开后 `.zip` 等不匹配项为 `disabled`；根区域右键无自定义菜单。**未实际选中一个可用 `.pem` 证书完成读取**（当前已授权目录下无适配测试证书），记为待补验；读取错误分支由包级测试覆盖。
 - **TC-072-18~21**：升级前 `defaults.trustedHosts` 含 `172.18/172.19/172.20/172.21.0.1`、`dsh-web.env` 373B；升级后 `defaults.trustedHosts = "192.168.124.181,192.168.0.19"`、`env` 无 Docker 地址、`dsh-web.env` 285B，用户显式可信列表与监听地址/端口/publicUrl 保留，`warnings=[]`，界面「可信访问地址」回填无 Docker IP。
 - **TC-072-22**：包级与全仓 `pnpm run check -- --all` 27 任务通过（同前）。
+
+### 独立 Web 反馈修复（10.1.8 代码，2026-12-18）
+
+- 包级：`@tnnevol/dsh-fnos` typecheck 通过；`test` **65 文件 / 1021 条通过**（新增 `runtime-env.spec.ts` 授权目录显示矩阵 1 条、`config-dialog.spec.ts` 独立 Web 渲染与入口隐藏 1 条，另更新两处授权按钮条件断言）；`build` 通过。
+- 其余包本轮未改动；`pnpm run check -- --all` 结果见验收记录。
 
 ### 结论
 
