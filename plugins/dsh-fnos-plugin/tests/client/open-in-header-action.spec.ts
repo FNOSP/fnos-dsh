@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openFnosFileManager, type FileManagerSdk } from '../../src/client/services/file-manager.ts'
 
 /**
@@ -13,6 +13,14 @@ import { openFnosFileManager, type FileManagerSdk } from '../../src/client/servi
  * 3. 失败向上抛出，由组件转成可见提示。不回退到 DSH 原生打开逻辑——NAS 服务
  *    容器里没有 `xdg-open`，回退只会把错误藏起来。
  */
+const GATEWAY_BASE = 'http://nas.local:5666/app/fn-deepseek-harness/'
+
+function stubGateway(base = GATEWAY_BASE): void {
+  vi.stubGlobal('document', {
+    querySelector: (selector: string) => selector === 'base' ? { href: base } : null,
+  })
+}
+
 function sdk(options: Partial<FileManagerSdk> = {}): FileManagerSdk {
   return {
     isWeb: true,
@@ -32,6 +40,7 @@ afterEach(() => {
 })
 
 describe('fnOS 文件管理器调用', () => {
+  beforeEach(() => { stubGateway() })
   it('把工作目录原样交给 openFileManager', async () => {
     const opened: string[] = []
     await openFnosFileManager('/vol1/1000/project', factory(sdk({ openFileManager: async path => { opened.push(path) } })))
@@ -47,18 +56,28 @@ describe('fnOS 文件管理器调用', () => {
     expect(order).toEqual(['ready', 'open'])
   })
 
-  it('非 web carrier 时抛出而不是静默失败', async () => {
-    await expect(openFnosFileManager('/vol1/1000', factory(sdk({ isWeb: false }))))
-      .rejects.toThrow('web carrier')
+  it('NAS App（isWeb=false）可用，交给宿主移动端 API 打开', async () => {
+    const opened: string[] = []
+    await openFnosFileManager('/vol1/1000/project', factory(sdk({
+      isWeb: false,
+      openFileManager: async path => { opened.push(path) },
+    })))
+    expect(opened).toEqual(['/vol1/1000/project'])
   })
 
-  it('standalone web 时明确失败，不打开桌面', async () => {
+  it('NAS Web 网关独立页没有宿主桥，明确失败', async () => {
     /*
       独立浏览器页面没有宿主桥，`openFileManager` 不可用。曾试过用 `openURL`
       打开 fnOS 桌面首页，但那定位不到目标目录——用户点「打开」被丢回桌面，
-      比没有这个按钮更差。改为明确失败，界面侧按能力直接不渲染入口。
+      比没有这个按钮更差。改为明确失败，界面侧按环境直接不渲染入口。
     */
     await expect(openFnosFileManager('/vol1/1000', factory(sdk({ isStandaloneWeb: true }))))
+      .rejects.toThrow('fnos-open-unavailable')
+  })
+
+  it('非网关环境不提供 fnOS 文件管理器调用', async () => {
+    stubGateway('http://localhost:8070/')
+    await expect(openFnosFileManager('/vol1/1000', factory(sdk())))
       .rejects.toThrow('fnos-open-unavailable')
   })
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { APP_AUTH_CALLBACK_PATH, APP_AUTH_MESSAGE_TYPE, appAuthRedirectUri } from '../../src/client/services/app-auth.ts'
 
 /**
@@ -81,12 +81,14 @@ describe('standalone 授权链路', () => {
       `isWeb === false` 时 SDK 走了 mobile / 原生宿主分支，宿主 API 可用，
       换成授权页反而是错的。
     */
-    expect(picker).toContain('usesAppAuthFlow({ isWeb: sdk.isWeb, isStandaloneWeb: sdk.isStandaloneWeb })')
+    expect(picker).toContain('classifyFnosEnvironment({')
+    expect(picker).toContain('usesAppAuthFlow(environment)')
     expect(picker).toContain('openFnosAppAuth(')
     // 新增的中间态必须有对应返回，否则调用方会把它当成功。
     expect(picker).toContain("status: 'authorization-pending'")
     // 走授权页的那一支要排在直调之前。
     expect(picker.indexOf('usesAppAuthFlow(')).toBeLessThan(picker.indexOf('await sdk.pickSharedFile'))
+    expect(picker.indexOf('await sdk.ready()')).toBeLessThan(picker.indexOf('classifyFnosEnvironment({'))
   })
 
   it('两个调用方都处理了 authorization-pending，不会谎报成功', () => {
@@ -95,7 +97,8 @@ describe('standalone 授权链路', () => {
       用户什么都没确认却看到「已授权」。卡片与面板都必须显式返回。
     */
     const card = read('../../src/components/AuthorizedDirectoriesCard.tsx')
-    expect(card).toContain('usesAppAuthFlow()')
+    expect(card).toContain('classifyFnosEnvironment({')
+    expect(card).toContain('usesAppAuthFlow(resolved)')
     expect(card).toContain('listenFnosAppAuthResult')
 
     const picker = read('../../src/components/FnosAuthorizedPicker.tsx')
@@ -136,10 +139,10 @@ describe('独立浏览器页面：授权后列表必须刷新', () => {
     // 调用必然失败；给一个必然失败的入口比不渲染更差。
     const action = read('../../src/components/FnosOpenInHeaderAction.tsx')
     const actionCode = action.replace(/\/\*[\s\S]*?\*\//gu, '').replace(/\/\/.*$/gmu, '')
-    // 判据现在是 `SHOWS_FILE_MANAGER_ENTRY`（只在内嵌 web 为 true），与右键菜单
-    // 那一处共用同一个常量——早前各写各的式子，App 端出现一处显示一处隐藏。
-    expect(actionCode).toContain('SHOWS_FILE_MANAGER_ENTRY')
-    expect(actionCode).not.toContain('isFnosHosted()')
+    // 入口判据统一走 `showsFnosFileManagerEntry(environment)`，与右键菜单
+    // 那一处共用同一个 helper；宿主桥可用（NAS iframe / NAS App）即显示。
+    expect(actionCode).toContain('showsFnosFileManagerEntry(environment)')
+    expect(actionCode).not.toContain('SHOWS_FILE_MANAGER_ENTRY')
   })
 })
 
@@ -158,15 +161,8 @@ describe('独立页面：浏览入口一律不渲染', () => {
     ]
     for (const file of sources) {
       const code = read(file).replace(/\/\*[\s\S]*?\*\//gu, '').replace(/\/\/.*$/gmu, '')
-      /*
-        「打开」类入口的判据统一收在 `SHOWS_FILE_MANAGER_ENTRY` 里（宿主桥可用
-        且不是 App 端）。会话头部那个用的是更基础的 `HAS_FNOS_HOST_BRIDGE`。
-      */
-      /*
-        三处入口现在**共用同一个常量** `SHOWS_FILE_MANAGER_ENTRY`（只在内嵌 web
-        为 true）。早前各写各的式子，导致 App 端一个显示一个隐藏。
-      */
-      expect(code, file).toContain('SHOWS_FILE_MANAGER_ENTRY')
+      // 三处入口统一按统一环境判定：只有宿主桥可用（NAS iframe / NAS App）才渲染。
+      expect(code, file).toContain('showsFnosFileManagerEntry')
     }
   })
 })
@@ -179,7 +175,7 @@ describe('授权回调的订阅时机', () => {
       后列表一直是旧的。订阅必须和「打开授权页」写在一起。
     */
     const card = read('../../src/components/AuthorizedDirectoriesCard.tsx')
-    expect(card).toMatch(/usesAppAuthFlow\(\)[\s\S]{0,1600}listenFnosAppAuthResult/u)
+    expect(card).toMatch(/usesAppAuthFlow\(resolved\)[\s\S]{0,1600}listenFnosAppAuthResult/u)
     // 不许再出现「存 ref 等 effect」的写法。
     expect(card).not.toContain('pendingAuthState')
 
@@ -254,14 +250,14 @@ describe('独立页面的浏览入口：直接不渲染', () => {
       比没有这个按钮更差。因此不渲染。
     */
     /*
-      判据现在是 `SHOWS_FILE_MANAGER_ENTRY`（宿主桥可用 **且** 不是 App 端）：
-      App 端长按菜单里给「跳出去打开文件管理器」会把用户带离当前会话，所以也隐藏。
+      判据统一为 `showsFnosFileManagerEntry(environment)`：宿主桥可用（NAS iframe
+      与 NAS App）时显示，NAS Web 独立页与非网关环境隐藏。
     */
     const card = read('../../src/components/AuthorizedDirectoriesCard.tsx')
-    expect(card).toContain('SHOWS_FILE_MANAGER_ENTRY')
+    expect(card).toContain('showsFnosFileManagerEntry(environment)')
 
     const panel = read('../../src/components/FnosAuthorizedPicker.tsx')
-    expect(panel).toContain('SHOWS_FILE_MANAGER_ENTRY')
+    expect(panel).toContain('showsFnosFileManagerEntry(environment)')
   })
 
   it('服务层在 standalone 下明确失败，不再跳转到桌面', () => {
@@ -287,19 +283,26 @@ describe('SDK 标志语义：isWeb=false 时宿主 API 优先', () => {
       内嵌宿主那边。早前只看 DOM，在移动端容器里会误判成独立页面。
     */
     const auth = read('../../src/client/services/app-auth.ts')
-    expect(auth).toContain('sdk.isWeb && sdk.isStandaloneWeb')
-    // 不许退回纯 DOM 判据做主要判断。
-    expect(auth).toMatch(/if \(sdk !== undefined\) return sdk\.isWeb && sdk\.isStandaloneWeb/u)
+    expect(auth).toContain('usesAppAuthFlow(environment)')
+    // 判定集中在统一环境模块，授权入口不再自行拼接 SDK 标志。
+    expect(auth).not.toContain('sdk.isWeb && sdk.isStandaloneWeb')
+    const env = read('../../src/client/services/environment.ts')
+    expect(env).toMatch(/if \(!flags\.isWeb\) return 'nas-app'/u)
+    expect(env).toMatch(/return flags\.isStandaloneWeb \? 'nas-web' : 'nas-iframe'/u)
   })
 
   it('两个调用方都把 SDK 标志传进去', () => {
     const picker = read('../../src/client/services/authorized-directory-picker.ts')
     const card = read('../../src/components/AuthorizedDirectoriesCard.tsx')
+    expect(picker).toContain('classifyFnosEnvironment({')
+    expect(card).toContain('classifyFnosEnvironment({')
     for (const source of [picker, card]) {
-      expect(source).toContain('usesAppAuthFlow({ isWeb: sdk.isWeb, isStandaloneWeb: sdk.isStandaloneWeb })')
+      expect(source).toContain('isWeb: sdk.isWeb')
+      expect(source).toContain('isStandaloneWeb: sdk.isStandaloneWeb')
     }
     // 判据要在 sdk.ready() 之后——标志是 init 完成的产物。
-    expect(picker.indexOf('await sdk.ready()')).toBeLessThan(picker.indexOf('usesAppAuthFlow({'))
+    expect(picker.indexOf('await sdk.ready()')).toBeLessThan(picker.indexOf('classifyFnosEnvironment({'))
+    expect(card.indexOf('await sdk.ready()')).toBeLessThan(card.indexOf('classifyFnosEnvironment({'))
   })
 })
 
@@ -310,59 +313,50 @@ describe('SDK 标志语义：其余能力判据同步', () => {
       `isWeb === false` 被当成「没有宿主」，可那是 mobile / 原生宿主分支，
       能力恰恰在那边。统一改成「独立页面 = isWeb && isStandaloneWeb」。
     */
-    const fileManager = read('../../src/client/services/file-manager.ts')
-    expect(fileManager).toContain('sdk.isWeb && sdk.isStandaloneWeb')
-
-    const fileOpener = read('../../src/client/services/file-opener.ts')
-    expect(fileOpener).toContain('sdk.isWeb && sdk.isStandaloneWeb')
-
-    for (const name of ['language-sync', 'sdk-title', 'theme-bridge']) {
+    for (const name of ['file-manager', 'file-opener', 'language-sync', 'sdk-title', 'theme-bridge']) {
       // 剥掉注释再看：说明文字里会提到旧写法（解释为什么改），不算声明。
       const source = read(`../../src/client/services/${name}.ts`)
         .replace(/\/\*[\s\S]*?\*\//gu, '')
         .replace(/\/\/.*$/gmu, '')
-      // 不许再把 isWeb 与 isStandaloneWeb 或成一个短路条件。
+      // 所有能力统一走环境分类，不再各自按 SDK 标志拼短路条件。
+      expect(source, name).toContain('classifyFnosEnvironment({')
       expect(source, name).not.toContain('!sdk.isWeb || sdk.isStandaloneWeb')
+      expect(source, name).not.toContain('sdk.isWeb && sdk.isStandaloneWeb')
     }
   })
 })
 
-describe('宿主桥判据：isWeb=false 时能力在内嵌侧', () => {
-  it('三个标志组合的结论', () => {
+describe('宿主桥判据：统一环境模块是唯一来源', () => {
+  it('环境分类按 SDK 最终标志归入子环境，宿主桥只取决于分类结果', () => {
     /*
-      | isWeb | isStandaloneWeb | 含义 | 宿主桥 |
-      | true  | false           | iframe / 应用运行时 | 可用 |
-      | true  | true            | 独立浏览器页面      | 不可用 |
-      | false | 任意            | mobile / 原生宿主    | 可用 |
+      | isWeb | isStandaloneWeb | 子环境 | 宿主桥 |
+      | true  | false           | nas-iframe | 可用 |
+      | true  | true            | nas-web    | 不可用 |
+      | false | false           | nas-app    | 可用 |
 
-      第三行是关键：`isWeb === false` 时即便不是 iframe，能力也在内嵌宿主那边。
-      早前只看 DOM，把这类环境误判成「没有宿主桥」，右上角入口整个消失。
-
-      这里断言实现的三元表达式本身：`sdk.ts` 依赖 `@trimjs/web-app`，后者在
-      node 环境没有 `window`，直接 import 会抛。
+      环境识别模块不依赖 SDK（import sdk.ts 会形成循环），SDK 只由 runtime-env
+      延迟创建并 await ready；不存在按 UA 或 iframe 猜子环境的备用判据。
     */
-    const source = read('../../src/client/services/host-bridge.ts')
-    expect(source).toContain('return flags.isWeb ? !flags.isStandaloneWeb : true')
-    // 调用方不再用无参形式（那会退回 DOM 判据，丢掉 isWeb=false 这一支）。
-    const action = read('../../src/components/FnosOpenInHeaderAction.tsx')
-    expect(action).toMatch(/HAS_FNOS_HOST_BRIDGE|hasFnosHostBridge\(readSdkCapabilityFlags\(\)\)/u)
-    expect(action).not.toContain('hasFnosHostBridge()')
-  })
-
-  it('判断拆到独立模块，不形成循环依赖', () => {
-    // 早前把它写在 environment.ts 里并 import sdk.ts，与 sdk.ts → environment.ts
-    // 构成循环，整个模块加载失败（测试一条都跑不起来）。
     const env = read('../../src/client/services/environment.ts')
-    // 环境识别模块不依赖 SDK：import 了就会与 sdk.ts 形成循环。
     expect(env).not.toContain('createTrimApp')
     expect(env).not.toContain("from './sdk.ts'")
-    // 那里只有一个纯 DOM 的保守判据（仅供无法拿到 SDK 标志的场景）。
-    expect(env).toContain("return detectFnosEnvironment() === 'embedded'")
-    // 判断住在独立模块里，且**延迟**取 SDK：静态 import 会让 node 环境下
-    // import 本模块的代码直接抛 `window is not defined`。
-    const bridge = read('../../src/client/services/host-bridge.ts')
-    expect(bridge).toContain("from './environment.ts'")
-    expect(bridge).toContain("require('./sdk.ts')")
-    expect(bridge).not.toMatch(/^import[\s\S]{0,200}from '\.\/sdk\.ts'/mu)
+    expect(env).toContain("if (!flags.isWeb) return 'nas-app'")
+    expect(env).toContain("return environment === 'nas-iframe' || environment === 'nas-app'")
+    // 同步读 SDK 初始值的旧 host-bridge.ts 已删除。
+    expect(existsSync(new URL('../../src/client/services/host-bridge.ts', import.meta.url))).toBe(false)
+    // 调用方不再用同步读取或无参 DOM 兜底。
+    const action = read('../../src/components/FnosOpenInHeaderAction.tsx')
+    expect(action).toContain('showsFnosFileManagerEntry(environment)')
+    expect(action).not.toContain('hasFnosHostBridge()')
+    expect(action).not.toContain('readSdkCapabilityFlags')
+  })
+
+  it('环境判定与运行快照分层，运行快照等 ready 后才解析', () => {
+    const runtime = read('../../src/client/services/runtime-env.ts')
+    expect(runtime).toContain('await sdk.ready()')
+    expect(runtime).toContain('classifyGatewayEnvironment({ isWeb: sdk.isWeb, isStandaloneWeb: sdk.isStandaloneWeb })')
+    expect(runtime).toContain('if (!isFnosGatewayEnvironment())')
+    const hook = read('../../src/client/services/use-fnos-environment.ts')
+    expect(hook).toContain('useSyncExternalStore(subscribeFnosEnvironment, getFnosEnvironment')
   })
 })

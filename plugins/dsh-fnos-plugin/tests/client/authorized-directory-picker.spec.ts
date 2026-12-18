@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /**
  * 授权选择器的结果折叠。
@@ -16,8 +16,28 @@ import { describe, expect, it, vi } from 'vitest'
 
 const pickSharedFile = vi.fn()
 
+/** 统一环境判定第一层：`<base href="/app/...">` 表示网关环境。 */
+function stubGateway(base: string | undefined): void {
+  vi.stubGlobal('document', {
+    querySelector: (selector: string) => selector === 'base' && base !== undefined ? { href: base } : null,
+  })
+}
+
+const GATEWAY_BASE = 'http://nas.local:5666/app/fn-deepseek-harness/'
+
+beforeEach(() => {
+  // 正常情况下这些用例走宿主直调：网关环境 + SDK 就绪后为 NAS iframe。
+  stubGateway(GATEWAY_BASE)
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
 vi.mock('../../src/client/services/sdk.ts', () => ({
   createTrimApp: () => ({
+    isWeb: true,
+    isStandaloneWeb: false,
     ready: async () => undefined,
     pickSharedFile,
   }),
@@ -102,6 +122,25 @@ describe('FNOS-034 授权选择器：可观测性', () => {
     expect(source).toContain("logPickerSdkEvent('created'")
     expect(source).toContain("logPickerSdkValue('resolved'")
     expect(source).toContain("logPickerSdkValue('rejected'")
+  })
+})
+
+describe('FNOS-034 授权选择器：统一环境判定', () => {
+  it('非网关环境直接失败，不创建 SDK 也不调用 pickSharedFile', async () => {
+    stubGateway(undefined)
+    pickSharedFile.mockClear()
+    await expect(pickAuthorizedDirectory(options)).resolves.toMatchObject({
+      status: 'failed',
+      code: 'fnos-authorized-directory-request-failed',
+    })
+    expect(pickSharedFile).not.toHaveBeenCalled()
+  })
+
+  it('网关环境且 NAS iframe 时走宿主直调', async () => {
+    stubGateway(GATEWAY_BASE)
+    pickSharedFile.mockResolvedValueOnce({ data: ['/vol4/share'] })
+    await expect(pickAuthorizedDirectory(options)).resolves.toEqual({ status: 'picked', path: '/vol4/share' })
+    expect(pickSharedFile).toHaveBeenCalledOnce()
   })
 })
 

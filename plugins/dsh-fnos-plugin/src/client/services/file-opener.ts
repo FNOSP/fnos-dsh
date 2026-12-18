@@ -6,6 +6,8 @@
  * 调用方注入，本模块不 import `sdk.ts`，保证可以脱离 DOM 单测。
  */
 
+import { classifyFnosEnvironment, hasFnosHostBridge, isFnosGatewayEnvironment } from './environment.ts'
+
 /** 打开条目所需的 SDK 最小形状。 */
 export interface EntryOpenerSdk {
   readonly isWeb: boolean
@@ -18,8 +20,9 @@ export interface EntryOpenerSdk {
 /**
  * 打开一个 NAS 条目：目录走文件管理器，文件走 fnOS 的打开/预览能力。
  *
- * 只在 web carrier 就绪时调用：fnOS iframe 未连上宿主时 SDK 以 standalone
- * 模式启动，调用会静默无效。这里显式失败，由调用方转成可见提示，不回退到
+ * 先判断宏观是否为网关环境；非网关环境不创建 SDK。网关环境内等 SDK 就绪后
+ * 按统一环境分类：宿主桥只在 NAS iframe 与 NAS App 可用，NAS Web 网关独立页
+ * 没有宿主桥，必须显式失败。这里显式失败，由调用方转成可见提示，不回退到
  * DSH 原生打开——NAS 服务容器里没有桌面环境，回退只会把错误藏起来。
  *
  * 路径直接传给 fnOS，不由插件预检：面板展示的授权列表可能滞后于 fnOS 的
@@ -34,12 +37,18 @@ export async function openFnosEntry(
   kind: 'directory' | 'file',
   createSdk: () => EntryOpenerSdk,
 ): Promise<void> {
+  if (!isFnosGatewayEnvironment()) {
+    throw new Error('fnOS file opening is unavailable without the fnOS host bridge')
+  }
   const sdk = createSdk()
   await sdk.ready()
-  // 独立浏览器页面没有宿主桥：区分「SDK 未初始化」与「该环境不提供此能力」。
-  if (!sdk.isWeb) throw new Error('fnOS iframe SDK did not initialize its web carrier')
-  // `isWeb === false`（mobile / 原生宿主）时宿主 API 可用，不算「独立页面」。
-  if (sdk.isWeb && sdk.isStandaloneWeb) throw new Error('fnOS file opening is unavailable in a standalone browser page')
+  const environment = classifyFnosEnvironment({
+    isWeb: sdk.isWeb,
+    isStandaloneWeb: sdk.isStandaloneWeb,
+  })
+  if (!hasFnosHostBridge(environment)) {
+    throw new Error('fnOS file opening is unavailable without the fnOS host bridge')
+  }
   if (kind === 'directory') await sdk.openFileManager(path)
   else await sdk.openFile(path)
 }

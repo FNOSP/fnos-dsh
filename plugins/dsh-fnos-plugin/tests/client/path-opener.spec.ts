@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { installFnosPathOpener, type PathOpenerSdk } from '../../src/client/services/path-opener.ts'
 import { stubEmbeddedFnos, stubLocalDev, stubStandaloneFnos } from './fnos-env.ts'
 
-afterEach(() => { vi.unstubAllGlobals() })
+afterEach(() => { vi.unstubAllGlobals(); vi.resetModules() })
 
 function sdk(options: Partial<PathOpenerSdk> = {}): PathOpenerSdk {
   return {
@@ -70,27 +70,39 @@ describe('fnOS path opener', () => {
     dispose()
   })
 
-  it('uses the fnOS bridge inside an iframe even when the SDK reports standalone', async () => {
+  it('NAS App（isWeb=false）同样通过 fnOS 宿主打开路径', async () => {
     stubEmbeddedFnos()
     const original: string[] = []
     const opened: string[] = []
-    {
-      const workspaces = {
-        openPath: async (path: string) => { original.push(path) },
-      }
-      const dispose = installFnosPathOpener(workspaces, {
-        createSdk: () => sdk({
-          isStandaloneWeb: true,
-          openFile: async path => { opened.push(path) },
-        }),
-      })
-
-      await workspaces.openPath('/vol4/project/report.md')
-
-      expect(opened).toEqual(['/vol4/project/report.md'])
-      expect(original).toEqual([])
-      dispose()
+    const workspaces = {
+      openPath: async (path: string) => { original.push(path) },
     }
+    const dispose = installFnosPathOpener(workspaces, {
+      createSdk: () => sdk({
+        isWeb: false,
+        openFile: async path => { opened.push(path) },
+      }),
+    })
+    await workspaces.openPath('/vol4/project/report.md')
+    expect(opened).toEqual(['/vol4/project/report.md'])
+    expect(original).toEqual([])
+    dispose()
+  })
+
+  it('网关非 iframe（NAS Web 独立页）按 SDK 最终标志判定，无宿主桥明确失败', async () => {
+    // 环境不再按 window.parent/iframe 猜测：即使 DOM 像 iframe，SDK ready 后为
+    // NAS Web 独立页也按无宿主桥处理，不回退原生。
+    stubEmbeddedFnos()
+    const original: string[] = []
+    const workspaces = {
+      openPath: async (path: string) => { original.push(path) },
+    }
+    const dispose = installFnosPathOpener(workspaces, {
+      createSdk: () => sdk({ isStandaloneWeb: true }),
+    })
+    await expect(workspaces.openPath('/vol4/project/report.md')).rejects.toThrow(/fnOS/u)
+    expect(original).toEqual([])
+    dispose()
   })
 
   it('lets fnOS decide authorization instead of preflighting the plugin directory list', async () => {

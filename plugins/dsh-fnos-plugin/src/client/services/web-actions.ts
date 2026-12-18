@@ -9,15 +9,14 @@
  *
  * ## 可用性判据
  *
- * 刷新与重启都依赖应用网关 `/__fnos-gateway/...`，它只在 fnOS 宿主内存在。
- * 但它**不是**「是否在 iframe 里」——独立浏览器页面（非 iframe）同样经网关
- * 访问应用，只是没有宿主注入的 fnOS SDK。因此这里用「网关是否可达」判断，
- * 而不是 `window.parent !== window`。
+ * 刷新与重启都依赖应用网关 `/__fnos-gateway/...`，它只在网关环境存在。
+ * 判据是统一环境的宏观层：是否存在应用网关注入的 `<base href="/app/...">`；
+ * 非网关环境不提供这两个动作，不再按 iframe 或 SDK 标志细分。
  *
  * @module dsh-fnos/services/web-actions
  */
 
-import { isGatewayHosted } from './environment.ts'
+import { isFnosGatewayEnvironment } from './environment.ts'
 
 /** 下拉菜单里「刷新」「重启」两个动作的可用面。 */
 export interface FnosWebActions {
@@ -30,7 +29,7 @@ export interface FnosWebActions {
 /**
  * 网关控制地址。
  *
- * 应用被嵌在 fnOS 里时页面 `<base>` 指向 `/app/fn-deepseek-harness/`，
+ * 网关环境页面 `<base>` 指向 `/app/fn-deepseek-harness/`，
  * 直接用绝对路径 `/__fnos-gateway/...` 会打到宿主根而不是应用网关，因此要
  * 从 `<base>` 解出真实地址。
  * @param path - 以 `/` 开头的路径。
@@ -50,7 +49,7 @@ export function gatewayControlUrl(path: string): string {
  * @returns 供下拉菜单消费的动作集合。
  */
 export function getFnosWebActions(): FnosWebActions {
-  if (!isGatewayHosted()) return {}
+  if (!isFnosGatewayEnvironment()) return {}
   return {
     refresh: () => { globalThis.location.reload() },
     restart: async () => {

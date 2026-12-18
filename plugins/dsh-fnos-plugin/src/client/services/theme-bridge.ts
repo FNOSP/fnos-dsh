@@ -1,6 +1,7 @@
 /** fnOS theme bridge used after the DSH theme service has initialized. */
 
 import type { PlatformConfig } from '@trimjs/web-app'
+import { classifyFnosEnvironment, isFnosGatewayEnvironment } from './environment.ts'
 import { createTrimApp } from './sdk.ts'
 import { isFnosTheme, type FnosTheme } from '../../contracts/theme-contract.ts'
 import { log } from '../logger.ts'
@@ -59,18 +60,22 @@ export function createThemeBridge(): ThemeBridge {
     connectionStarted = true
 
     try {
+      if (!isFnosGatewayEnvironment()) {
+        if (generation === connectionGeneration) connectionStarted = false
+        return () => {}
+      }
       const sdk = createTrimApp()
       await sdk.ready()
       /*
-        **只有真正的独立浏览器页面才跳过主题桥。**
-
-        `isWeb === false` 表示 SDK 走了 mobile / 原生宿主分支（init 里检出
-        `flutter_inappwebview` 或 osConnector）——那时 `getPlatformConfig()`
-        与 `$on('os/theme')` 恰恰是可用的，跳过反而丢了跟随系统主题的能力。
-
-        早前写成 `!sdk.isWeb || sdk.isStandaloneWeb`，把这两件事混成一件事。
+        环境统一判定：非网关环境与 `nas-web` 没有可用的 fnOS 主题接口；
+        `nas-iframe` 订阅 `os/theme` 事件；`nas-app` 的移动端 API 只能读初始配置，
+        不支持 `$on('os/theme')`，因此只应用首次读到的主题、不订阅。
       */
-      if (sdk.isWeb && sdk.isStandaloneWeb) {
+      const environment = classifyFnosEnvironment({
+        isWeb: sdk.isWeb,
+        isStandaloneWeb: sdk.isStandaloneWeb,
+      })
+      if (environment !== 'nas-iframe' && environment !== 'nas-app') {
         if (generation === connectionGeneration) connectionStarted = false
         return () => {}
       }
@@ -78,6 +83,15 @@ export function createThemeBridge(): ThemeBridge {
       const config = await sdk.getPlatformConfig()
       if (generation !== connectionGeneration) return () => {}
       setTheme(themeFromConfig(config))
+      if (environment === 'nas-app') {
+        connectionStop = async () => {
+          if (connectionStop === null) return
+          connectionStop = null
+          connectionStarted = false
+          connectionGeneration += 1
+        }
+        return connectionStop
+      }
 
       const handleThemeEvent = (...values: unknown[]): void => {
         if (generation === connectionGeneration) setTheme(...values)

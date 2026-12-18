@@ -35,9 +35,10 @@ describe('FNOS-040-01 右键打开按条目类型分流', () => {
     expect(OPENER).toMatch(/else await sdk\.openFile\(path\)/u)
   })
 
-  it('carrier 未就绪时显式失败，不回退到 DSH 原生打开', () => {
-    expect(OPENER).toContain('sdk.isStandaloneWeb')
-    expect(OPENER).toContain("throw new Error('fnOS iframe SDK did not initialize its web carrier')")
+  it('宿主桥不可用时显式失败，不回退到 DSH 原生打开', () => {
+    // 非网关或 NAS Web 独立页没有宿主桥：统一显式报错，不回落原生打开。
+    expect(OPENER).toContain('hasFnosHostBridge(environment)')
+    expect(OPENER).toContain("throw new Error('fnOS file opening is unavailable without the fnOS host bridge')")
   })
 
   it('打开失败给出可见提示，不静默吞掉', () => {

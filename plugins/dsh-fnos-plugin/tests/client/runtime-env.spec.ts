@@ -1,99 +1,102 @@
-/**
- * 运行时环境常量：三个互斥判断必须覆盖全部标志组合。
- *
- * 这张表是本仓库历史上两次线上问题的根源——只看 DOM 导致 App 环境入口消失、
- * mobile 被误判成独立页面把宿主 API 换成授权页。用表驱动断言把四种组合钉死。
- */
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 /**
- * 复刻模块里的推导规则。
- *
- * **判据是两套而不是一套**：
- * - 「在不在 iframe 里」用 DOM（同步可得）
- * - 「是不是 App」用 User-Agent 的 `FNAppVer/` 标记（SDK 的 `isWeb` 要等异步
- *   `init()` 才更新，模块加载时读它永远是初始值 `true`）
+ * 运行时环境快照：网关内子环境必须等 `await sdk.ready()` 之后按 SDK 最终标志
+ * 分类，不能用初始值或 UA/iframe 猜测。非网关环境不创建 SDK。
  */
-function derive(domEnv: 'embedded' | 'standalone' | 'none', uaMarker: boolean): {
-  app: boolean
-  embedded: boolean
-  standalone: boolean
-  bridge: boolean
-  showsFileMgr: boolean
-  gatewayHosted: boolean
-  authorizedDirectories: boolean
-} {
-  const app = uaMarker && domEnv !== 'embedded'
-  const bridge = app || domEnv === 'embedded'
-  const gatewayHosted = domEnv !== 'none'
-  return {
-    app,
-    embedded: domEnv === 'embedded',
-    standalone: domEnv === 'standalone',
-    bridge,
-    showsFileMgr: domEnv === 'embedded',
-    gatewayHosted,
-    authorizedDirectories: gatewayHosted || bridge,
-  }
+
+const BASE = 'http://nas.local:5666/app/fn-deepseek-harness/'
+
+function stubBase(baseHref: string | undefined): void {
+  vi.stubGlobal('document', {
+    querySelector: (selector: string) => selector === 'base' && baseHref !== undefined ? { href: baseHref } : null,
+  })
 }
 
-describe('运行时环境四态', () => {
-  it('每种环境只命中一个判断', () => {
-    /*
-      注意「NAS 独立浏览器」与「本地独立 web」都落在 `standalone` 这个分类里——
-      `detectFnosEnvironment` 用网关的 `<base href>` 区分它们，但两者的**能力**
-      完全一样（都没有宿主桥）。所以这里断言的是「不会同时命中两个」，而不是
-      「四个各占一个」。
-    */
-    const combos: Array<{ dom: 'embedded' | 'standalone' | 'none', ua: boolean, label: string }> = [
-      { dom: 'embedded', ua: false, label: 'NAS 内嵌 iframe' },
-      { dom: 'standalone', ua: false, label: 'NAS 独立浏览器' },
-      { dom: 'none', ua: false, label: '本地独立 web' },
-      { dom: 'none', ua: true, label: 'App' },
-    ]
-    for (const { dom, ua, label } of combos) {
-      const r = derive(dom, ua)
-      const hits = [r.app, r.embedded, r.standalone].filter(Boolean).length
-      expect(hits, `${label} 不能同时命中两个分类`).toBeLessThanOrEqual(1)
+async function load() {
+  vi.resetModules()
+  return import('../../src/client/services/runtime-env.ts')
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.resetModules()
+})
+
+describe('resolveFnosEnvironment', () => {
+  it('非网关环境直接返回 non-gateway 且不创建 SDK', async () => {
+    stubBase(undefined)
+    const env = await load()
+    const createSdk = vi.fn()
+    await expect(env.resolveFnosEnvironment(createSdk)).resolves.toBe('non-gateway')
+    expect(createSdk).not.toHaveBeenCalled()
+    expect(env.getFnosEnvironment()).toBe('non-gateway')
+  })
+
+  it('网关 iframe：等 ready 后读到 isWeb=true, isStandaloneWeb=false → nas-iframe', async () => {
+    stubBase(BASE)
+    const env = await load()
+    const sdk = {
+      isWeb: true,
+      isStandaloneWeb: false,
+      ready: vi.fn(async () => {
+        // 模拟真实 SDK：ready 前是初始值，ready 后才更新最终标志。
+        sdk.isWeb = true
+        sdk.isStandaloneWeb = false
+      }),
     }
-    // App 与内嵌 web 必须各自唯一命中，这两类是能力分化的关键。
-    expect(derive('none', true).app).toBe(true)
-    expect(derive('embedded', false).embedded).toBe(true)
+    await expect(env.resolveFnosEnvironment(() => sdk)).resolves.toBe('nas-iframe')
+    expect(sdk.ready).toHaveBeenCalledOnce()
+    expect(env.getFnosEnvironment()).toBe('nas-iframe')
   })
 
-  it('宿主桥在 App 与内嵌 web 可用，独立页面不可用', () => {
-    expect(derive('none', true).bridge, 'App').toBe(true)
-    expect(derive('embedded', false).bridge, '内嵌 iframe').toBe(true)
-    expect(derive('standalone', false).bridge, 'NAS 独立浏览器').toBe(false)
-    expect(derive('none', false).bridge, '本地独立 web').toBe(false)
+  it('网关 App：ready 后 isWeb=false → nas-app（不被初始 isWeb=true 误判成 iframe）', async () => {
+    stubBase(BASE)
+    const env = await load()
+    const sdk = {
+      // 初始值模拟 SDK 构造：isWeb=true
+      isWeb: true as boolean,
+      isStandaloneWeb: false,
+      ready: async () => { sdk.isWeb = false },
+    }
+    const resolving = env.resolveFnosEnvironment(() => sdk)
+    // ready 完成前未解析，不能提前给出错误环境。
+    expect(env.getFnosEnvironment()).toBeUndefined()
+    await expect(resolving).resolves.toBe('nas-app')
+    expect(env.getFnosEnvironment()).toBe('nas-app')
   })
 
-  it('「打开文件管理器」入口只在内嵌 web 显示', () => {
-    /*
-      App 端没有文件管理器窗口的概念，跳出去会把用户带离当前会话；独立 web 没有
-      宿主桥，调用必然失败。所以三处入口都只在 NAS 内嵌 web 出现。
-
-      **注意这里用的是 `embedded` 而不是 `bridge`**：早前判据写成「有宿主桥」，
-      而 DOM 兜底时独立 web 也可能被判成有桥，于是 App 端一处显示一处隐藏。
-    */
-    const shows = (dom: 'embedded' | 'standalone' | 'none', ua: boolean): boolean => derive(dom, ua).showsFileMgr
-    expect(shows('embedded', false), 'NAS web 内嵌').toBe(true)
-    expect(shows('standalone', false), 'NAS 独立浏览器').toBe(false)
-    expect(shows('none', false), '本地独立 web').toBe(false)
-    expect(shows('none', true), 'App 环境').toBe(false)
+  it('网关 NAS Web 独立页：ready 后 isWeb=true, isStandaloneWeb=true → nas-web', async () => {
+    stubBase(BASE)
+    const env = await load()
+    const sdk = {
+      isWeb: true,
+      isStandaloneWeb: false as boolean,
+      ready: async () => { sdk.isStandaloneWeb = true },
+    }
+    await expect(env.resolveFnosEnvironment(() => sdk)).resolves.toBe('nas-web')
   })
 
-  it('授权目录管理在网关托管或宿主桥可用时显示（独立 Web 也显示列表与取消授权）', () => {
-    /*
-      FNOS-072 反馈：独立 Web 下只是不能「添加授权」与「打开 NAS 目录」，
-      授权列表渲染与取消授权（走插件自己的 Host 路由）是正常的。因此授权
-      目录管理不能再按 `HAS_FNOS_HOST_BRIDGE` 门控，否则会把整块换成缺省页。
-      只有本地 `dsh web`（网关未托管且无宿主桥）才显示缺省页。
-    */
-    const shows = (dom: 'embedded' | 'standalone' | 'none', ua: boolean): boolean => derive(dom, ua).authorizedDirectories
-    expect(shows('embedded', false), 'NAS web 内嵌').toBe(true)
-    expect(shows('standalone', false), 'NAS 独立浏览器').toBe(true)
-    expect(shows('none', false), '本地独立 web').toBe(false)
-    expect(shows('none', true), 'App 环境（宿主桥兜底）').toBe(true)
+  it('通知订阅者并在 resolve 后复用结果，不重复初始化 SDK', async () => {
+    stubBase(BASE)
+    const env = await load()
+    const createSdk = vi.fn(() => ({ isWeb: true, isStandaloneWeb: false, ready: async () => undefined }))
+    const seen: Array<string | undefined> = []
+    const off = env.subscribeFnosEnvironment(() => { seen.push(env.getFnosEnvironment()) })
+
+    await env.resolveFnosEnvironment(createSdk)
+    await env.resolveFnosEnvironment(createSdk)
+    expect(createSdk).toHaveBeenCalledOnce()
+    expect(seen).toEqual(['nas-iframe'])
+    off()
+  })
+
+  it('ready 失败时清除进行中状态，允许重试', async () => {
+    stubBase(BASE)
+    const env = await load()
+    const failing = { isWeb: true, isStandaloneWeb: false, ready: async () => { throw new Error('init failed') } }
+    await expect(env.resolveFnosEnvironment(() => failing)).rejects.toThrow('init failed')
+    await expect(env.resolveFnosEnvironment(() => ({ isWeb: false, isStandaloneWeb: false, ready: async () => undefined }))).resolves.toBe('nas-app')
+    expect(env.getFnosEnvironment()).toBe('nas-app')
   })
 })

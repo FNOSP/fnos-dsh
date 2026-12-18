@@ -1,6 +1,7 @@
 /** Mirror DSH's browser title into the fnOS host page title. */
 
 import { log } from '../logger.ts'
+import { classifyFnosEnvironment, isFnosGatewayEnvironment } from './environment.ts'
 
 export const FNOS_PAGE_TITLE = 'DeepSeek Harness'
 
@@ -20,10 +21,9 @@ export function installFnosPageTitle(
   createSdk: () => FnosPageTitleSdk,
   titleDocument: TitleDocument | undefined = typeof document === 'undefined' ? undefined : document,
 ): () => void {
+  if (titleDocument === undefined) return () => undefined
+  if (!isFnosGatewayEnvironment()) return () => undefined
   const sdk = createSdk()
-  /* `isWeb === false` 是 mobile / 原生宿主，能力仍在内嵌侧，不能跳过。 */
-  if (!sdk.isWeb) return () => undefined
-  if (sdk.isStandaloneWeb || titleDocument === undefined) return () => undefined
 
   let active = true
   let lastTitle: string | undefined
@@ -41,6 +41,12 @@ export function installFnosPageTitle(
 
   void sdk.ready().then(() => {
     if (!active) return
+    /* 标题桥只在 NAS iframe 可用：NAS App/独立页与网关外都没有宿主标题接口。 */
+    const environment = classifyFnosEnvironment({
+      isWeb: sdk.isWeb,
+      isStandaloneWeb: sdk.isStandaloneWeb,
+    })
+    if (environment !== 'nas-iframe') return
     syncTitle()
     if (typeof MutationObserver === 'undefined') return
     observer = new MutationObserver(syncTitle)

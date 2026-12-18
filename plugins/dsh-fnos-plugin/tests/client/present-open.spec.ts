@@ -25,6 +25,8 @@ describe('fnOS presented-file opener', () => {
     const fetcher = vi.fn<typeof fetch>()
     vi.stubGlobal('fetch', fetcher)
     const dispose = installFnosPresentedOpen(() => ({
+      isWeb: true,
+      isStandaloneWeb: false,
       ready: async () => undefined,
       openFile: async () => undefined,
       openFileManager: async () => undefined,
@@ -47,6 +49,8 @@ describe('fnOS presented-file opener', () => {
     vi.stubGlobal('fetch', original)
     const opened: string[] = []
     const dispose = installFnosPresentedOpen(() => ({
+      isWeb: true,
+      isStandaloneWeb: false,
       ready: async () => undefined,
       openFile: async path => { opened.push(path) },
       openFileManager: async () => undefined,
@@ -69,6 +73,8 @@ describe('fnOS presented-file opener', () => {
     vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => Response.json({ path: '/vol1/project' })))
     const managerOpened: string[] = []
     const dispose = installFnosPresentedOpen(() => ({
+      isWeb: true,
+      isStandaloneWeb: false,
       ready: async () => undefined,
       openFile: async () => undefined,
       openFileManager: async path => { managerOpened.push(path) },
@@ -86,6 +92,8 @@ describe('fnOS presented-file opener', () => {
     const fetcher = vi.fn<typeof fetch>(async () => Response.json({ ok: true }))
     vi.stubGlobal('fetch', fetcher)
     const dispose = installFnosPresentedOpen(() => ({
+      isWeb: true,
+      isStandaloneWeb: false,
       ready: async () => undefined,
       openFile: async () => undefined,
       openFileManager: async () => undefined,

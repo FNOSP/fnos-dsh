@@ -40,8 +40,8 @@ import {
 } from '../client/services/authorized-directories-client.ts'
 import { listenFnosAppAuthResult } from '../client/services/app-auth.ts'
 import { pickAuthorizedDirectory } from '../client/services/authorized-directory-picker.ts'
-import { isFnosHosted } from '../client/services/environment.ts'
-import { HAS_FNOS_HOST_BRIDGE, IS_FNOS_WEB_RUNTIME, SHOWS_FILE_MANAGER_ENTRY } from '../client/services/runtime-env.ts'
+import { hasFnosHostBridge, isFnosGatewayEnvironment, showsFnosFileManagerEntry } from '../client/services/environment.ts'
+import { useFnosEnvironment } from '../client/services/use-fnos-environment.ts'
 import { openFnosEntry } from '../client/services/file-opener.ts'
 import { createTrimApp } from '../client/services/sdk.ts'
 import { FnosEmptyIllustration } from './FnosEmptyIllustration.tsx'
@@ -271,6 +271,10 @@ export function FnosAuthorizedPicker({
   disabled = false,
   panelOnly = false,
 }: FnosAuthorizedPickerProps): React.ReactNode {
+  const environment = useFnosEnvironment()
+  const hasBridge = hasFnosHostBridge(environment)
+  const showsFileManagerEntry = showsFnosFileManagerEntry(environment)
+
   const panelRef = useRef<HTMLDivElement>(null)
   const [treeData, setTreeData] = useState<PickerTreeNode[]>([])
   const entries = useRef(new Map<string, AuthorizedEntry>())
@@ -288,7 +292,7 @@ export function FnosAuthorizedPicker({
     y: number
   } | undefined>()
   const menuRef = useRef<HTMLDivElement>(null)
-  /** 树的容器：App 端长按监听挂在它上面。 */
+  /** 树的容器：NAS App 的长按监听挂在它上面。 */
   const treeRef = useRef<HTMLDivElement>(null)
   // 删除目标独立存一份：Popconfirm 确认时菜单可能已卸载，不能依赖 state。
   const deleteTargetRef = useRef<{ path: string, semanticPath: string } | undefined>(undefined)
@@ -393,7 +397,7 @@ export function FnosAuthorizedPicker({
    */
   const authorizeDirectory = useCallback(async () => {
     if (authorizing) return
-    if (!isFnosHosted()) {
+    if (!isFnosGatewayEnvironment()) {
       Toast.warning({ content: t('authorizeUnsupportedHere') })
       return
     }
@@ -474,7 +478,7 @@ export function FnosAuthorizedPicker({
   */
   useEffect(() => {
     if (!allowContextMenu) return
-    if (IS_FNOS_WEB_RUNTIME) return
+    if (environment !== 'nas-app') return
     const root = treeRef.current
     if (root === null) return
 
@@ -527,7 +531,7 @@ export function FnosAuthorizedPicker({
       root.removeEventListener('touchmove', onTouchMove)
       root.removeEventListener('touchend', onTouchEnd)
     }
-  }, [allowContextMenu])
+  }, [allowContextMenu, environment])
 
   /*
     **菜单渲染后再按实测尺寸校正一次位置。**
@@ -722,7 +726,7 @@ export function FnosAuthorizedPicker({
       <div className="dsh-fnos-path-panel-header">
         <span className="dsh-fnos-path-panel-title">{title ?? t('inputPickerTitle')}</span>
         {/* 「新增授权」需要 fnOS 宿主桥，独立 Web 下隐藏不可操作的入口。 */}
-        {showAuthorizeButton && HAS_FNOS_HOST_BRIDGE ? (
+        {showAuthorizeButton && hasBridge ? (
           <Tooltip content={t('authorizeNewDirectory')}>
             <button
               type="button"
@@ -791,7 +795,7 @@ export function FnosAuthorizedPicker({
           role="menu"
           aria-label={t('createFolder')}
         >
-          {SHOWS_FILE_MANAGER_ENTRY && (
+          {showsFileManagerEntry && (
             <button
               type="button"
               className="dsh-fnos-path-context-item"

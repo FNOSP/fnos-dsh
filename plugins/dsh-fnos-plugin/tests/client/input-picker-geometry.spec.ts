@@ -729,13 +729,14 @@ describe('选择面板：非 fnOS 环境不发起授权', () => {
       授权只能由用户在 fnOS 主程序里逐级确认；本地 `dsh web` 这类环境里这条链路
       根本不存在——继续执行只会打开一个打不开的新标签页。
 
-      判据用 `isFnosHosted()` 而不是「有没有宿主桥」：**独立浏览器页面同样属于
-      fnOS 应用**，只是没有桥，那条路要走 `openAppAuth` 授权页，是正常流程。
+      判据用 `isFnosGatewayEnvironment()`（是否是网关环境）而不是「有没有宿主桥」：
+      **NAS Web 独立页同样属于网关环境**，只是没有桥，那条路要走 `openAppAuth`
+      授权页，是正常流程。
     */
     const body = PICKER.slice(PICKER.indexOf('const authorizeDirectory = useCallback'))
-    expect(body).toContain('isFnosHosted()')
+    expect(body).toContain('isFnosGatewayEnvironment()')
     // 守卫必须在唤起选择器之前 return。
-    const guardAt = body.indexOf('if (!isFnosHosted())')
+    const guardAt = body.indexOf('if (!isFnosGatewayEnvironment())')
     const pickAt = body.indexOf('pickAuthorizedDirectory(')
     expect(guardAt).toBeGreaterThan(-1)
     expect(pickAt).toBeGreaterThan(guardAt)

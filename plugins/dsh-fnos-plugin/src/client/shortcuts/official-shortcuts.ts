@@ -33,7 +33,7 @@
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { configDialogStore } from '../config-dialog-store.ts'
-import { isFnosHosted } from '../services/environment.ts'
+import { isFnosGatewayEnvironment } from '../services/environment.ts'
 import type { FnosLocaleKey } from '../locales.ts'
 
 type Translate = (key: FnosLocaleKey) => string
@@ -86,7 +86,7 @@ export function registerOfficialShortcuts(ctx: ClientContext, t: Translate): () 
     regions: ['page', 'editable'],
     modals: [],
     resolve: ({ modal }) => {
-      if (!isFnosHosted()) return { status: 'pass' }
+      if (!isFnosGatewayEnvironment()) return { status: 'pass' }
       if (modal !== null) return { status: 'blocked', reason: 'modal' }
       return { status: 'handled', run: () => { configDialogStore.set(true) } }
     },

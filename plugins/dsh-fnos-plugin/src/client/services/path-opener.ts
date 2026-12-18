@@ -1,7 +1,6 @@
-/** Route DSH's existing path-open action through the fnOS iframe bridge. */
+/** Route DSH's existing path-open action through the fnOS gateway host bridge. */
 
-import { isFnosHosted } from './environment.ts'
-import { fnosHostBridgeAvailable } from './host-bridge.ts'
+import { classifyFnosEnvironment, hasFnosHostBridge, isFnosGatewayEnvironment } from './environment.ts'
 
 export interface PathOpenerWorkspaces {
   openPath(path: string): Promise<void>
@@ -32,8 +31,9 @@ const defaultMessages: Record<PathOpenerMessageKey, string> = {
 
 /**
  * Decorate the public DSH workspaces service and return a lifecycle disposer.
- * 只有**不在 fnOS 里**（本地开发）才保留 DSH 原生 opener；fnOS 下无论内嵌还是
- * 独立浏览器页面，都不回落到 xdg-open——NAS 容器里没有它。
+ * 只有非网关环境（本地开发/直连 DSH Web）才保留 DSH 原生 opener；网关环境内
+ * 无论 NAS iframe、NAS App 还是 NAS Web 独立页，都不回落到 xdg-open——NAS
+ * 容器里没有它。
  */
 export function installFnosPathOpener(
   workspaces: PathOpenerWorkspaces,
@@ -51,6 +51,12 @@ export function installFnosPathOpener(
   })()
 
   const wrappedOpenPath = async (path: string): Promise<void> => {
+    // 非网关环境（本地开发/直连 DSH Web）：不创建 fnOS SDK，直接保留原生行为。
+    if (!isFnosGatewayEnvironment()) {
+      await originalOpenPath.call(workspaces, path)
+      return
+    }
+
     let sdk: PathOpenerSdk
     try {
       sdk = await getSdk()
@@ -58,32 +64,17 @@ export function installFnosPathOpener(
       throw new Error(message('pathOpenUnavailable'), { cause: error })
     }
 
-    /*
-      回落原生只在「根本不在 fnOS 里」时成立（本地 `dsh web` 开发）。
-      独立浏览器页面**是** fnOS 应用，但宿主桥不可用；此时回落到原生 opener 会
-      在 NAS 上跑 `xdg-open`——容器里没有这个命令，用户看到的是一个与真实原因
-      无关的失败。这种情况必须走下面的明确报错。
-    */
-    if (!isFnosHosted()) {
-      await originalOpenPath.call(workspaces, path)
-      return
-    }
-
     try {
       /*
         Never fall back to DSH's native opener inside fnOS. That opener runs
         xdg-open in the NAS service container, where the command is absent.
-        独立浏览器页面同样在这里失败：没有宿主桥，`openFile` 不可能成功。
+        环境统一判定：SDK 就绪后按网关子环境判断宿主桥是否可用。
       */
-      /*
-        这里**必须实时判断**，不能读 `runtime-env.ts` 的静态常量：本模块是「执行
-        一次操作」的运行时函数，调用发生在用户点下去那一刻；而静态常量在模块加载
-        时就固定了，测试里改环境标志后它不会跟随（实测三条用例因此失败）。
-
-        静态常量适合**渲染分支**（页面加载时定一次、之后不变），不适合运行时守卫。
-      */
-      if (!fnosHostBridgeAvailable()) throw new Error('Opening files requires the fnOS app')
-      if (!sdk.isWeb) throw new Error('fnOS iframe SDK did not initialize its web carrier')
+      const environment = classifyFnosEnvironment({
+        isWeb: sdk.isWeb,
+        isStandaloneWeb: sdk.isStandaloneWeb,
+      })
+      if (!hasFnosHostBridge(environment)) throw new Error('Opening files requires the fnOS app')
       // The SDK is the authority for opening a path. Do not preflight against
       // the plugin's displayed authorization roots: the list is intended for
       // browsing and selecting paths, but it can lag behind fnOS ACL state or
@@ -124,23 +115,8 @@ export function installFnosRemotePathOpener(
     request: { path: string },
     signal?: AbortSignal,
   ): Promise<unknown> => {
-    // 不在 fnOS 里（本地开发）：保留 DSH 原生行为。
-    if (!isFnosHosted()) return originalOpenWorkspacePath.call(remote, request, signal)
-
-    /*
-      在 fnOS 里但没有宿主桥（独立浏览器页面）：**不回落原生**。
-      回落会在 NAS 服务容器里跑 `xdg-open`，那里没有桌面环境，失败信息与真实
-      原因无关。给一条能指导用户的错误，比一个查不出所以然的系统错误有用。
-    */
-    if (!fnosHostBridgeAvailable()) {
-      return {
-        ok: false,
-        error: {
-          code: 'gateway/internal',
-          message: 'Opening files requires the fnOS app; open this session inside fnOS.',
-        },
-      }
-    }
+    // 非网关环境（本地开发/直连 DSH Web）：保留 DSH 原生行为。
+    if (!isFnosGatewayEnvironment()) return originalOpenWorkspacePath.call(remote, request, signal)
 
     let sdk: PathOpenerSdk
     try {
@@ -150,7 +126,16 @@ export function installFnosRemotePathOpener(
     }
 
     try {
-      if (!sdk.isWeb) throw new Error('fnOS iframe SDK did not initialize its web carrier')
+      const environment = classifyFnosEnvironment({
+        isWeb: sdk.isWeb,
+        isStandaloneWeb: sdk.isStandaloneWeb,
+      })
+      if (!hasFnosHostBridge(environment)) {
+        return {
+          ok: false,
+          error: { code: 'gateway/internal', message: 'Opening files requires the fnOS app; open this session inside fnOS.' },
+        }
+      }
       await sdk.openFile(request.path)
       return { ok: true, value: { opened: true } }
     } catch (error) {

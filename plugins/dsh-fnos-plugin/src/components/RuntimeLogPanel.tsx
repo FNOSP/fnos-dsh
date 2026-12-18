@@ -23,7 +23,8 @@ import type { FnosLocaleKey } from '../client/locales.ts'
 import { fetchRuntimeLogs } from '../client/services/runtime-status-client.ts'
 import { notifyFailure } from '../client/notify.ts'
 import { openFnosFileManager } from '../client/services/file-manager.ts'
-import { hasFnosHostBridge } from '../client/services/environment.ts'
+import { showsFnosFileManagerEntry } from '../client/services/environment.ts'
+import { useFnosEnvironment } from '../client/services/use-fnos-environment.ts'
 import { createTrimApp } from '../client/services/sdk.ts'
 import { RUNTIME_LOG_DEFAULT_LIMIT, RUNTIME_LOG_MAX_LIMIT, type RuntimeLogEntry, type RuntimeLogLevel } from '../contracts/runtime-status-contract.ts'
 import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso'
@@ -77,6 +78,8 @@ function clock(at: number): string {
  * @returns 面板元素。
  */
 export function RuntimeLogPanel({ t }: RuntimeLogPanelProps): React.ReactNode {
+  const environment = useFnosEnvironment()
+  const canOpenLogDirectory = showsFnosFileManagerEntry(environment)
   const [entries, setEntries] = useState<readonly RuntimeLogEntry[]>([])
   const [level, setLevel] = useState<'all' | RuntimeLogLevel>('all')
   const [query, setQuery] = useState('')
@@ -124,10 +127,10 @@ export function RuntimeLogPanel({ t }: RuntimeLogPanelProps): React.ReactNode {
   /**
    * 打开日志目录（fnOS 文件管理器）。
    *
-   * ## 为什么只在 iframe 里显示
+   * ## 为什么按宿主桥显示
    *
-   * 独立浏览器页面没有宿主桥，`openFileManager` 不可用。给一个点了没反应的
-   * 按钮比不给更差，所以入口按宿主桥可用性直接不渲染。
+   * NAS Web 独立页没有宿主桥，`openFileManager` 不可用。给一个点了没反应的
+   * 按钮比不给更差，所以入口按统一环境判定的宿主桥可用性直接不渲染。
    */
   const openLogDirectory = useCallback(async (): Promise<void> => {
     /* 按钮只在目录已知时渲染，这里再守一次是为了让类型收窄。 */
@@ -273,20 +276,16 @@ export function RuntimeLogPanel({ t }: RuntimeLogPanelProps): React.ReactNode {
         {/*
           「查看日志」：在 fnOS 文件管理器里定位到落盘目录。
 
-          **只在 NAS 的 iframe 里显示。** 用 `environment.ts` 的 `hasFnosHostBridge`
-          （纯 DOM 判据，等价于 `detectFnosEnvironment() === 'embedded'`），而不是
-          `host-bridge.ts` 里那个同名的宽松版本——后者把 mobile / 原生宿主也算作
-          「可用」，于是手机上也会冒出这个按钮，而那边的交互是文件管理器之外的
-          另一套，定位到一个绝对路径没有意义。
-
-          独立浏览器页面同样没有宿主桥：给一个点了没反应的按钮比不给更差。
+          **只在宿主桥可用的网关子环境显示**（NAS iframe 与 NAS App）。NAS Web
+          独立页没有宿主桥；非网关环境不是 fnOS。给一个点了无反应的按钮比不给
+          更差。
         */}
         {/*
           **不加 tooltip。** 按钮本身就有文案，tooltip 显示的仍是同一句话——
           出现时只是把已有的字遮住再重复一遍。tooltip 只用于「图标按钮」这种
           没有可见文案、需要额外说明的场景。
         */}
-        {!hasFnosHostBridge() || logDirectory === undefined ? null : (
+        {!canOpenLogDirectory || logDirectory === undefined ? null : (
           <DshButton
             htmlType="button"
             size="small"

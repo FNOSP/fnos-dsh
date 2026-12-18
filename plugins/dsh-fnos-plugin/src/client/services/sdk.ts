@@ -1,8 +1,7 @@
 /** Shared access to the fnOS SDK bundled into the plugin client. */
 
 import { TrimApp, type TrimAppOptions } from '@trimjs/web-app'
-import { shouldForceWebCarrier } from './sdk-carrier.ts'
-import { isFnosFrame } from './environment.ts'
+import { isInIframe, shouldForceWebCarrier } from './sdk-carrier.ts'
 import { log } from '../logger.ts'
 
 export type FnosTrimApp = InstanceType<typeof TrimApp>
@@ -14,7 +13,7 @@ export type FnosTrimApp = InstanceType<typeof TrimApp>
  * real iframe; standalone browser debugging keeps the original User-Agent.
  */
 function withWebCarrierUserAgent<T>(run: () => T): T {
-  if (!isFnosFrame() || typeof navigator === 'undefined') return run()
+  if (!isInIframe() || typeof navigator === 'undefined') return run()
   const original = navigator.userAgent
   if (!shouldForceWebCarrier(original, true)) return run()
 

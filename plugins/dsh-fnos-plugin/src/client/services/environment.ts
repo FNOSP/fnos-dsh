@@ -1,50 +1,48 @@
 /**
- * fnOS 运行环境识别。
+ * fnOS 运行环境识别（唯一判据）。
  *
- * ## 为什么要单独成模块
+ * 判定分两层，顺序不可颠倒：
  *
- * 原先全插件用 `isEmbeddedFnosFrame()`（即 `window.parent !== window`）判断
- * 「是否运行在 fnOS 里」。这个判据只答得出「是不是 iframe」，答不出「是不是
- * 跑在 fnOS 上」——**独立浏览器页面不是 iframe，却同样是由 fnOS 应用网关提供
- * 的**（用户在新标签页打开 `http://<nas>:<port>/app/fn-deepseek-harness/`）。
+ * 1. **是否网关环境**：页面里存在应用网关注入的 `<base href="/app/<应用名>/">`。
+ *    不是网关环境就是 `non-gateway`，不再按 SDK、UA 或 iframe 细分。
+ * 2. **网关环境内的子环境**：以 `@trimjs/web-app` 初始化后的 SDK 标志为准：
  *
- * 后果是那一整支功能在独立浏览器页面里被当成「本地开发」静默跳过：会话头部的
- * 日志/刷新/重启入口不注册、授权目录不走 SDK。用户看到的是「很多功能不生效」，
- * 而控制台没有任何报错——最难查的那种失败。
+ * | 子环境 | isWeb | isStandaloneWeb |
+ * | --- | --- | --- |
+ * | `nas-iframe`（NAS iframe） | `true` | `false` |
+ * | `nas-app`（NAS App） | `false` | `false` |
+ * | `nas-web`（NAS Web 网关独立页） | `true` | `true` |
  *
- * ## 三种环境
- *
- * | 环境 | 判定 | fnOS SDK | 典型场景 |
- * | --- | --- | --- | --- |
- * | `embedded` | 在 iframe 内且网关托管 | 宿主桥可用 | fnOS 应用中心里打开 |
- * | `standalone` | 不在 iframe、网关托管 | **宿主桥不可用** | 新标签页直接访问 |
- * | `none` | 网关未托管 | 无 | 本地 `dsh web` 开发 |
- *
- * 「网关托管」的判据是页面存在指向 `/app/` 的 `<base>`：应用网关
- * （`packages/fnos-gateway`）给每个响应注入它，而本地 DSH Web 没有。
- *
- * ## SDK 可用性
- *
- * `standalone` 下 `@trimjs/web-app` 会在 init 时直接跳过宿主桥
- * （`isStandaloneWeb = window.parent === window`），此后任何 `getWebMethods()`
- * 调用都会抛 `Host bridge is not available outside iframe or app runtime`。
- * 因此**文件类操作在 standalone 下没有可用路径**，只有授权类能力可以走
- * `openAppAuth` 打开授权页。
+ * SDK 的标志在 `init()`（异步）完成后才反映真实环境，因此 `classify*` 必须在
+ * `await sdk.ready()` 之后调用。模块加载时同步读取只会得到初始值
+ * （`isWeb=true`、`isStandaloneWeb=false`），那是错误的输入。
  *
  * @module dsh-fnos/services/environment
  */
 
-/** 本插件识别的运行环境。 */
-export type FnosEnvironment = 'embedded' | 'standalone' | 'none'
+/** 网关环境内的子环境。 */
+export type FnosGatewayEnvironment = 'nas-iframe' | 'nas-app' | 'nas-web'
+
+/** 全部运行环境：非网关环境或三种网关子环境。 */
+export type FnosEnvironment = 'non-gateway' | FnosGatewayEnvironment
+
+/** 供环境分类使用的最小 SDK 标志面。 */
+export interface FnosEnvironmentFlags {
+  /** web carrier 是否就绪；`false` 表示 SDK 走了 mobile / 原生宿主分支。 */
+  readonly isWeb: boolean
+  /** 是否不在宿主容器内（`window.parent === window`）。 */
+  readonly isStandaloneWeb: boolean
+}
 
 /**
- * 是否由 fnOS 应用网关托管。
+ * 是否网关环境：页面由 fnOS 应用网关托管。
  *
- * 网关会给 HTML 注入 `<base href="/app/<应用名>/">`；本地 `dsh web` 没有这条
- * 标记。这是唯一能同时覆盖 iframe 与独立浏览器页面的判据。
- * @returns 是否处于应用网关之下。
+ * 应用网关会给 HTML 注入 `<base href="/app/<应用名>/">`；非网关页面（直连 DSH
+ * Web 端口或本地 `dsh web`）没有这条注入。这是宏观两类的唯一判据。
+ *
+ * @returns 是否处于网关环境。
  */
-export function isGatewayHosted(): boolean {
+export function isFnosGatewayEnvironment(): boolean {
   if (typeof document === 'undefined') return false
   const base = document.querySelector('base')?.href
   if (base === undefined) return false
@@ -56,46 +54,67 @@ export function isGatewayHosted(): boolean {
 }
 
 /**
- * 是否在 iframe 里（fnOS 应用中心内嵌）。
+ * 按 SDK 标志判定网关环境内的子环境。
  *
- * 只回答「是不是 iframe」，**不能**用它判断「是不是 fnOS」——独立浏览器页面
- * 同样属于 fnOS 应用，只是没有宿主桥。
- * @returns 是否处于子框架。
+ * 调用方必须已确认页面是网关环境（或使用 {@link classifyFnosEnvironment}），
+ * 并且已 `await sdk.ready()`。SDK 在 mobile / 原生宿主分支设置 `isWeb=false`
+ * 且保持 `isStandaloneWeb=false`；此时属于 NAS App。
+ *
+ * @param flags - `await sdk.ready()` 之后的 `isWeb` / `isStandaloneWeb`。
+ * @returns 网关环境内的子环境。
  */
-export function isFnosFrame(): boolean {
-  return typeof window !== 'undefined' && window.parent !== window
+export function classifyGatewayEnvironment(flags: FnosEnvironmentFlags): FnosGatewayEnvironment {
+  if (!flags.isWeb) return 'nas-app'
+  return flags.isStandaloneWeb ? 'nas-web' : 'nas-iframe'
 }
 
 /**
- * 当前运行环境。
- * @returns `embedded` / `standalone` / `none`。
+ * 结合网关判据与 SDK 标志给出最终环境。
+ *
+ * 非网关环境只返回 `non-gateway`，不读取 SDK 标志、也不继续细分。
+ *
+ * @param flags - `await sdk.ready()` 之后的 SDK 标志。
+ * @returns 最终运行环境。
  */
-export function detectFnosEnvironment(): FnosEnvironment {
-  if (!isGatewayHosted()) return 'none'
-  return isFnosFrame() ? 'embedded' : 'standalone'
+export function classifyFnosEnvironment(flags: FnosEnvironmentFlags): FnosEnvironment {
+  if (!isFnosGatewayEnvironment()) return 'non-gateway'
+  return classifyGatewayEnvironment(flags)
 }
 
 /**
- * 是否运行在 fnOS 应用内（内嵌或独立浏览器页面都算）。
+ * 宿主桥是否可用：仅 NAS iframe 与 NAS App 可用，NAS Web 独立页不可用。
  *
- * 用于「注册 UI、接入网关能力」这类判断：这些功能在两种形态下都该存在。
- * @returns 是否属于 fnOS 应用。
+ * 非网关环境没有 fnOS 宿主能力。
+ *
+ * @param environment - 已解析的运行环境。
+ * @returns 宿主桥是否可用。
  */
-export function isFnosHosted(): boolean {
-  return detectFnosEnvironment() !== 'none'
+export function hasFnosHostBridge(environment: FnosEnvironment | undefined): boolean {
+  return environment === 'nas-iframe' || environment === 'nas-app'
 }
 
 /**
- * 宿主桥是否可用（**仅按 DOM 判断**）。
+ * 是否走 fnOS 授权页（`openAppAuth`）而不是宿主直调。
  *
- * 这是纯 DOM 的保守判据：只有 iframe 里才算有宿主桥。需要感知
- * `@trimjs/web-app` 的 `isWeb` 标志（`isWeb === false` 时即便不是 iframe 也有
- * 宿主桥）请用 `host-bridge.ts` 的 `fnosHostBridgeAvailable()`。
+ * 只有 NAS Web 网关独立页（`isWeb && isStandaloneWeb`）没有宿主桥，必须走授权页。
  *
- * 留在这里是因为本模块不依赖 SDK，纯 DOM 判断没有循环依赖风险。
- *
- * @returns 是否处于 iframe（`embedded`）。
+ * @param environment - 已解析的运行环境。
+ * @returns 是否走授权页路径。
  */
-export function hasFnosHostBridge(): boolean {
-  return detectFnosEnvironment() === 'embedded'
+export function usesAppAuthFlow(environment: FnosEnvironment | undefined): boolean {
+  return environment === 'nas-web'
+}
+
+/**
+ * 是否显示文件管理器 / 打开目录入口。
+ *
+ * 入口跟随宿主桥：NAS iframe 与 NAS App 的宿主 API 可用，均显示并交由 SDK 的
+ * `openFileManager` / `openFile` 执行；NAS Web 独立页没有宿主桥，非网关环境不是
+ * fnOS，二者都不显示。
+ *
+ * @param environment - 已解析的运行环境。
+ * @returns 是否显示入口。
+ */
+export function showsFnosFileManagerEntry(environment: FnosEnvironment | undefined): boolean {
+  return hasFnosHostBridge(environment)
 }

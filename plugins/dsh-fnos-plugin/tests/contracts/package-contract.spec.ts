@@ -258,7 +258,7 @@ describe('dsh-fnos package contract', () => {
     expect(officialShortcuts).toContain("return { status: 'handled', run: () => { configDialogStore.set(true) } }")
 
     // 非 fnOS 环境放行，让浏览器恢复自己的行为。
-    expect(officialShortcuts).toContain("if (!isFnosHosted()) return { status: 'pass' }")
+    expect(officialShortcuts).toContain("if (!isFnosGatewayEnvironment()) return { status: 'pass' }")
     /*
       **`regions` 必须含 `editable`。** 焦点在聊天输入框时 `region` 是
       `editable`；只写 `page` 会让 dispatch 直接 `pass`——命令被跳过、
@@ -531,9 +531,9 @@ describe('dsh-fnos package contract', () => {
     expect(menu).toContain("id: 'openInApp'")
     expect(menu).toContain("id: 'fileManager'")
     expect(menu).toContain('openFnosFileManager')
-    expect(menu).toContain('HAS_FNOS_HOST_BRIDGE')
-    // 只在 fnOS iframe 内注册，独立浏览器保持官方行为。
-    expect(index).toContain('isEmbeddedFnosFrame()')
+    expect(menu).toContain('showsFnosFileManagerEntry')
+    // 只在网关环境注册 fnOS 座位，非网关环境保持官方行为。
+    expect(index).toContain('isFnosGatewayEnvironment()')
 
     // 用的是 fnOS 原生的文件管理器，而不是对目录无意义的 openFile。
     expect(action).toContain('openFileManager')

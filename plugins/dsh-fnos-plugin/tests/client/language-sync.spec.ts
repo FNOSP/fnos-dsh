@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { installFnosLanguageSync, resolveDshLocale } from '../../src/client/services/language-sync.ts'
 
 /**
@@ -10,6 +10,19 @@ import { installFnosLanguageSync, resolveDshLocale } from '../../src/client/serv
  */
 
 type LanguageHandler = (language: unknown) => void
+
+const BASE = 'http://nas.local:5666/app/fn-deepseek-harness/'
+
+/** 网关环境（`<base>` 由应用网关注入）；子环境再按 SDK 就绪后的标志划分。 */
+function stubGateway(base: string | undefined = BASE): void {
+  vi.stubGlobal('document', {
+    querySelector: (selector: string) => selector === 'base' && base !== undefined ? { href: base } : null,
+  })
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 interface StubOptions {
   readonly language: string
@@ -95,6 +108,7 @@ describe('resolveDshLocale', () => {
 
 describe('installFnosLanguageSync', () => {
   it('启动时按当前飞牛语言对齐一次', async () => {
+    stubGateway()
     const stub = createStubSdk({ language: 'ja-JP' })
     const { setLocale, options } = optionsFor(stub)
 
@@ -105,6 +119,7 @@ describe('installFnosLanguageSync', () => {
   })
 
   it('订阅 os/language，切换后立即同步', async () => {
+    stubGateway()
     const stub = createStubSdk({ language: 'zh-CN' })
     const { setLocale, options } = optionsFor(stub)
 
@@ -126,17 +141,20 @@ describe('installFnosLanguageSync', () => {
     expect(setLocale).toEqual([])
   })
 
-  it('非飞牛 Web 宿主不订阅也不切换', async () => {
-    const stub = createStubSdk({ language: 'ja-JP', isWeb: false })
+  it('NAS App（isWeb=false）不订阅语言事件：移动端 API 不支持 $on', async () => {
+    stubGateway()
+    const stub = createStubSdk({ language: 'ja-JP', isWeb: false, isStandaloneWeb: false })
     const { setLocale, options } = optionsFor(stub)
 
     await installFnosLanguageSync({} as never, options)
 
-    expect(setLocale).toEqual([])
+    expect(stub.calls.ready).toBe(1)
     expect(stub.calls.on).toEqual([])
+    expect(setLocale).toEqual([])
   })
 
-  it('独立浏览器页面同样跳过', async () => {
+  it('NAS Web 网关独立页跳过语言同步', async () => {
+    stubGateway()
     const stub = createStubSdk({ language: 'ja-JP', isStandaloneWeb: true })
     const { setLocale, options } = optionsFor(stub)
 
@@ -145,7 +163,20 @@ describe('installFnosLanguageSync', () => {
     expect(setLocale).toEqual([])
   })
 
+  it('非网关环境不创建 SDK，也不订阅', async () => {
+    stubGateway('http://localhost:8070/')
+    const createSdk = vi.fn()
+    const dispose = await installFnosLanguageSync({} as never, {
+      availableLocales: () => ALL.map(id => ({ id })),
+      setLocale: () => undefined,
+      createSdk,
+    })
+    expect(createSdk).not.toHaveBeenCalled()
+    dispose()
+  })
+
   it('清理后不再响应语言变化', async () => {
+    stubGateway()
     const stub = createStubSdk({ language: 'zh-CN' })
     const { setLocale, options } = optionsFor(stub)
 

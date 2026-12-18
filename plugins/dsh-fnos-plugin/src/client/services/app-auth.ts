@@ -3,14 +3,14 @@
  *
  * ## 两条路径
  *
- * | 环境 | 路径 | 用户体验 |
+ * | 统一环境 | 路径 | 用户体验 |
  * | --- | --- | --- |
- * | `embedded` | `sdk.pickSharedFile()` 直调 | 宿子弹窗，选完即回 |
- * | `standalone` | `sdk.openAppAuth('pickSharedFile')` | 新标签页授权，回调通知原页 |
+ * | `nas-iframe` / `nas-app` | `sdk.pickSharedFile()` 直调 | 宿子弹窗，选完即回 |
+ * | `nas-web` | `sdk.openAppAuth('pickSharedFile')` | 新标签页授权，回调通知原页 |
  *
  * 官方文档（`api/authorization/shared-access.md`）明确：`isStandaloneWeb` 为
  * true 时，文件选择与授权必须走 `openAppAuth`，通过 `redirectUri` 接收结果；
- * 独立浏览器页面里没有宿主桥，直调 `pickSharedFile` 只会抛
+ * NAS Web 网关独立页没有宿主桥，直调 `pickSharedFile` 只会抛
  * `Host bridge is not available outside iframe or app runtime`。
  *
  * ## 回调链路
@@ -25,7 +25,7 @@
  * @module dsh-fnos/services/app-auth
  */
 
-import { detectFnosEnvironment } from './environment.ts'
+import { usesAppAuthFlow, type FnosEnvironment } from './environment.ts'
 
 /**
  * 授权页回调落地的同源路径。
@@ -127,10 +127,10 @@ export function appAuthRedirectUri(): string {
 export async function openFnosAppAuth(
   openAppAuth: OpenAppAuthFn,
   state: string,
-  sdk?: FnosSdkFlags,
+  environment?: FnosEnvironment,
 ): Promise<string | undefined> {
-  // 与 `usesAppAuthFlow` 同一判据：`isWeb === false` 时宿主 API 仍可用，不该走这里。
-  if (!usesAppAuthFlow(sdk)) return undefined
+  // 只有 NAS Web 网关独立页需要系统授权页；NAS iframe 与 NAS App 走宿主直调。
+  if (!usesAppAuthFlow(environment)) return undefined
   const params: PickSharedFileAuthParams = {
     appName: FNOS_APP_NAME,
     redirectUri: appAuthRedirectUri(),
@@ -144,43 +144,6 @@ export async function openFnosAppAuth(
     features: 'width=750,height=630',
   })
   return typeof url === 'string' ? url : undefined
-}
-
-/**
- * 当前环境是否走授权页路径（而不是宿主直调）。
- * @returns 是否为独立浏览器页面。
- */
-export function usesAppAuthFlow(sdk?: FnosSdkFlags): boolean {
-  /*
-    **判据必须落在 SDK 的两个标志上，不能只看 DOM。**
-
-    语义（`@trimjs/web-app`）：
-
-    | `isWeb` | `isStandaloneWeb` | 含义 | 该走哪条路 |
-    | --- | --- | --- | --- |
-    | `true` | `false` | iframe / 应用运行时，宿主桥可用 | **宿主直调**（`pickSharedFile`） |
-    | `true` | `true` | 独立浏览器页面，宿主桥不可用 | **`openAppAuth`** 打开授权页 |
-    | `false` | 任意 | SDK 走了 mobile / 原生宿主分支 | **仍走宿主直调** |
-
-    第三行是关键：`isWeb === false` 表示 `@trimjs/web-app` 没走 web carrier
-    （`init` 里检测到 `flutter_inappwebview` 或 osConnector），此时即便
-    `window.parent === window` 让 `isStandaloneWeb` 为 true，**真正的能力也在
-    内嵌宿主那边**。早前这里只看 DOM（`detectFnosEnvironment() === 'standalone'`），
-    在移动端容器里会误判成「独立页面」，把本来可用的宿主 API 换成授权页。
-
-    @param sdk - SDK 的两个标志；省略时退回 DOM 判据（仅供无法拿到 SDK 的调用方）。
-    @returns 是否应走 `openAppAuth` 授权页路径。
-  */
-  if (sdk !== undefined) return sdk.isWeb && sdk.isStandaloneWeb
-  return detectFnosEnvironment() === 'standalone'
-}
-
-/** 判断路径所需的 SDK 最小标志面。 */
-export interface FnosSdkFlags {
-  /** web carrier 是否就绪；`false` 表示走了 mobile / 原生宿主分支。 */
-  readonly isWeb: boolean
-  /** 是否不在宿主容器内（`window.parent === window`）。 */
-  readonly isStandaloneWeb: boolean
 }
 
 /**

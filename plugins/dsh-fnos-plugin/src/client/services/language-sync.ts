@@ -1,5 +1,7 @@
 /** fnOS 界面语言 → DSH 界面语言的同步（FNOS-045-05）。 */
 
+import { classifyFnosEnvironment, isFnosGatewayEnvironment } from './environment.ts'
+
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import { log } from '../logger.ts'
@@ -60,22 +62,27 @@ export interface LanguageSyncOptions {
  * 或下次启动时才重新对齐，这与「跟随系统语言」一致，也不会在用户改完 DSH 设置
  * 后被无声改回去。
  *
- * 非飞牛 Web 宿主（独立浏览器页面、移动端内嵌）不启用：那里没有飞牛语言可跟。
+ * 仅网关环境内的 NAS iframe 启用；非网关环境、NAS App（移动端 API 不支持事件订阅）
+ * 与 NAS Web 独立页（无宿主桥）均不启用。
  */
 export async function installFnosLanguageSync(
   ctx: ClientContext,
   options: LanguageSyncOptions,
 ): Promise<() => void | Promise<void>> {
+  if (!isFnosGatewayEnvironment()) return () => {}
   const sdk = options.createSdk()
   await sdk.ready()
   /*
-    只在**真正**的独立浏览器页面跳过。
-
-    原判据是 `!sdk.isWeb || sdk.isStandaloneWeb`——`isWeb === false` 被当成
-    「没有宿主」，但那是 mobile / 原生宿主分支，能力恰恰在那边。
+    语言事件订阅只在 NAS iframe 可用：
+    - `nas-web` 独立页没有宿主桥，`getPlatformConfig()` 与 `$on` 都不可用；
+    - `nas-app` 的移动端 API 不支持 `$on('os/language')`；
+    - 非网关环境不启用 fnOS 语言同步。
   */
-  if (!sdk.isWeb) return () => {}
-  if (sdk.isStandaloneWeb) return () => {}
+  const environment = classifyFnosEnvironment({
+    isWeb: sdk.isWeb,
+    isStandaloneWeb: sdk.isStandaloneWeb,
+  })
+  if (environment !== 'nas-iframe') return () => {}
 
   const apply = (language: unknown): void => {
     const target = resolveDshLocale(language)

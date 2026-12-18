@@ -382,19 +382,12 @@ describe('fnOS 配置弹框', () => {
     expect(code).not.toContain('data-state={phase}')
   })
 
-  it('文件入口：独立 web 不渲染，App 与内嵌 web 都渲染', () => {
-    /*
-      | 环境 | 判据 | 显示 |
-      | --- | --- | --- |
-      | fnOS App | isWeb === false | 显示 |
-      | NAS web 内嵌 | isWeb && !isStandaloneWeb | 显示 |
-      | 独立 web | isWeb && isStandaloneWeb | 不显示 |
-
-      独立 web 没有宿主桥，调用必然失败；给一个必然失败的入口比不给更差。
-    */
+  it('文件入口：按统一环境判定，宿主桥可用的 NAS iframe 与 App 渲染，NAS Web 独立页不渲染', () => {
     const src = readFileSync(new URL('../../src/components/FnosOpenInHeaderAction.tsx', import.meta.url), 'utf8')
-    expect(src).toContain('HAS_FNOS_HOST_BRIDGE')
-    expect(src).toContain('IS_FNOS_STANDALONE_WEB_ENV')
+    expect(src).toContain('const environment = useFnosEnvironment()')
+    expect(src).toContain('showsFnosFileManagerEntry(environment)')
+    expect(src).not.toContain('HAS_FNOS_HOST_BRIDGE')
+    expect(src).not.toContain('IS_FNOS_STANDALONE_WEB_ENV')
   })
 
   it('导出 Session log 弹框做移动端适配', () => {
@@ -427,17 +420,15 @@ describe('fnOS 配置弹框', () => {
     expect(src).not.toContain('dsh-fnos-session-log-progress-dialog')
   })
 
-  it('App 端隐藏两处「打开文件管理器」入口', () => {
-    /*
-      App 端（isWeb === false）没有文件管理器窗口的概念，跳出去会把用户带离
-      当前会话。两处入口统一按 `SHOWS_FILE_MANAGER_ENTRY`（宿主桥可用 且 非 App）。
-    */
+  it('两处「打开文件管理器」入口按宿主桥能力渲染（NAS iframe 与 App 显示，NAS Web 独立页隐藏）', () => {
     const card = readFileSync(new URL('../../src/components/AuthorizedDirectoriesCard.tsx', import.meta.url), 'utf8')
-    expect(card).toContain('SHOWS_FILE_MANAGER_ENTRY')
+    expect(card).toContain('showsFnosFileManagerEntry(environment)')
+    expect(card).toContain('{showsFileManagerEntry && (')
     expect(card).not.toContain('{HAS_FNOS_HOST_BRIDGE && (')
 
     const picker = readFileSync(new URL('../../src/components/FnosAuthorizedPicker.tsx', import.meta.url), 'utf8')
-    expect(picker).toContain('{SHOWS_FILE_MANAGER_ENTRY && (')
+    expect(picker).toContain('showsFnosFileManagerEntry(environment)')
+    expect(picker).toContain('{showsFileManagerEntry && (')
   })
 
   it('App 端长按唤出菜单，并新增复制完整路径', () => {
@@ -447,7 +438,7 @@ describe('fnOS 配置弹框', () => {
       - 只复制不转换：用户要的是能贴进终端/脚本的那串
     */
     const picker = readFileSync(new URL('../../src/components/FnosAuthorizedPicker.tsx', import.meta.url), 'utf8')
-    expect(picker).toContain('IS_FNOS_WEB_RUNTIME')
+    expect(picker).toContain("if (environment !== 'nas-app') return")
     expect(picker).toContain('touchstart')
     expect(picker).toContain('setTimeout')
     // 复制走真实路径
@@ -997,11 +988,12 @@ describe('插件卡片：没有自备图标时用官方默认图形', () => {
       渲染，只有「添加授权」与「打开目录」这类必须宿主桥的入口由卡片按能力隐藏。
     */
     const dialog = readFileSync(new URL('../../src/components/FnosConfigDialog.tsx', import.meta.url), 'utf8')
-    // 只有 directories 分支带环境判据。
-    expect(dialog).toMatch(/section === 'directories' && !SHOWS_AUTHORIZED_DIRECTORIES/u)
-    expect(dialog).toMatch(/section === 'directories' && SHOWS_AUTHORIZED_DIRECTORIES/u)
+    // 只有 directories 分支带环境判据（按网关判据，不要求宿主桥）。
+    expect(dialog).toContain('const showsAuthorizedDirectories = isFnosGatewayEnvironment()')
+    expect(dialog).toMatch(/section === 'directories' && !showsAuthorizedDirectories/u)
+    expect(dialog).toMatch(/section === 'directories' && showsAuthorizedDirectories/u)
     expect(dialog).not.toContain('HAS_FNOS_HOST_BRIDGE')
-    expect(dialog).toContain("import { SHOWS_AUTHORIZED_DIRECTORIES } from '../client/services/runtime-env.ts'")
+    expect(dialog).toContain("import { isFnosGatewayEnvironment } from '../client/services/environment.ts'")
     for (const section of ['plugins', 'runtime', 'logs']) {
       expect(dialog).toContain(`section === '${section}' ? <`)
       // 这三个分组不得带任何环境判据。
@@ -1018,24 +1010,24 @@ describe('插件卡片：没有自备图标时用官方默认图形', () => {
       取消授权（走 Host 路由）是正常的。按宿主桥把整块换成缺省页属于过度屏蔽。
     */
     const dialog = readFileSync(new URL('../../src/components/FnosConfigDialog.tsx', import.meta.url), 'utf8')
-    expect(dialog).toContain("import { SHOWS_AUTHORIZED_DIRECTORIES } from '../client/services/runtime-env.ts'")
+    expect(dialog).toContain("import { isFnosGatewayEnvironment } from '../client/services/environment.ts'")
     expect(dialog).not.toContain('HAS_FNOS_HOST_BRIDGE')
-    const env = readFileSync(new URL('../../src/client/services/runtime-env.ts', import.meta.url), 'utf8')
-    expect(env).toContain('export const SHOWS_AUTHORIZED_DIRECTORIES: boolean = IS_FNOS_GATEWAY_HOSTED || HAS_FNOS_HOST_BRIDGE')
+    const env = readFileSync(new URL('../../src/client/services/environment.ts', import.meta.url), 'utf8')
+    expect(env).toContain("return environment === 'nas-iframe' || environment === 'nas-app'")
 
     const card = readFileSync(new URL('../../src/components/AuthorizedDirectoriesCard.tsx', import.meta.url), 'utf8')
-    // 「添加授权」只在宿主桥可用（App 或内嵌 web）时出现，独立 Web 隐藏。
-    expect(card).toContain("import { HAS_FNOS_HOST_BRIDGE, SHOWS_FILE_MANAGER_ENTRY } from '../client/services/runtime-env.ts'")
-    expect(card).toMatch(/\{HAS_FNOS_HOST_BRIDGE \? \(\s*<DshTooltip content=\{t\('add'\)\}>/u)
+    // 「添加授权」只在宿主桥可用（NAS iframe 或 App）时出现，NAS Web 独立页隐藏。
+    expect(card).toContain('const hasBridge = hasFnosHostBridge(environment)')
+    expect(card).toMatch(/\{hasBridge \? \(\s*<DshTooltip content=\{t\('add'\)\}>/u)
     // 取消授权与刷新不受宿主桥影响，仍照常渲染。
     expect(card).toContain('onClick={() => { setPendingDeletePath(directory.path) }}')
     expect(card).toContain('onClick={() => { void refresh() }}')
-    // 每行「打开」继续按 SHOWS_FILE_MANAGER_ENTRY 隐藏（独立 Web 与 App 端都不显示）。
-    expect(card).toContain('{SHOWS_FILE_MANAGER_ENTRY && (')
+    // 每行「打开」只在有宿主桥时显示（NAS Web 独立页不显示）。
+    expect(card).toContain('{showsFileManagerEntry && (')
 
     const picker = readFileSync(new URL('../../src/components/FnosAuthorizedPicker.tsx', import.meta.url), 'utf8')
-    expect(picker).toContain("import { HAS_FNOS_HOST_BRIDGE, IS_FNOS_WEB_RUNTIME, SHOWS_FILE_MANAGER_ENTRY } from '../client/services/runtime-env.ts'")
-    expect(picker).toContain('{showAuthorizeButton && HAS_FNOS_HOST_BRIDGE ? (')
+    expect(picker).toContain('const hasBridge = hasFnosHostBridge(environment)')
+    expect(picker).toContain('{showAuthorizeButton && hasBridge ? (')
   })
 
   it('渲染阻塞用缺省页，交互失败用 Toast', () => {
@@ -1085,18 +1077,17 @@ describe('日志落盘与「查看日志」入口', () => {
 
   it('「查看日志」只在 NAS 的 iframe 里渲染', () => {
     /*
-      用 `environment.ts` 的 `hasFnosHostBridge`（纯 DOM 判据，等价于
-      `detectFnosEnvironment() === 'embedded'`），而不是 `host-bridge.ts` 里那个
-      宽松的同名函数——后者把 mobile / 原生宿主也算作可用，手机端会冒出这个按钮，
-      而那边定位一个绝对路径没有意义。
-
-      独立浏览器页面同样没有宿主桥：给一个点了没反应的按钮比不给更差。
+      按统一环境判定 `showsFnosFileManagerEntry(environment)`（宿主桥可用：NAS iframe
+      与 NAS App）渲染；NAS Web 独立页与非网关环境没有宿主桥，不渲染入口。
+      给一个点了没反应的按钮比不给更差。
     */
     const PANEL = readFileSync(new URL('../../src/components/RuntimeLogPanel.tsx', import.meta.url), 'utf8')
     expect(PANEL).toContain("from '../client/services/environment.ts'")
-    expect(PANEL).toContain('hasFnosHostBridge()')
-    // 不用那个把 mobile 也算进来的宽松判据。
+    expect(PANEL).toContain('showsFnosFileManagerEntry(environment)')
+    expect(PANEL).toContain('const environment = useFnosEnvironment()')
+    // 不用旧同步读取判据。
     expect(PANEL).not.toContain('fnosHostBridgeAvailable')
+    expect(PANEL).not.toContain('hasFnosHostBridge()')
     expect(PANEL).toContain('openFnosFileManager(logDirectory')
     // 目录未知时也不渲染。
     expect(PANEL).toContain('logDirectory === undefined ? null :')
@@ -1161,31 +1152,26 @@ describe('日志列表：上限与虚拟化', () => {
 })
 
 describe('会话日志菜单：跨应用入口的显示条件', () => {
-  it('「在应用中打开」与「导出到 NAS」只用 SHOWS_FILE_MANAGER_ENTRY', () => {
+  it('「在应用中打开」与「导出到 NAS」按统一环境判定的宿主桥能力显示', () => {
     /*
-      `SHOWS_FILE_MANAGER_ENTRY` = `IS_FNOS_EMBEDDED_WEB_ENV`，即
-      `isWeb && !isStandaloneWeb`（NAS 应用中心 iframe）。三种环境：
-
-      - NAS 内嵌 web → 显示（文件管理器就在同一个桌面里）
-      - 独立浏览器页面 → 不显示（没有宿主桥，openFileManager 必然失败）
-      - App 端（isWeb === false）→ 不显示（没有文件管理器窗口的概念，
-        跳出去会把用户带离当前会话）
-
-      早前用的是 `HAS_FNOS_HOST_BRIDGE`——那个常量把 App 端也算作「桥可用」，
-      于是手机上也会出现这一项。`SHOWS_FILE_MANAGER_ENTRY` 就是为这类跨应用跳转
-      准备的常量，项目里已有，不必再现场组合 `isWeb` 判断。
+      统一环境判据：`showsFnosFileManagerEntry(environment)` 在宿主桥可用的
+      NAS iframe 与 NAS App 为 true，在无宿主桥的 NAS Web 独立页与非网关环境为 false。
+      这两項跨应用动作按同一 helper 隐藏/显示，菜单本身与「下载到电脑」不受影响。
     */
     const MENU = readFileSync(new URL('../../src/components/FnosSessionLogHeaderAction.tsx', import.meta.url), 'utf8')
-    expect(MENU).toContain("import { SHOWS_FILE_MANAGER_ENTRY }")
+    expect(MENU).toContain("import { showsFnosFileManagerEntry } from '../client/services/environment.ts'")
     // 注释里解释「为什么不用旧的」不算，检查的是判定表达式。
     expect(MENU).not.toMatch(/\.\.\.\(HAS_FNOS_HOST_BRIDGE/u)
+    expect(MENU).toContain('const showsFileManagerEntry = showsFnosFileManagerEntry(environment)')
     // 至少两处：导出到 NAS 的二级项、在应用中打开整块。
-    expect(MENU.match(/\.\.\.\(SHOWS_FILE_MANAGER_ENTRY/gu)?.length ?? 0).toBeGreaterThanOrEqual(2)
+    expect(MENU.match(/\.\.\.\(showsFileManagerEntry/gu)?.length ?? 0).toBeGreaterThanOrEqual(2)
 
-    /* 常量本身的定义不该漂。 */
-    const ENV = readFileSync(new URL('../../src/client/services/runtime-env.ts', import.meta.url), 'utf8')
-    expect(ENV).toContain('export const SHOWS_FILE_MANAGER_ENTRY: boolean = IS_FNOS_EMBEDDED_WEB_ENV')
-    expect(ENV).toContain("export const IS_FNOS_EMBEDDED_WEB_ENV: boolean = DOM_ENV === 'embedded'")
+    /* 判定集中在统一环境模块：宿主桥可用即显示。 */
+    const ENV = readFileSync(new URL('../../src/client/services/environment.ts', import.meta.url), 'utf8')
+    expect(ENV).toMatch(/return hasFnosHostBridge\(environment\)/u)
+    const RUNTIME = readFileSync(new URL('../../src/client/services/runtime-env.ts', import.meta.url), 'utf8')
+    expect(RUNTIME).not.toContain('SHOWS_FILE_MANAGER_ENTRY')
+    expect(RUNTIME).not.toContain('IS_FNOS_EMBEDDED_WEB_ENV')
   })
 })
 

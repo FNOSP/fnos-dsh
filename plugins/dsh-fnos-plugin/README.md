@@ -10,7 +10,7 @@
 dsh plugin --profile web add @tnnevol/dsh-fnos@10.1.8
 ```
 
-装完重启 Web profile 即可。主题、文件授权和 fnOS 应用交互需要在 fnOS 的 iframe 里运行，普通浏览器只能用不依赖系统 SDK 的那部分界面。
+装完重启 Web profile 即可。fnOS 专属能力只在 fnOS 应用网关注入 `/app/` 前缀 `<base>` 的页面启用：网关内按 SDK 初始化完成后的标志分为 NAS iframe、NAS App 与 NAS Web 独立页；直连 DSH Web 端口或本地 `dsh web` 等非网关环境只保留 DSH 原生界面，不注册 fnOS 入口、不调用 fnOS SDK。
 
 ## 功能
 

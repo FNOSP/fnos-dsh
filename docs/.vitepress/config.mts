@@ -500,7 +500,11 @@ const requirementsSidebar = [
         text: 'FNOS-072 授权目录选择组件与 Web 参数交互优化',
         link: '/requirements/FNOS-072-web-params-and-authorized-picker'
       },
-      ]
+      {
+        text: 'FNOS-073 统一 fnOS 运行环境判定',
+        link: '/requirements/FNOS-073-unified-fnos-environment'
+      }
+    ]
   }
 ]
 
@@ -761,6 +765,10 @@ const plansSidebar = [
         text: 'PLAN-FNOS-072 授权目录选择组件与 Web 参数交互优化',
         link: '/plans/PLAN-FNOS-072-web-params-and-authorized-picker'
       },
+      {
+        text: 'PLAN-FNOS-073 统一 fnOS 运行环境判定',
+        link: '/plans/PLAN-FNOS-073-unified-fnos-environment'
+      }
     ]
   }
 ]
@@ -987,6 +995,10 @@ const testsSidebar = [
         text: 'FNOS-072 授权目录选择组件与 Web 参数交互优化',
         link: '/tests/FNOS-072-web-params-and-authorized-picker'
       },
+      {
+        text: 'FNOS-073 统一 fnOS 运行环境判定',
+        link: '/tests/FNOS-073-unified-fnos-environment'
+      }
     ]
   }
 ]

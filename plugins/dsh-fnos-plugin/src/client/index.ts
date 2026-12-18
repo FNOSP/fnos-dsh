@@ -52,7 +52,8 @@ import { FnosSettingsDocumentAction } from '../components/FnosSettingsDocumentAc
 import { postTaskLog } from './services/runtime-status-client.ts'
 import { installFnosBrowserRefreshShortcut } from './shortcuts/browser-refresh-shortcut.ts'
 import { registerOfficialShortcuts } from './shortcuts/official-shortcuts.ts'
-import { isFnosHosted } from './services/environment.ts'
+import { isFnosGatewayEnvironment } from './services/environment.ts'
+import { resolveFnosEnvironment } from './services/runtime-env.ts'
 import { createTrimApp } from './services/sdk.ts'
 import { installFnosPageTitle } from './services/sdk-title.ts'
 import { createThemeBridge } from './services/theme-bridge.ts'
@@ -175,16 +176,16 @@ export function apply(ctx: ClientContext): void {
   })
 
   /*
-   * 这些座位在**两种 fnOS 形态下都要注册**：内嵌 iframe 与独立浏览器页面。
-   *
-   * 原先这里判的是 `isEmbeddedFnosFrame()`（`window.parent !== window`），
-   * 于是独立浏览器页面被当成「本地开发」整支跳过——用户在新标签页打开应用时，
-   * 会话头部的日志/文件入口与设置里的「打开配置文件」全都不出现，而且没有任何
-   * 报错。改用 `isFnosHosted()`：网关托管即是 fnOS 应用，与是否 iframe 无关。
-   *
-   * 能力差异留在各组件内部处理（standalone 没有宿主桥，授权类改走 openAppAuth）。
+   * 环境统一：只有网关环境才注册 fnOS 专属座位与能力。网关内具体子环境
+   * （NAS iframe / NAS App / NAS Web 网关独立页）由 SDK 就绪后判定，组件按
+   * 能力隐藏不可用入口，非网关环境不注册任何 fnOS 入口。
    */
-  if (isFnosHosted()) {
+  if (isFnosGatewayEnvironment()) {
+    // 网关环境：创建 SDK 等异步初始化完成后解析子环境，供订阅组件按能力渲染。
+    void resolveFnosEnvironment(createTrimApp).catch(error => {
+      log.warn('unable to determine fnOS environment', error)
+    })
+
     ctx.effect(() => installFnosPresentedOpen(createTrimApp), 'dsh-fnos: presented-file opener')
     ctx.slots.inject('conversation.session.header.utilities', () => {
       const sessionLogDownload = ctx.get('sessionLogDownload') as SessionLogDownloadController | undefined

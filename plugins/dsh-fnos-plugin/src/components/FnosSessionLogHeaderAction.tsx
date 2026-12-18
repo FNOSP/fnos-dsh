@@ -9,7 +9,8 @@ import { DshEmpty, DshIconFolder, DshModal, DshToast, DshTooltip, DshTree } from
 import { FnosEmptyIllustration } from './FnosEmptyIllustration.tsx'
 import { FnosFileManagerIcon } from './FnosFileManagerIcon.tsx'
 import { requestAuthorizedEntries, type AuthorizedEntriesResult } from '../client/services/authorized-directories-client.ts'
-import { SHOWS_FILE_MANAGER_ENTRY } from '../client/services/runtime-env.ts'
+import { showsFnosFileManagerEntry } from '../client/services/environment.ts'
+import { useFnosEnvironment } from '../client/services/use-fnos-environment.ts'
 import { exportSessionLogToNas } from '../client/services/session-log-export-client.ts'
 import { copySessionMarkdown } from '../client/services/session-markdown-copy.ts'
 import { openFnosFileManager } from '../client/services/file-manager.ts'
@@ -91,6 +92,9 @@ function directoryNodes(result: AuthorizedEntriesResult, showFullPath = false): 
 }
 
 export function FnosSessionLogHeaderAction({ sessionId, exportToComputer, useSessions, t }: HeaderProps) {
+  const environment = useFnosEnvironment()
+  const showsFileManagerEntry = showsFnosFileManagerEntry(environment)
+
   const [open, setOpen] = useState(false)
   const cwd = useSessions((state: SessionListStateLike) => state.byId[String(sessionId)]?.cwd)
   const [nasDialogVisible, setNasDialogVisible] = useState(false)
@@ -173,8 +177,9 @@ export function FnosSessionLogHeaderAction({ sessionId, exportToComputer, useSes
     结构也对齐官方：第一项是「下载 Session 日志」，本插件额外提供的两种落点
     （电脑 / NAS）挂在它的子菜单里，而不是平铺成两个同级项；第二项是反馈。
 
-    「导出到 NAS」需要宿主桥（走 `openFileManager` 让用户挑目录），独立浏览器
-    页面里没有宿主桥，因此该子项按能力隐藏——菜单本身与「下载到电脑」照常可用。
+    「导出到 NAS」需要宿主桥（走 `openFileManager` 让用户挑目录），NAS Web
+    独立页与非网关环境没有宿主桥，因此该子项按统一环境能力隐藏——菜单本身
+    与「下载到电脑」照常可用。
     刷新与重启已移到侧栏底部的「飞牛 OS」下拉菜单：它们是应用级动作，不该和
     当前会话绑在一起。
   */
@@ -191,7 +196,7 @@ export function FnosSessionLogHeaderAction({ sessionId, exportToComputer, useSes
       icon: <IconDownloadOutlineRegular />,
       submenu: [
         { id: 'computer', label: t('sessionLogExportComputer'), icon: <IconDownloadOutlineRegular /> },
-        ...(SHOWS_FILE_MANAGER_ENTRY
+        ...(showsFileManagerEntry
           ? [{ id: 'nas', label: t('sessionLogExportNas'), icon: <IconFolderOpenOutlineRegular /> }]
           : []),
       ],
@@ -215,16 +220,11 @@ export function FnosSessionLogHeaderAction({ sessionId, exportToComputer, useSes
       列出来也点不开。fnOS 侧真正可用的落点只有一个：用 `openFileManager`
       把会话工作目录交给 NAS 的文件管理器。
 
-      **只在 NAS 内嵌 web 显示**（`SHOWS_FILE_MANAGER_ENTRY`，即
-      `isWeb && !isStandaloneWeb`）：
+      **只在宿主桥可用的网关子环境显示**（NAS iframe 与 NAS App）：
 
-      - 独立浏览器页面没有宿主桥，`openFileManager` 必然失败；
-      - App 端（`isWeb === false`）没有文件管理器窗口的概念，跳出去会把用户带离
-        当前会话。
-
-      早前这里用的是 `HAS_FNOS_HOST_BRIDGE`——那个常量把 App 端也算作「桥可用」，
-      于是手机上也会出现这一项。`SHOWS_FILE_MANAGER_ENTRY` 就是为这类「跨应用
-      跳转」准备的，与右键菜单、授权目录卡片共用同一个判据。
+      - 两者都有 fnOS 宿主桥，`openFileManager` 由宿主 API 执行；
+      - NAS Web 独立页没有宿主桥，`openFileManager` 必然失败；
+      - 非网关环境不是 fnOS，不显示 fnOS 入口。
     */
     /*
       「在应用中打开」单独成一个单元：上下各一条分割线。
@@ -234,7 +234,7 @@ export function FnosSessionLogHeaderAction({ sessionId, exportToComputer, useSes
       读起来是「先做站内的三件事，再决定是否跳出去」，而不是一长串并列项。
       `MenuSeparator` 是官方菜单自带的分组分隔，样式与其它菜单一致。
     */
-    ...(SHOWS_FILE_MANAGER_ENTRY
+    ...(showsFileManagerEntry
       ? [
           { type: 'separator' as const, id: 'openInApp-before' },
           {

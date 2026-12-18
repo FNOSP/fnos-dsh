@@ -6,8 +6,9 @@ import type { FnosLocaleKey } from '../client/locales.ts'
 import { diagnosePickerResult, isPickerCancellation, isPickerNoSelection, logPickerSdkEvent, logPickerSdkValue } from '../client/input-references/picker-result.ts'
 import { createTrimApp } from '../client/services/sdk.ts'
 import { IconifyIcon } from './IconifyIcon.tsx'
-import { createAuthState, listenFnosAppAuthResult, openFnosAppAuth, usesAppAuthFlow } from '../client/services/app-auth.ts'
-import { HAS_FNOS_HOST_BRIDGE, SHOWS_FILE_MANAGER_ENTRY } from '../client/services/runtime-env.ts'
+import { createAuthState, listenFnosAppAuthResult, openFnosAppAuth } from '../client/services/app-auth.ts'
+import { classifyFnosEnvironment, hasFnosHostBridge, showsFnosFileManagerEntry, usesAppAuthFlow } from '../client/services/environment.ts'
+import { useFnosEnvironment } from '../client/services/use-fnos-environment.ts'
 import { openFnosFileManager } from '../client/services/file-manager.ts'
 import {
   DirectoryRequestError,
@@ -128,6 +129,9 @@ function errorMessage(error: unknown, t: Translate, action: 'load' | 'pick' | 'd
 
 /** Render the fnOS authorization card for the plugin detail page. */
 export function AuthorizedDirectoriesCard({ t }: AuthorizedDirectoriesCardProps) {
+  const environment = useFnosEnvironment()
+  const hasBridge = hasFnosHostBridge(environment)
+  const showsFileManagerEntry = showsFnosFileManagerEntry(environment)
   const [state, setState] = useState<LoadState>({ status: 'idle', directories: [] })
   const [busy, setBusy] = useState(false)
   const [pendingDeletePath, setPendingDeletePath] = useState<string>()
@@ -199,7 +203,7 @@ export function AuthorizedDirectoriesCard({ t }: AuthorizedDirectoriesCardProps)
    * 在 NAS 文件管理器里打开这个目录。
    *
    * 用 `openFileManager` 而不是 `openFile`：后者按文件类型交给系统默认应用，
-   * 对目录没有意义。失败时提示而不静默——iframe SDK 未就绪时调用是空操作，
+   * 对目录没有意义。失败时提示而不静默——宿主桥不可用时调用会失败，
    * 静默失败会让用户以为「按钮坏了」。
    *
    * @param path - 目录的原始绝对路径（不是展示用的 `semanticPath`）。
@@ -250,9 +254,9 @@ export function AuthorizedDirectoriesCard({ t }: AuthorizedDirectoriesCardProps)
   /**
    * 授权回调的订阅解绑函数。
    *
-   * 独立浏览器页面里没有宿子弹窗：`pickSharedFile` 的分支不可用，取而代之是
-   * 打开系统授权页，结果通过回调页的 `postMessage` 异步返回。订阅在**发起授权
-   * 的那一刻**建立（见 `addDirectory`），这里只保存解绑函数以便复用与卸载清理。
+   * NAS Web 网关独立页没有宿子弹窗：`pickSharedFile` 不可用，取而代之是打开
+   * 系统授权页，结果通过回调页的 `postMessage` 异步返回。订阅在**发起授权的
+   * 那一刻**建立（见 `addDirectory`），这里只保存解绑函数以便复用与卸载清理。
    */
   const authListenerRef = useRef<(() => void) | undefined>(undefined)
 
@@ -292,16 +296,14 @@ export function AuthorizedDirectoriesCard({ t }: AuthorizedDirectoriesCardProps)
       logPickerSdkEvent('ready', { isWeb: sdk.isWeb, isStandaloneWeb: sdk.isStandaloneWeb })
 
       /*
-        独立浏览器页面没有宿主桥：`pickSharedFile` 只会抛
+        NAS Web 网关独立页没有宿主桥：`pickSharedFile` 只会抛
         `Host bridge is not available outside iframe or app runtime`。
         改走官方给的路子——打开系统授权页，用户在那里确认目录，结果经回调页
         异步返回（监听在下方 `usesAppAuthFlow()` 分支里当场建立）。
       */
-      /*
-        判据用 SDK 的**运行时**标志，而不是只看 DOM：`isWeb === false` 说明 SDK
-        走了 mobile / 原生宿主分支，此时宿主 API 可用，不该换成授权页。
-      */
-      if (usesAppAuthFlow({ isWeb: sdk.isWeb, isStandaloneWeb: sdk.isStandaloneWeb })) {
+      /* 环境统一判定：SDK 就绪后的标志归入 NAS iframe / NAS App / NAS Web 独立页。 */
+      const resolved = classifyFnosEnvironment({ isWeb: sdk.isWeb, isStandaloneWeb: sdk.isStandaloneWeb })
+      if (usesAppAuthFlow(resolved)) {
         phase = 'openAppAuth'
         const state = createAuthState()
         /*
@@ -338,7 +340,7 @@ export function AuthorizedDirectoriesCard({ t }: AuthorizedDirectoriesCardProps)
         const url = await openFnosAppAuth(
           (method, authParams, options) => sdk.openAppAuth(method, authParams, options),
           state,
-          { isWeb: sdk.isWeb, isStandaloneWeb: sdk.isStandaloneWeb },
+          resolved,
         )
         logAuthorizedDirectoryEvent('app-auth-opened', { opened: url !== undefined })
         return
@@ -481,16 +483,16 @@ export function AuthorizedDirectoriesCard({ t }: AuthorizedDirectoriesCardProps)
         {directory.semanticPath}
       </DshTypographyText>
       {/*
-        「打开」只在**宿主桥可用**时出现（即 fnOS 应用中心内嵌）。
+        「打开」只在**宿主桥可用**时出现（NAS iframe 与 NAS App）。
 
-        独立浏览器页面里没有宿主桥，`openFileManager(path)` 不可用；退而用
+        NAS Web 独立页没有宿主桥，`openFileManager(path)` 不可用；退而用
         `openURL` 只能打开 fnOS **桌面首页**，无法定位到目标目录——用户点「打开」
         却被丢回桌面，还得自己再找一遍，比没有这个按钮更差。
 
         只读的应用共享目录同样保留「打开」：用户想确认目录里有什么，不该因为
         「不能取消授权」被顺带禁掉浏览。
       */}
-      {SHOWS_FILE_MANAGER_ENTRY && (
+      {showsFileManagerEntry && (
         <button
           type="button"
           className="dsh-fnos-authorized-button dsh-fnos-authorized-button--open"
@@ -574,7 +576,7 @@ export function AuthorizedDirectoriesCard({ t }: AuthorizedDirectoriesCardProps)
               没有宿主桥）里这一步无法操作，直接隐藏入口；列表与取消授权仍走
               Host 路由，照常可用。
             */}
-            {HAS_FNOS_HOST_BRIDGE ? (
+            {hasBridge ? (
               <DshTooltip content={t('add')}>
                 <button
                   type="button"

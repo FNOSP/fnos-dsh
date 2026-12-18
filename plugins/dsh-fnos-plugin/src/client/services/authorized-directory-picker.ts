@@ -11,7 +11,8 @@
 
 import { diagnosePickerResult, isPickerNoSelection, logPickerSdkEvent, logPickerSdkValue } from '../input-references/picker-result.ts'
 import { createTrimApp } from './sdk.ts'
-import { createAuthState, openFnosAppAuth, usesAppAuthFlow } from './app-auth.ts'
+import { createAuthState, openFnosAppAuth } from './app-auth.ts'
+import { classifyFnosEnvironment, isFnosGatewayEnvironment, usesAppAuthFlow } from './environment.ts'
 import { log } from '../logger.ts'
 
 /** 选择器返回的授权结果。 */
@@ -21,7 +22,7 @@ export type AuthorizedPickOutcome =
   /** 用户取消或未选任何目录（非错误，调用方静默处理）。 */
   | { readonly status: 'cancelled' }
   /**
-   * 已打开授权页（独立浏览器页面）。授权结果异步回到回调页，调用方应监听
+   * 已打开授权页（NAS Web 网关独立页）。授权结果异步回到回调页，调用方应监听
    * `listenFnosAppAuthResult` 并在结果到达后刷新目录列表，而不是等待本函数。
    */
   | { readonly status: 'authorization-pending', readonly state: string }
@@ -54,22 +55,20 @@ export async function pickAuthorizedDirectory(
   } as const
 
   /*
-   * 独立浏览器页面没有宿主桥：`pickSharedFile` 在这里只会抛
-   * `Host bridge is not available outside iframe or app runtime`。
-   *
-   * 官方文档给的路子是 `openAppAuth`——打开 fnOS 授权页，用户在那里确认目录，
-   * 结果经 `redirectUri` 回到回调页，回调页再通知原页面刷新。这条路径不是
-   * 「降级」：用户拿到的授权结果和宿子弹窗完全一样，只是交互多一个标签页。
-   */
-  {
-    /*
-      先建 SDK 再判断：判据要用 `isWeb` / `isStandaloneWeb` 两个**运行时**标志，
-      不能只看 DOM。`isWeb === false` 说明 SDK 走了 mobile / 原生宿主分支，
-      此时宿主 API 可用，不该换成授权页。
-    */
-    const sdk = createTrimApp()
-    await sdk.ready()
-    if (usesAppAuthFlow({ isWeb: sdk.isWeb, isStandaloneWeb: sdk.isStandaloneWeb })) {
+    环境统一判定：先看是否为网关环境，是则等 SDK 就绪后按
+    `isWeb` / `isStandaloneWeb` 判定子环境。只有 `nas-web`（NAS Web 网关独立页）
+    没有宿主桥，改走 `openAppAuth` 授权页；NAS iframe 与 NAS App 走宿主直调。
+  */
+  if (!isFnosGatewayEnvironment()) {
+    return { status: 'failed', code: 'fnos-authorized-directory-request-failed', message: 'fnOS gateway environment is required' }
+  }
+  const sdk = createTrimApp()
+  await sdk.ready()
+  const environment = classifyFnosEnvironment({
+    isWeb: sdk.isWeb,
+    isStandaloneWeb: sdk.isStandaloneWeb,
+  })
+  if (usesAppAuthFlow(environment)) {
     try {
       const state = createAuthState()
       logPickerSdkEvent('created', { via: 'app-auth', isWeb: sdk.isWeb, isStandaloneWeb: sdk.isStandaloneWeb })
@@ -80,7 +79,7 @@ export async function pickAuthorizedDirectory(
       const url = await openFnosAppAuth(
         (method, authParams, options) => sdk.openAppAuth(method, authParams, options),
         state,
-        { isWeb: sdk.isWeb, isStandaloneWeb: sdk.isStandaloneWeb },
+        environment,
       )
       logPickerSdkValue('resolved', { via: 'app-auth', opened: url !== undefined })
       return url === undefined ? { status: 'cancelled' } : { status: 'authorization-pending', state }
@@ -92,13 +91,10 @@ export async function pickAuthorizedDirectory(
         ...(error instanceof Error ? { message: error.message } : {}),
       }
     }
-    }
   }
 
   let result: unknown
   try {
-    const sdk = createTrimApp()
-    await sdk.ready()
     logPickerSdkEvent('created', { via: 'authorized-directory-picker', isWeb: sdk.isWeb, isStandaloneWeb: sdk.isStandaloneWeb })
     result = await sdk.pickSharedFile(params)
     // 记录真实返回形态：本地无法复现真机取消/失败的各种 shape，出问题时

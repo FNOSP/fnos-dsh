@@ -1,14 +1,15 @@
-/** Adapt DSH's presented-file opener to the fnOS iframe SDK. */
+/** Adapt DSH's presented-file opener to the fnOS gateway SDK. */
 
 import type { FnosPresentedPathResolveResponse } from '../../contracts/presented-open-contract.ts'
 import { FNOS_PRESENTED_PATH_RESOLVE_PATH } from '../../contracts/presented-open-contract.ts'
-import { isFnosHosted } from './environment.ts'
-import { fnosHostBridgeAvailable } from './host-bridge.ts'
+import { classifyFnosEnvironment, hasFnosHostBridge, isFnosGatewayEnvironment } from './environment.ts'
 
 const DSH_PRESENT_HOST_PATH = '/api/present.host'
 const DSH_PRESENT_OPEN_PATH = '/api/present.open'
 
 type FnosPresentedOpenSdk = {
+  readonly isWeb: boolean
+  readonly isStandaloneWeb: boolean
   ready(): Promise<unknown>
   openFile(path: string): Promise<unknown>
   openFileManager(path: string): Promise<unknown>
@@ -78,44 +79,49 @@ async function openPresentedPath(
   const value = await resolved.json().catch(() => undefined) as FnosPresentedPathResolveResponse | undefined
   if (value === undefined || typeof value.path !== 'string' || value.path.length === 0) return unavailableResponse()
 
-  // 无宿主桥时明确失败（503），而不是让 SDK 抛一个对用户无意义的桥接错误。
-  if (!fnosHostBridgeAvailable()) return unavailableResponse(503)
-
   const sdk = createSdk()
   await sdk.ready()
+  const environment = classifyFnosEnvironment({
+    isWeb: sdk.isWeb,
+    isStandaloneWeb: sdk.isStandaloneWeb,
+  })
+  // 无宿主桥时明确失败（503），而不是让 SDK 抛一个对用户无意义的桥接错误。
+  if (!hasFnosHostBridge(environment)) return unavailableResponse(503)
   if (action === 'reveal') await sdk.openFileManager(value.path)
   else await sdk.openFile(value.path)
   return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } })
 }
 
 /**
- * Intercept DSH `present.open` inside an fnOS page.
+ * Intercept DSH `present.open` inside a gateway-hosted fnOS page.
  *
- * 注册范围是「fnOS 托管」（内嵌 + 独立浏览器页面），而不是「在 iframe 里」：
- * 独立浏览器页面同样是 fnOS 应用，只是没有宿主桥。
- *
- * 能力按宿主桥分两档，不能一概而论：
- *  - 有桥：`present.host` 报可用，`present.open` 真正调 SDK 打开；
- *  - 无桥（standalone）：`present.host` 必须报**不可用**，否则 DSH 会显示
- *    「打开 / 在文件夹中显示」按钮，点下去必然失败；`present.open` 返回明确
- *    的 503 而不是假装成功。
+ * 注册范围是网关环境（`isFnosGatewayEnvironment()`）；非网关环境直接不接管。
+ * 网关内再按 SDK 就绪后的子环境判断宿主桥是否可用：
+ *  - `nas-iframe` / `nas-app`：有宿主桥，`present.host` 报可用，打开真正调 SDK；
+ *  - `nas-web`：没有宿主桥，`present.host` 报不可用，`present.open` 返回 503。
  */
 export function installFnosPresentedOpen(createSdk: () => FnosPresentedOpenSdk): () => void {
-  if (!isFnosHosted()) return () => undefined
+  if (!isFnosGatewayEnvironment()) return () => undefined
   const originalFetch = globalThis.fetch
   const wrappedFetch: typeof fetch = async (input, init) => {
     const url = requestUrl(input)
     if (url === undefined) return originalFetch(input, init)
     if (url.pathname === DSH_PRESENT_HOST_PATH && requestMethod(input, init) === 'GET') {
       // DSH's native desktop probe runs inside the NAS process and is therefore
-      // unavailable. The actual capability is the fnOS iframe SDK, which is
+      // unavailable. The actual capability is the fnOS host bridge, which is
       // exercised when the user clicks the action.
       /*
-        只有宿主桥存在时才能声称「可用」：独立浏览器页面里 `openFile` 会抛
-        `Host bridge is not available`，先把按钮显示出来再失败，比直接不显示更糟。
+        只有宿主桥存在时才能声称「可用」：NAS Web 独立页与非网关环境里 `openFile`
+        不可用，先把按钮显示出来再失败，比直接不显示更糟。
       */
+      const sdk = createSdk()
+      await sdk.ready()
+      const environment = classifyFnosEnvironment({
+        isWeb: sdk.isWeb,
+        isStandaloneWeb: sdk.isStandaloneWeb,
+      })
       return Response.json(
-        { name: 'fnOS', available: fnosHostBridgeAvailable(), fileManager: 'directory' },
+        { name: 'fnOS', available: hasFnosHostBridge(environment), fileManager: 'directory' },
         { headers: { 'cache-control': 'no-store' } },
       )
     }

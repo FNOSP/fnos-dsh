@@ -54,5 +54,5 @@ dsh --profile web --dump-config
 
 - DSH：`0.2.0-rc.2`
 - Node.js：`^22.19.0` 或 `>=24.0.0`
-- fnOS 专用能力：需要在 fnOS 应用 iframe 中运行
+- fnOS 专用能力：只在 fnOS 应用网关环境启用（按 `<base href="/app/...">` 判定）；网关内按 SDK 初始化完成后的标志区分 NAS iframe、NAS App 与 NAS Web 独立页
 - 问题反馈：[GitHub Issues](https://github.com/FNOSP/fnos-dsh/issues)

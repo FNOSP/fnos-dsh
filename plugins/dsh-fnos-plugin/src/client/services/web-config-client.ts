@@ -5,7 +5,8 @@
  * - GET 读取当前生效值、每项来源与默认值；
  * - POST 保存并由网关重启 DSH Web，失败时带着字段错误与回退后的快照返回。
  *
- * 与「重启 Web 服务」一样从 `<base>` 解出真实地址，保证在 fnOS iframe 中可达。
+ * 与「重启 Web 服务」一样从 `<base>` 解出真实地址，保证在网关环境（NAS iframe、
+ * NAS App 与 NAS Web 独立页）中可达。
  *
  * @module dsh-fnos/client/web-config-client
  */

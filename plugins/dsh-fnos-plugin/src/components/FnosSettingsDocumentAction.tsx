@@ -3,7 +3,8 @@
 import { useCallback, useState } from 'react'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { DshButton, DshIconSetting as IconSetting } from '@tnnevol/dsh-semi-ui'
-import { HAS_FNOS_HOST_BRIDGE } from '../client/services/runtime-env.ts'
+import { classifyFnosEnvironment, hasFnosHostBridge } from '../client/services/environment.ts'
+import { useFnosEnvironment } from '../client/services/use-fnos-environment.ts'
 import { createTrimApp } from '../client/services/sdk.ts'
 import { requestSettingsDocumentPath } from '../client/services/settings-document-client.ts'
 import type { FnosLocaleKey } from '../client/locales.ts'
@@ -15,18 +16,20 @@ type SettingsDocumentActionProps = PropsRuntime<'settings.action'> & PropsLocale
 }
 
 export function FnosSettingsDocumentAction({ t }: SettingsDocumentActionProps) {
+  const environment = useFnosEnvironment()
+  const canOpen = hasFnosHostBridge(environment)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
 
   const open = useCallback(async () => {
-    if (!HAS_FNOS_HOST_BRIDGE) return
     setBusy(true)
     setError(false)
     try {
       const path = await requestSettingsDocumentPath()
       const sdk = createTrimApp()
       await sdk.ready()
-      if (!sdk.isWeb || sdk.isStandaloneWeb) throw new Error('Fygo iframe SDK did not initialize its web carrier')
+      const resolved = classifyFnosEnvironment({ isWeb: sdk.isWeb, isStandaloneWeb: sdk.isStandaloneWeb })
+      if (!hasFnosHostBridge(resolved)) throw new Error('fnOS host bridge is unavailable')
       await sdk.openFile(path)
     } catch {
       setError(true)
@@ -35,8 +38,8 @@ export function FnosSettingsDocumentAction({ t }: SettingsDocumentActionProps) {
     }
   }, [])
 
-  // 该动作靠 SDK 的 `openFile` 打开 NAS 上的配置文件，独立浏览器页面没有宿主桥。
-  if (!HAS_FNOS_HOST_BRIDGE) return null
+  // 宿主桥只在 NAS iframe 与 NAS App 可用；其余环境不渲染入口。
+  if (!canOpen) return null
   return (
     <DshButton
       size="small"
