@@ -52,6 +52,8 @@ export { default as DshPopconfirm } from '@douyinfe/semi-ui/lib/es/popconfirm/in
 export { default as DshPopover } from '@douyinfe/semi-ui/lib/es/popover/index'
 export { default as DshScrollList } from '@douyinfe/semi-ui/lib/es/scrollList/index'
 export { default as DshSelect } from '@douyinfe/semi-ui/lib/es/select/index'
+export { default as DshUpload } from '@douyinfe/semi-ui/lib/es/upload/index'
+export type { UploadProps as DshUploadProps } from '@douyinfe/semi-ui/lib/es/upload/index'
 export { default as DshTree } from '@douyinfe/semi-ui/lib/es/tree/index'
 export { default as DshTreeSelect } from '@douyinfe/semi-ui/lib/es/treeSelect/index'
 export { default as DshLayout } from '@douyinfe/semi-ui/lib/es/layout/index'

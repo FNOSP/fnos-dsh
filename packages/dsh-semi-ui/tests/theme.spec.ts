@@ -4,6 +4,8 @@ import { installSemiDshTheme, SEMI_DSH_THEME_ATTRIBUTE } from '../src/theme.ts'
 
 const THEME_SCSS = readFileSync(new URL('../src/theme.scss', import.meta.url), 'utf8')
 const DISABLED_SECTION = THEME_SCSS.slice(THEME_SCSS.indexOf('/* Disabled buttons use DSH semantic tokens'))
+const SELECT_SECTION = THEME_SCSS.slice(THEME_SCSS.indexOf('/* ---------- 下拉选择（Select）'))
+const SELECT_RULES = SELECT_SECTION.replace(/\/\*[\s\S]*?\*\//gu, '')
 
 function createAttributeTarget() {
   const attributes = new Map<string, string>()
@@ -72,5 +74,56 @@ describe('DSH Semi UI button disabled variants', () => {
     expect(DISABLED_SECTION).toContain(':not(.semi-button-loading)')
     // 所有选择器都通过 :not(.semi-button-loading) 排除加载态，没有单独针对 loading 的灰化规则。
     expect(DISABLED_SECTION.match(/\.semi-button-loading\)/gu)?.length).toBeGreaterThan(0)
+  })
+})
+
+describe('DSH Semi UI select theme', () => {
+  it('hides unselected option ticks and shows only the selected tick', () => {
+    expect(SELECT_SECTION.length).toBeGreaterThan(200)
+    expect(SELECT_SECTION).toContain(
+      'body[data-dsh-semi-theme] .semi-select-option .semi-select-option-icon',
+    )
+    expect(SELECT_SECTION).toContain(
+      'body[data-dsh-semi-theme] .semi-select-option .semi-select-option-icon svg',
+    )
+    expect(SELECT_SECTION).toContain('color: transparent;')
+    expect(SELECT_SECTION).toContain(
+      'body[data-dsh-semi-theme] .semi-select-option.semi-select-option-selected .semi-select-option-icon',
+    )
+    expect(SELECT_SECTION).toContain('color: var(--dsw-alias-label-primary);')
+    // 不能再用 !important 或硬编码颜色压平 Semi 的两态规则。
+    expect(SELECT_RULES).not.toContain('!important')
+    expect(SELECT_RULES).not.toMatch(/#[0-9a-fA-F]{3,8}\b/u)
+    expect(SELECT_RULES).not.toMatch(/rgba?\(/u)
+  })
+
+  it('distinguishes selected rows with a semantic background across hover/focus', () => {
+    expect(SELECT_SECTION).toContain(
+      'body[data-dsh-semi-theme] .semi-select-option.semi-select-option-selected.semi-select-option-focused',
+    )
+    expect(SELECT_SECTION).toContain(
+      'body[data-dsh-semi-theme] .semi-select-option.semi-select-option-selected:hover',
+    )
+    expect(SELECT_SECTION).toContain('background: var(--dsw-alias-interactive-bg-active);')
+  })
+
+  it('aligns select heights with the shared input control tokens', () => {
+    expect(SELECT_SECTION).toContain('body[data-dsh-semi-theme] .semi-select {')
+    expect(SELECT_SECTION).toContain('height: 32px;')
+    expect(SELECT_SECTION).toContain('body[data-dsh-semi-theme] .semi-select.semi-select-small {')
+    expect(SELECT_SECTION).toContain('height: 24px;')
+    expect(SELECT_SECTION).toContain('line-height: 24px;')
+  })
+
+  it('scopes every new select selector under the DSH theme bridge', () => {
+    const selectors = SELECT_RULES
+      .split('}')
+      .map(block => block.split('{')[0] ?? '')
+      .flatMap(list => list.split(','))
+      .map(selector => selector.trim())
+      .filter(Boolean)
+    expect(selectors.length).toBeGreaterThan(0)
+    for (const selector of selectors)
+      expect(selector.startsWith('body[data-dsh-semi-theme]')).toBe(true)
   })
 })

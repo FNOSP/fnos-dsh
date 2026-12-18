@@ -18,6 +18,7 @@ const SHORTCUT = readFileSync(
   new URL('../../src/client/shortcuts/workspace-authorized-shortcut.ts', import.meta.url),
   'utf8',
 )
+const PICKER = readFileSync(new URL('../../src/components/FnosAuthorizedPicker.tsx', import.meta.url), 'utf8')
 
 /**
  * 去掉注释后再做反向断言：源码注释里会解释「为什么不再自己量 scrollWidth」，
@@ -27,33 +28,42 @@ const SHORTCUT_CODE = SHORTCUT
   .replaceAll(/\/\*[\s\S]*?\*\//gu, '')
   .replaceAll(/^\s*\/\/.*$/gmu, '')
 
-describe('工作区快捷入口的目录名只在省略时提示', () => {
-  it('省略与气泡由 Semi Typography 承载', () => {
-    expect(SHORTCUT).toContain('DshTypography as Typography')
-    expect(SHORTCUT).toContain('Typography.Text as unknown as ElementType')
-    expect(SHORTCUT).toContain('showTooltip:')
-    expect(SHORTCUT).toContain('rows: 1')
+describe('工作区快捷入口复用独立授权目录选择器（FNOS-072）', () => {
+  it('入口改为打开新的通用选择器，不再用 Dropdown 菜单列顶层目录', () => {
+    expect(SHORTCUT).toContain('FnosAuthorizedPicker')
+    expect(SHORTCUT).not.toContain('DshDropdown')
+    expect(SHORTCUT).not.toContain('requestAuthorizedDirectories')
+    expect(SHORTCUT).not.toContain('SemiDropdownMenu')
   })
 
-  it('不再自己量宽度，也不自建受控 Tooltip', () => {
+  it('只能选择文件夹、单选，并保留自动授权入口与右键菜单', () => {
+    expect(SHORTCUT).toContain("selectionMode: 'single'")
+    expect(SHORTCUT).toContain("selectionType: 'folder'")
+    expect(SHORTCUT).toContain('showAuthorizeButton: true')
+    expect(SHORTCUT).toContain('allowContextMenu: true')
+    expect(SHORTCUT).not.toContain('TreeSelect')
+  })
+
+  it('选中目录后回填官方路径输入并走原 Enter 提交流程', () => {
+    expect(SHORTCUT).toContain('fillAfterOpening(dialog, selection.path)')
+    expect(SHORTCUT).toContain('function submitPathInput')
+    expect(SHORTCUT).toContain('submitAfterInputUpdate(dialog)')
+    expect(SHORTCUT).toContain('setControlledInputValue')
+    expect(SHORTCUT).not.toContain('input.blur()')
+    expect(SHORTCUT).not.toContain('new KeyboardEvent')
+  })
+
+  it('点击浮层不夺走官方路径编辑的焦点', () => {
+    expect(SHORTCUT).toContain('onMouseDown')
+    expect(SHORTCUT).toContain('event.preventDefault()')
+  })
+
+  it('省略与气泡仍由 Semi Typography 的 ellipsis 承载，不手写宽度判断', () => {
+    expect(PICKER).toContain('Typography.Text')
+    expect(PICKER).toContain('ellipsis={{ showTooltip: true, rows: 1 }}')
     expect(SHORTCUT_CODE).not.toContain('scrollWidth')
     expect(SHORTCUT_CODE).not.toContain('setVisible')
     expect(SHORTCUT_CODE).not.toContain("trigger: 'custom'")
     expect(SHORTCUT_CODE).not.toContain('textOverflow')
-  })
-
-  it('菜单项不挂原生 title，避免未省略的目录名也弹提示', () => {
-    expect(SHORTCUT_CODE).not.toMatch(/title:\s*directory\.semanticPath/u)
-  })
-
-  it('气泡层级压住下拉菜单', () => {
-    // Dropdown 用 zIndex 10000，气泡必须在它之上。
-    expect(SHORTCUT_CODE).toContain('zIndex: 10000')
-    expect(SHORTCUT_CODE).toContain('zIndex: 10001')
-  })
-
-  it('ellipsis 只接受纯文本 children（Semi 明确限制）', () => {
-    // 目录名统一经 menuText 字符串入口，不直接把 ReactNode 交给 ellipsis。
-    expect(SHORTCUT_CODE).toContain('function menuText(text: string')
   })
 })

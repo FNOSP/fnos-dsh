@@ -152,7 +152,7 @@ describe('fnOS 配置弹框', () => {
 
       `Tree` 的 `emptyContent` 接受 ReactNode，直接传缺省组件即可。
     */
-    const picker = readFileSync(new URL('../../src/components/FnosAuthorizedPathPicker.tsx', import.meta.url), 'utf8')
+    const picker = readFileSync(new URL('../../src/components/FnosAuthorizedPicker.tsx', import.meta.url), 'utf8')
     expect(picker).toContain('FnosEmptyIllustration')
     expect(picker).toMatch(/emptyContent=\{\(\s*<DshEmpty/u)
 
@@ -436,7 +436,7 @@ describe('fnOS 配置弹框', () => {
     expect(card).toContain('SHOWS_FILE_MANAGER_ENTRY')
     expect(card).not.toContain('{HAS_FNOS_HOST_BRIDGE && (')
 
-    const picker = readFileSync(new URL('../../src/components/FnosAuthorizedPathPicker.tsx', import.meta.url), 'utf8')
+    const picker = readFileSync(new URL('../../src/components/FnosAuthorizedPicker.tsx', import.meta.url), 'utf8')
     expect(picker).toContain('{SHOWS_FILE_MANAGER_ENTRY && (')
   })
 
@@ -446,7 +446,7 @@ describe('fnOS 配置弹框', () => {
       - 复制的是真实绝对路径（`path`），不是语义化名称
       - 只复制不转换：用户要的是能贴进终端/脚本的那串
     */
-    const picker = readFileSync(new URL('../../src/components/FnosAuthorizedPathPicker.tsx', import.meta.url), 'utf8')
+    const picker = readFileSync(new URL('../../src/components/FnosAuthorizedPicker.tsx', import.meta.url), 'utf8')
     expect(picker).toContain('IS_FNOS_WEB_RUNTIME')
     expect(picker).toContain('touchstart')
     expect(picker).toContain('setTimeout')
@@ -479,7 +479,7 @@ describe('fnOS 配置弹框', () => {
       修法：`open` 变 true 时立刻置 loading（不能等 fetch 返回才置，否则仍会先
       渲染一帧缺省页），`Tree` 在 loading 期间整个换成居中 spinner。
     */
-    const src = readFileSync(new URL('../../src/components/FnosAuthorizedPathPicker.tsx', import.meta.url), 'utf8')
+    const src = readFileSync(new URL('../../src/components/FnosAuthorizedPicker.tsx', import.meta.url), 'utf8')
     expect(src).toContain('loadingRoots')
     // open 时立刻置位
     expect(src).toMatch(/setLoadingRoots\(true\)\s*\n\s*void reloadRoots\(\)/u)
@@ -526,7 +526,7 @@ describe('fnOS 配置弹框', () => {
       位置也调整过：删除是破坏性操作，按惯例排最后。把它夹在「新建」与「复制」
       中间容易误点。
     */
-    const src = readFileSync(new URL('../../src/components/FnosAuthorizedPathPicker.tsx', import.meta.url), 'utf8')
+    const src = readFileSync(new URL('../../src/components/FnosAuthorizedPicker.tsx', import.meta.url), 'utf8')
     // 不再有环境门控
     expect(src).not.toContain('IS_FNOS_WEB_RUNTIME ? null : (')
     // 复制项在删除之前

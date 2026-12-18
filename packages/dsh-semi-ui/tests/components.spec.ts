@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const componentsSource = readFileSync(resolve(import.meta.dirname, '../src/components.ts'), 'utf8')
+const indexSource = readFileSync(resolve(import.meta.dirname, '../src/index.ts'), 'utf8')
 
 describe('DSH Semi UI facade', () => {
   it('exports every component family through the shared package', () => {
@@ -28,6 +29,7 @@ describe('DSH Semi UI facade', () => {
       'DshToast',
       'DshTooltip',
       'DshPopover',
+      'DshUpload',
       // 任务执行日志抽屉用到：底部抽屉 + 等宽代码块。
       'DshSideSheet',
       'DshCodeHighlight',
@@ -48,5 +50,12 @@ describe('DSH Semi UI facade', () => {
     expect(componentsSource).toContain('export { default as DshIconRefresh }')
     expect(componentsSource).toContain('export { default as DshIconRestart }')
     expect(componentsSource).toContain('export { default as DshIconDownload }')
+  })
+
+  it('re-exports DshUpload and its props type from the package entry', () => {
+    expect(componentsSource).toContain("export { default as DshUpload } from '@douyinfe/semi-ui/lib/es/upload/index'")
+    expect(componentsSource).toContain('export type { UploadProps as DshUploadProps }')
+    expect(indexSource).toContain('DshUpload,')
+    expect(indexSource).toContain('type DshUploadProps,')
   })
 })

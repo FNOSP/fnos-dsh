@@ -35,6 +35,79 @@ export const DSH_WEB_ENV_KEYS = [
 export const DSH_WEB_DEFAULTS_REVISION_KEY = 'DSH_WEB_DEFAULTS_REVISION'
 export const DSH_WEB_DEFAULTS_REVISION = '1'
 
+/** 明显属于容器/虚拟交换机的接口前缀（FNOS-072：不再作为内网/可信访问地址候选）。 */
+export const VIRTUAL_INTERFACE_PREFIXES = [
+  'lo', 'docker', 'br-', 'veth', 'virbr', 'tun', 'tap', 'vnet', 'cni', 'flannel', 'kube',
+  'podman', 'lxc', 'lxd', 'vmnet', 'vboxnet', 'zt', 'tailscale',
+] as const
+
+/** 判断网卡名是否属于容器/虚拟接口。 */
+export function isVirtualInterfaceName(name: string): boolean {
+  const lower = name.toLowerCase()
+  return VIRTUAL_INTERFACE_PREFIXES.some(prefix => lower === prefix || lower.startsWith(prefix))
+}
+
+/**
+ * Docker 等容器默认网桥网关地址特征（用于清理旧配置里已不在本机网卡上的遗留地址）。
+ *
+ * 仅匹配 Docker/Compose 常见网桥网关形态：`172.17.0.1`（docker0 默认）以及
+ * `172.18–31.x.1`（用户自定义网桥常取的网段网关）。不匹配普通主机地址（如
+ * 172.18.5.20、172.20.0.25），避免误删用户真实使用的 172.16–31 私网段地址。
+ */
+export function isDockerBridgeGateway(address: string): boolean {
+  const octets = address.split('.')
+  if (octets.length !== 4) return false
+  if (octets.some(part => !/^\d{1,3}$/u.test(part) || Number(part) > 255)) return false
+  const [a, b, c, d] = octets.map(part => Number(part))
+  if (a !== 172 || b === undefined || c === undefined || d === undefined) return false
+  if (b === 17 && c === 0 && d === 1) return true
+  if (b >= 18 && b <= 31 && c <= 1 && d === 1) return true
+  return false
+}
+
+/** 主机部分：去掉 IPv6 方括号，主机名保持原样。 */
+function hostPartOfTrustedEntry(entry: string): string {
+  const trimmed = entry.trim()
+  if (trimmed.startsWith('[')) {
+    const close = trimmed.indexOf(']')
+    if (close > 0) return trimmed.slice(1, close)
+  }
+  const colon = trimmed.indexOf(':')
+  return colon > 0 ? trimmed.slice(0, colon) : trimmed
+}
+
+/**
+ * 从可信访问地址列表中剔除 Docker/容器虚拟网卡地址（FNOS-072）。
+ *
+ * - 已知的虚拟网卡地址集合（当前接口探测结果，或旧配置里按接口名推断归类的）
+ *   优先匹配；另外命中 `isDockerBridgeGateway` 的遗留网关地址也会被清除。
+ * - 保留主机名、`localhost`、带端口写法的主机部分不匹配者、方括号 IPv6 与
+ *   普通物理网卡地址（含 172.16–31 私网段）。
+ */
+export function filterVirtualTrustedEntries(entries: readonly string[], virtualAddresses?: ReadonlySet<string>): { kept: string[], removed: string[] } {
+  const kept: string[] = []
+  const removed: string[] = []
+  for (const entry of entries) {
+    const host = hostPartOfTrustedEntry(entry)
+    const isVirtual = (virtualAddresses?.has(host) === true) || isDockerBridgeGateway(host)
+    if (isVirtual) removed.push(entry)
+    else kept.push(entry)
+  }
+  return { kept, removed }
+}
+
+/** 把逗号分隔的可信地址文本过滤为保留列表（去重、保持顺序）。 */
+export function filterTrustedHostsText(raw: string, virtualAddresses?: ReadonlySet<string>): { text: string, removed: string[] } {
+  const { kept, removed } = filterVirtualTrustedEntries(splitList(raw), virtualAddresses)
+  const unique: string[] = []
+  for (const entry of kept) if (!unique.includes(entry)) unique.push(entry)
+  return { text: unique.join(','), removed }
+}
+
+function splitList(raw: string): string[] {
+  return raw.split(',').map(item => item.trim()).filter(Boolean)
+}
+
 export type DshWebEnvKey = (typeof DSH_WEB_ENV_KEYS)[number]
 export type DshWebEnvValues = Partial<Record<DshWebEnvKey | typeof DSH_WEB_DEFAULTS_REVISION_KEY, string>>
 export type DshWebConfigSource = 'config' | 'env' | 'default'
@@ -117,6 +190,8 @@ export interface ResolveDshWebConfigOptions {
   availableHosts?: ReadonlySet<string> | undefined
   /** 托管 TLS 材料是否就绪（由文件层检查后传入）。 */
   tlsMaterialReady?: boolean | undefined
+  /** 当前虚拟网卡（Docker 等）地址集合；提供时会在解析阶段一并剔除（FNOS-072）。 */
+  virtualAddresses?: ReadonlySet<string> | undefined
 }
 
 /** 判断一个字符串是否是可用于监听的具体 IP 地址（拒绝通配地址与主机名）。 */
@@ -219,14 +294,10 @@ export function serializeDshWebEnvText(values: DshWebEnvValues): string {
   return `${lines.join('\n')}\n`
 }
 
-function splitList(raw: string): string[] {
-  return raw.split(',').map(item => item.trim()).filter(Boolean)
-}
-
 /** 从 `DSH_INTRANET_IPS` 里挑出第一个合法内网 IP。 */
 export function firstIntranetAddress(env: DshWebEnvValues): string | undefined {
   for (const candidate of splitList(env.DSH_INTRANET_IPS ?? '')) {
-    if (isValidWebHost(candidate)) return candidate
+    if (isValidWebHost(candidate) && !isDockerBridgeGateway(candidate)) return candidate
   }
   return undefined
 }
@@ -235,7 +306,7 @@ export function firstIntranetAddress(env: DshWebEnvValues): string | undefined {
 export function intranetAddresses(env: DshWebEnvValues): string[] {
   const result: string[] = []
   for (const candidate of splitList(env.DSH_INTRANET_IPS ?? '')) {
-    if (isValidWebHost(candidate) && !result.includes(candidate)) result.push(candidate)
+    if (isValidWebHost(candidate) && !isDockerBridgeGateway(candidate) && !result.includes(candidate)) result.push(candidate)
   }
   return result
 }
@@ -258,9 +329,11 @@ export function defaultTrustedHosts(env: DshWebEnvValues): string {
   const intranet = intranetAddresses(env)
   if (intranet.length > 0) return formatTrustedAuthorities(intranet).join(',')
   const host = env.DSH_WEB_HOST
-  if (host !== undefined && isValidWebHost(host) && host !== '127.0.0.1' && host !== '::1') return formatTrustedAuthority(host)
+  if (host !== undefined && isValidWebHost(host) && host !== '127.0.0.1' && host !== '::1' && !isDockerBridgeGateway(host)) return formatTrustedAuthority(host)
   const configured = env.DSH_TRUSTED_HOSTS
-  if (configured !== undefined && configured.trim() !== '' && validateTrustedHosts(configured).ok) return configured
+  if (configured !== undefined && configured.trim() !== '' && validateTrustedHosts(configured).ok) {
+    return filterTrustedHostsText(configured).text
+  }
   return ''
 }
 
@@ -273,22 +346,33 @@ export function mergeTrustedHosts(existing: string, additions: string): string {
   return result.join(',')
 }
 
-function validDshWebEnv(values: DshWebEnvValues, availableHosts?: ReadonlySet<string>): DshWebEnvValues {
+function validDshWebEnv(values: DshWebEnvValues, availableHosts?: ReadonlySet<string>, virtualAddresses?: ReadonlySet<string>): { env: DshWebEnvValues, removedTrusted: string[], removedIntranet: string[] } {
   const result: DshWebEnvValues = {}
+  const removedTrusted: string[] = []
+  const removedIntranet: string[] = []
+  const isVirtualAddress = (address: string): boolean => isDockerBridgeGateway(address) || virtualAddresses?.has(address) === true
   const host = values.DSH_WEB_HOST
-  if (host !== undefined && isValidWebHost(host) && (availableHosts === undefined || availableHosts.has(host))) {
+  if (host !== undefined && isValidWebHost(host) && !isVirtualAddress(host) && (availableHosts === undefined || availableHosts.has(host))) {
     result.DSH_WEB_HOST = host
   }
   const port = parseDshWebPort(values.DSH_UPSTREAM_PORT)
   if (port !== undefined) result.DSH_UPSTREAM_PORT = String(port)
   const trusted = values.DSH_TRUSTED_HOSTS
-  if (trusted !== undefined && trusted.length > 0 && validateTrustedHosts(trusted).ok) result.DSH_TRUSTED_HOSTS = trusted
+  if (trusted !== undefined && trusted.length > 0 && validateTrustedHosts(trusted).ok) {
+    const filtered = filterTrustedHostsText(trusted, virtualAddresses)
+    removedTrusted.push(...filtered.removed)
+    if (filtered.text !== '') result.DSH_TRUSTED_HOSTS = filtered.text
+  }
   const intranet = values.DSH_INTRANET_IPS
   if (intranet !== undefined && intranet !== '') {
-    const kept = splitList(intranet).filter(address => isValidWebHost(address) && (availableHosts === undefined || availableHosts.has(address)))
-    if (kept.length > 0) result.DSH_INTRANET_IPS = kept.join(',')
+    const all = splitList(intranet).filter(address => {
+      const valid = isValidWebHost(address) && (availableHosts === undefined || availableHosts.has(address))
+      if (valid && isVirtualAddress(address)) { removedIntranet.push(address); return false }
+      return valid
+    })
+    if (all.length > 0) result.DSH_INTRANET_IPS = all.join(',')
   }
-  return result
+  return { env: result, removedTrusted, removedIntranet }
 }
 
 /** 解析菜单配置文档（已经过 JSON.parse 的值）。非法字段被丢弃并给出告警。 */
@@ -312,8 +396,12 @@ export function parseDshWebConfigDocument(value: unknown): { document: DshWebCon
   }
   if (typeof record.trustedHosts === 'string' && record.trustedHosts.length > 0) {
     if (validateTrustedHosts(record.trustedHosts).ok) {
-      document.trustedHosts = record.trustedHosts
-      if (record.trustedHostsExplicit === true) document.trustedHostsExplicit = true
+      const filtered = filterTrustedHostsText(record.trustedHosts)
+      if (filtered.removed.length > 0) warnings.push(`菜单配置的可信访问地址已忽略 Docker/虚拟网卡地址：${filtered.removed.join(', ')}`)
+      if (filtered.text !== '') {
+        document.trustedHosts = filtered.text
+        if (record.trustedHostsExplicit === true) document.trustedHostsExplicit = true
+      }
     } else warnings.push(`菜单配置的可信访问地址不合法，已忽略：${record.trustedHosts}`)
   }
   if (typeof record.publicUrl === 'string' && record.publicUrl.length > 0) {
@@ -325,7 +413,7 @@ export function parseDshWebConfigDocument(value: unknown): { document: DshWebCon
   return { document, warnings }
 }
 
-function resolveFields(config: DshWebConfigDocument, env: DshWebEnvValues, availableHosts?: ReadonlySet<string>, tlsMaterialReady = false): ResolvedDshWebConfig {
+function resolveFields(config: DshWebConfigDocument, env: DshWebEnvValues, availableHosts?: ReadonlySet<string>, tlsMaterialReady = false, virtualAddresses?: ReadonlySet<string>): ResolvedDshWebConfig {
   const warnings: string[] = []
   const hostAllowed = (value: string): boolean => isValidWebHost(value) && (availableHosts === undefined || availableHosts.has(value))
 
@@ -334,7 +422,7 @@ function resolveFields(config: DshWebConfigDocument, env: DshWebEnvValues, avail
   }
   let host: string
   let hostSource: DshWebConfigSource
-  if (config.webHost !== undefined && hostAllowed(config.webHost)) {
+  if (config.webHost !== undefined && hostAllowed(config.webHost) && !(isDockerBridgeGateway(config.webHost) || virtualAddresses?.has(config.webHost) === true)) {
     host = config.webHost
     hostSource = 'config'
   } else if (env.DSH_WEB_HOST !== undefined && hostAllowed(env.DSH_WEB_HOST)) {
@@ -367,18 +455,29 @@ function resolveFields(config: DshWebConfigDocument, env: DshWebEnvValues, avail
     }
   }
 
-  const envDefaultTrusted = defaultTrustedHosts(env)
+  const envDefaultTrustedRaw = defaultTrustedHosts(env)
+  const envDefaultFiltered = filterTrustedHostsText(envDefaultTrustedRaw, virtualAddresses)
+  const envDefaultTrusted = envDefaultFiltered.text
   let trustedHosts: string
   let trustedSource: DshWebConfigSource
+  const removedTrusted: string[] = []
   if (config.trustedHosts !== undefined && config.trustedHosts.length > 0 && validateTrustedHosts(config.trustedHosts).ok) {
     // 旧菜单配置（未带 explicit 标记）或从旧版本升级的用户：把本次探测到的新网段补进默认可信列表；
     // 新界面显式保存过的完整列表（trustedHostsExplicit）以用户保存的为准，不再自动补回。
-    trustedHosts = config.trustedHostsExplicit === true
-      ? config.trustedHosts
-      : mergeTrustedHosts(config.trustedHosts, envDefaultTrusted)
+    // 两种来源都过滤 Docker/虚拟网卡地址（FNOS-072）。
+    const configFiltered = filterTrustedHostsText(config.trustedHosts, virtualAddresses)
+    removedTrusted.push(...configFiltered.removed)
+    const mergedRaw = config.trustedHostsExplicit === true
+      ? configFiltered.text
+      : mergeTrustedHosts(configFiltered.text, envDefaultTrusted)
+    const filteredMerged = filterTrustedHostsText(mergedRaw, virtualAddresses)
+    trustedHosts = filteredMerged.text
     trustedSource = 'config'
   } else if (env.DSH_TRUSTED_HOSTS !== undefined && env.DSH_TRUSTED_HOSTS.trim().length > 0 && validateTrustedHosts(env.DSH_TRUSTED_HOSTS).ok) {
-    trustedHosts = mergeTrustedHosts(env.DSH_TRUSTED_HOSTS, envDefaultTrusted)
+    const envFiltered = filterTrustedHostsText(env.DSH_TRUSTED_HOSTS, virtualAddresses)
+    removedTrusted.push(...envFiltered.removed)
+    const filteredMerged = filterTrustedHostsText(mergeTrustedHosts(envFiltered.text, envDefaultTrusted), virtualAddresses)
+    trustedHosts = filteredMerged.text
     trustedSource = 'env'
   } else if (envDefaultTrusted !== '') {
     trustedHosts = envDefaultTrusted
@@ -387,6 +486,7 @@ function resolveFields(config: DshWebConfigDocument, env: DshWebEnvValues, avail
     trustedHosts = ''
     trustedSource = 'default'
   }
+  if (removedTrusted.length > 0) warnings.push(`已从可信访问地址移除 Docker/虚拟网卡地址：${[...new Set(removedTrusted)].join(', ')}`)
 
   const publicUrl = config.publicUrl !== undefined && config.publicUrl.length > 0 ? config.publicUrl : ''
   const publicUrlSource: DshWebConfigSource = publicUrl === '' ? 'default' : 'config'
@@ -430,15 +530,22 @@ export function resolveDshWebConfig(options: ResolveDshWebConfigOptions = {}): R
     const fromFile = options.envFile?.[key]
     if (typeof fromFile === 'string' && fromFile.length > 0) mergedEnvRaw[key] = fromFile
   }
-  const env = validDshWebEnv(mergedEnvRaw, availableHosts)
+  const virtualAddresses = options.virtualAddresses
+  const validated = validDshWebEnv(mergedEnvRaw, availableHosts, virtualAddresses)
+  const env = validated.env
   const warnings: string[] = []
+  if (validated.removedIntranet.length > 0) warnings.push(`已忽略 Docker/虚拟网卡内网地址：${[...new Set(validated.removedIntranet)].join(', ')}`)
+  if (validated.removedTrusted.length > 0) warnings.push(`已从可信访问地址移除 Docker/虚拟网卡地址：${[...new Set(validated.removedTrusted)].join(', ')}`)
   for (const key of ['DSH_WEB_HOST', 'DSH_UPSTREAM_PORT', 'DSH_TRUSTED_HOSTS'] as const) {
     if (mergedEnvRaw[key] !== undefined && env[key] === undefined && !(key === 'DSH_TRUSTED_HOSTS' && validateTrustedHosts(mergedEnvRaw[key] ?? '').entries === 0)) {
-      warnings.push(`环境变量 ${key} 的值不合法，已忽略：${mergedEnvRaw[key] ?? ''}`)
+      // 过滤后为空属于有意清理，不重复报「不合法」。
+      if (!(key === 'DSH_TRUSTED_HOSTS' && validateTrustedHosts(mergedEnvRaw[key] ?? '').ok)) {
+        warnings.push(`环境变量 ${key} 的值不合法，已忽略：${mergedEnvRaw[key] ?? ''}`)
+      }
     }
   }
-  const defaultsResolved = resolveFields({ version: 1 }, env, availableHosts, false)
-  const resolved = resolveFields(options.config ?? { version: 1 }, env, availableHosts, options.tlsMaterialReady === true)
+  const defaultsResolved = resolveFields({ version: 1 }, env, availableHosts, false, virtualAddresses)
+  const resolved = resolveFields(options.config ?? { version: 1 }, env, availableHosts, options.tlsMaterialReady === true, virtualAddresses)
   return {
     ...resolved,
     defaults: {
@@ -456,6 +563,8 @@ export interface ValidateDshWebConfigInputOptions {
   availableHosts?: ReadonlySet<string>
   /** 已托管在磁盘上的证书/私钥（启用 TLS 但本次未重新上传时沿用）。 */
   existingTlsMaterial?: { certPem?: string, keyPem?: string } | undefined
+  /** 当前虚拟网卡地址集合；保存时一并剔除这些地址（FNOS-072）。 */
+  virtualAddresses?: ReadonlySet<string> | undefined
 }
 
 /**
@@ -502,9 +611,13 @@ export function validateDshWebConfigInput(value: unknown, options: ValidateDshWe
       if (!validation.ok) {
         errors.push({ field: 'trustedHosts', code: 'invalid-trusted-hosts', message: '可信访问地址不合法', detail: formatTrustedHostIssues(validation.issues) })
       } else {
-        document.trustedHosts = trustedHosts
-        // 通过新界面保存的非空可信列表视为用户显式确认的完整列表。
-        document.trustedHostsExplicit = true
+        // FNOS-072：保存时过滤 Docker/容器默认网桥网关地址；过滤后为空视为清空列表跟随默认。
+        const filtered = filterTrustedHostsText(trustedHosts, options.virtualAddresses)
+        if (filtered.text !== '') {
+          document.trustedHosts = filtered.text
+          // 通过新界面保存的非空可信列表视为用户显式确认的完整列表。
+          document.trustedHostsExplicit = true
+        }
       }
     }
   }

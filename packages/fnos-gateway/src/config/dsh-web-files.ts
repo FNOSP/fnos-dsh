@@ -13,6 +13,7 @@ import { networkInterfaces } from 'node:os'
 import {
   DSH_WEB_CONFIG_FILENAME,
   DSH_WEB_ENV_FILENAME,
+  isVirtualInterfaceName,
   parseDshWebConfigDocument,
   parseDshWebEnvText,
   resolveDshWebConfig,
@@ -116,6 +117,7 @@ export async function resolveDshWebConfigFromFiles(options: ResolveDshWebFilesOp
     ...(options.processEnv === undefined ? {} : { processEnv: options.processEnv }),
     ...(options.availableHosts === undefined ? {} : { availableHosts: options.availableHosts }),
     tlsMaterialReady,
+    virtualAddresses: systemVirtualAddresses(),
   })
   const warnings = [...configFile.warnings, ...(envFile.error === undefined ? [] : [`无法读取 dsh-web.env：${envFile.error}`]), ...resolved.warnings]
   return {
@@ -124,6 +126,19 @@ export async function resolveDshWebConfigFromFiles(options: ResolveDshWebFilesOp
     envExists: envFile.exists,
     warnings,
   }
+}
+
+/** 当前操作系统虚拟网卡（Docker/容器网桥等）的地址集合（FNOS-072），用于解析时过滤遗留配置。 */
+export function systemVirtualAddresses(interfaces: ReturnType<typeof networkInterfaces> = networkInterfaces()): Set<string> {
+  const addresses = new Set<string>()
+  for (const [name, entries] of Object.entries(interfaces)) {
+    if (!isVirtualInterfaceName(name)) continue
+    for (const entry of entries ?? []) {
+      const raw = entry.address.split('%', 1)[0] ?? ''
+      if (raw !== '') addresses.add(raw)
+    }
+  }
+  return addresses
 }
 
 /** 读取当前操作系统网卡上的所有具体 IP 地址（含回环），用于保存菜单时校验监听地址。 */
@@ -216,6 +231,7 @@ export function resolveDshWebConfigFromFilesSync(options: ResolveDshWebFilesOpti
     ...(options.processEnv === undefined ? {} : { processEnv: options.processEnv }),
     ...(options.availableHosts === undefined ? {} : { availableHosts: options.availableHosts }),
     tlsMaterialReady,
+    virtualAddresses: systemVirtualAddresses(),
   })
   return {
     resolved: { ...resolved, warnings: [...warnings, ...resolved.warnings] },

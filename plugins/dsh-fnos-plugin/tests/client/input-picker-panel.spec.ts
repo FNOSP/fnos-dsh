@@ -183,7 +183,7 @@ describe('FNOS-034-01-AC-01 槽位注册', () => {
  * 项都没有，既没分隔开什么，又靠自身 margin 把菜单顶开了。
  */
 describe('右键菜单分隔线', () => {
-  const SRC = readFileSync(new URL('../../src/components/FnosAuthorizedPathPicker.tsx', import.meta.url), 'utf8')
+  const SRC = readFileSync(new URL('../../src/components/FnosAuthorizedPicker.tsx', import.meta.url), 'utf8')
   const SCSS = readFileSync(new URL('../../src/styles/index.scss', import.meta.url), 'utf8')
 
   it('只在上面真的有分组时出现', () => {

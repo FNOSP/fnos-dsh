@@ -27,6 +27,8 @@ export {
   DshPopover,
   DshScrollList,
   DshSelect,
+  DshUpload,
+  type DshUploadProps,
   DshTreeSelect,
   DshTypography,
   DshImage,

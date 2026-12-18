@@ -16,6 +16,7 @@ import {
   readDshWebConfigFile,
   resolveDshWebConfigFromFiles,
   systemHostAddresses,
+  systemVirtualAddresses,
   writeDshWebConfigFile,
   type DshWebFilePaths,
 } from '../config/dsh-web-files.ts'
@@ -150,6 +151,7 @@ export function createGatewayWebConfigControl(runtime: DshWebConfigRuntime): Gat
     const previousTls = await readTlsMaterial(tlsPaths)
     const validation = validateDshWebConfigInput(input, {
       availableHosts,
+      virtualAddresses: systemVirtualAddresses(),
       ...(previousTls.exists
         ? { existingTlsMaterial: { ...(previousTls.certPem === undefined ? {} : { certPem: previousTls.certPem }), ...(previousTls.keyPem === undefined ? {} : { keyPem: previousTls.keyPem }) } }
         : {}),

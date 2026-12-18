@@ -15,7 +15,8 @@ import { readFileSync } from 'node:fs'
 
 const read = (relative: string): string => readFileSync(new URL(relative, import.meta.url), 'utf8')
 
-const PANEL = read('../../src/components/FnosAuthorizedPathPicker.tsx')
+const PANEL = read('../../src/components/FnosAuthorizedPicker.tsx')
+const ADAPTER = read('../../src/components/FnosAuthorizedPathPicker.tsx')
 const LOCALES = read('../../src/client/locales.ts')
 const OPENER = read('../../src/client/services/file-opener.ts')
 const CLIENT = read('../../src/client/services/authorized-directories-client.ts')
@@ -77,11 +78,10 @@ describe('FNOS-040-03 展开与滚动跨收起保留', () => {
   })
 
   it('滚动位置记在真正滚动的那一层上', () => {
-    expect(PANEL).toContain('treeScrollContainer(panelRef.current)')
+    expect(ADAPTER).toContain(".querySelector<HTMLElement>('.dsh-fnos-path-panel-tree')")
     // 纵向滚动在树的根元素上；内层 `.semi-tree-option-list` 只做横向，
     // 记错层会永远读到 scrollTop = 0。
-    expect(PANEL).toContain("panel.querySelector<HTMLElement>('.dsh-fnos-path-panel-tree')")
-    expect(PANEL).toContain('container.scrollTop = scrollTopRef.current')
+    expect(ADAPTER).toContain('container.scrollTop = scrollTopRef.current')
   })
 
   it('样式里纵向滚动确实落在树的根元素上', () => {
@@ -91,8 +91,8 @@ describe('FNOS-040-03 展开与滚动跨收起保留', () => {
   })
 
   it('勾选状态仍然每次展开重新开始（与改造前一致）', () => {
-    expect(PANEL).toContain('setDesiredPaths(EMPTY_TREE_VALUE)')
-    expect(PANEL).toContain('setDesiredPaths(undefined)')
+    expect(ADAPTER).toContain('setDesiredPaths(EMPTY_TREE_VALUE)')
+    expect(ADAPTER).toContain('setDesiredPaths(undefined)')
   })
 
   it('条目消失或改名后清掉对应展开记录', () => {
@@ -141,7 +141,9 @@ describe('FNOS-040-05 面板浮层锁必须覆盖每个弹框', () => {
   })
 
   it('弹框打开期间同时屏蔽 Esc 关面板', () => {
-    // Esc 也走 floatingOpen；否则按一次 Esc 会连面板带弹框一起关掉。
-    expect(PANEL).toMatch(/if \(!open \|\| floatingOpen\) return/u)
+    // Esc 也走 floatingOpen；通用组件把浮层开关状态经 onFloatingChange 通知会话面板。
+    expect(ADAPTER).toMatch(/if \(!open \|\| floatingOpen\) return/u)
+    expect(PANEL).toContain('emitFloating(floatingOpen)')
+    expect(ADAPTER).toContain('onFloatingChange={setFloatingOpen}')
   })
 })

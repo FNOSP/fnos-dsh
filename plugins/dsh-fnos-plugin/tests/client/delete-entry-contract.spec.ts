@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs'
  * `authorized-directory-picker.spec.ts` 之外的集成测试覆盖成本过高。
  */
 
-const PANEL = readFileSync(new URL('../../src/components/FnosAuthorizedPathPicker.tsx', import.meta.url), 'utf8')
+const PANEL = readFileSync(new URL('../../src/components/FnosAuthorizedPicker.tsx', import.meta.url), 'utf8')
 const LOCALES = readFileSync(new URL('../../src/client/locales.ts', import.meta.url), 'utf8')
 const STYLE = readFileSync(new URL('../../src/styles/index.scss', import.meta.url), 'utf8')
 

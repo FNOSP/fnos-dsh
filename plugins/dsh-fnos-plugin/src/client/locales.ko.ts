@@ -376,6 +376,8 @@ export const ko: { [Key in FnosLocaleKey]: string } = {
   webConfigTlsSource: "Certificate source",
   webConfigTlsSourceUpload: "Upload from computer",
   webConfigTlsSourceNas: "NAS authorized folder",
+  webConfigTlsSourceOff: "사용 안 함",
+  webConfigTlsSourceKeep: "설치된 인증서 유지",
   webConfigTlsSelectCert: "Select certificate",
   webConfigTlsSelectKey: "Select private key",
   webConfigTlsCertLabel: "Certificate",

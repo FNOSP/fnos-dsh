@@ -989,6 +989,25 @@ img.dsh-fnos-file-manager-icon {
  * 高度分两层：外层 `max-height` 由运行时按视口上方可用空间钳制（内联样式），
  * 内层的树区自己滚动，标题栏固定不动。
  */
+.dsh-fnos-picker {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 320px;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-panel);
+  box-shadow: var(--dsw-elevation-prominent);
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+  background: var(--dsw-alias-bg-layer-3);
+  isolation: isolate;
+}
+
 .dsh-fnos-path-panel {
   position: absolute;
   bottom: calc(100% + 4px);
@@ -3454,28 +3473,6 @@ body[data-dsh-semi-theme] .semi-modal-content.dsh-fnos-config-dialog>.semi-modal
 }
 
 /*
- * 下拉里**选中项的勾选图标跟随该行文字颜色**。
- *
- * Semi 默认给勾选图标固定的主题色，而选项文字是普通前景色——选中项因此出现两种
- * 颜色，像两个不相干的元素拼在一起。`currentColor` 让两者永远一致，深色主题也自动适配。
- */
-body[data-dsh-semi-theme] .semi-select-option-icon,
-body[data-dsh-semi-theme] .semi-select-option-icon svg,
-.semi-select-option-icon,
-.semi-select-option-icon svg {
-  /*
-    `currentColor` 让图标跟随该行文字：选中项的文字是普通前景色，而 Semi 默认给
-    勾选图标固定的主题色——两者并排像是两个不相干的元素。
-
-    同时命中 `svg`：图标是 `IconTick` 组件（内部用 `currentColor`），但若外层容器
-    另有颜色声明，只设容器不够。
-
-    带主题前缀的那两条是为了压过 Semi 自带规则（选择器权重更高，不用 `!important`）。
-  */
-  color: currentColor !important;
-}
-
-/*
  * 危险动作的图标按钮（卸载）：悬停变红。
  *
  * 平时与其它图标按钮同色——危险动作不该在常态下就靠颜色喊话，那会让整行都很吵；
@@ -5247,10 +5244,16 @@ body[theme-mode='dark'] .dsh-fnos-loganchor {
   font-size: 14px;
 }
 
-.dsh-fnos-webconfig-file input[type="file"] {
-  max-width: 220px;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+
+.dsh-fnos-webconfig-upload {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+}
+
+.dsh-fnos-webconfig-upload .semi-upload-add {
+  display: inline-flex;
+  align-items: center;
 }
 
 .dsh-fnos-webconfig-file-label {
@@ -5270,58 +5273,4 @@ body[theme-mode='dark'] .dsh-fnos-loganchor {
 
 .dsh-fnos-webconfig-tls-warn {
   color: var(--dsw-alias-state-warning-primary);
-}
-
-.dsh-fnos-webconfig-picker {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-height: 360px;
-}
-
-.dsh-fnos-webconfig-picker-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.dsh-fnos-webconfig-picker-path {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-}
-
-.dsh-fnos-webconfig-picker-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  overflow-y: auto;
-  max-height: 300px;
-}
-
-.dsh-fnos-webconfig-picker-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  padding: 8px 10px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--dsw-alias-label-primary);
-  font-size: 14px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.dsh-fnos-webconfig-picker-item:hover {
-  background: var(--dsw-alias-bg-layer-3);
-}
-
-.dsh-fnos-webconfig-picker-kind {
-  color: var(--dsw-alias-label-tertiary);
 }

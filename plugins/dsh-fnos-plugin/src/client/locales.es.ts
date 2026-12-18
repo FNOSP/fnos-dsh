@@ -368,6 +368,8 @@ export const es: { [Key in FnosLocaleKey]: string } = {
   webConfigTlsSource: "Certificate source",
   webConfigTlsSourceUpload: "Upload from computer",
   webConfigTlsSourceNas: "NAS authorized folder",
+  webConfigTlsSourceOff: "Desactivado",
+  webConfigTlsSourceKeep: "Mantener certificado instalado",
   webConfigTlsSelectCert: "Select certificate",
   webConfigTlsSelectKey: "Select private key",
   webConfigTlsCertLabel: "Certificate",

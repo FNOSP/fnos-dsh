@@ -496,6 +496,10 @@ const requirementsSidebar = [
         text: 'FNOS-071 修改监听地址/端口后官方账号登录回调仍可用',
         link: '/requirements/FNOS-071-account-login-relay-non-loopback'
       },
+      {
+        text: 'FNOS-072 授权目录选择组件与 Web 参数交互优化',
+        link: '/requirements/FNOS-072-web-params-and-authorized-picker'
+      },
       ]
   }
 ]
@@ -753,6 +757,10 @@ const plansSidebar = [
         text: 'PLAN-FNOS-071 修改监听地址/端口后官方账号登录回调仍可用',
         link: '/plans/PLAN-FNOS-071-account-login-relay-non-loopback'
       },
+      {
+        text: 'PLAN-FNOS-072 授权目录选择组件与 Web 参数交互优化',
+        link: '/plans/PLAN-FNOS-072-web-params-and-authorized-picker'
+      },
     ]
   }
 ]
@@ -974,6 +982,10 @@ const testsSidebar = [
       {
         text: 'FNOS-071 修改监听地址/端口后官方账号登录回调仍可用',
         link: '/tests/FNOS-071-account-login-relay-non-loopback'
+      },
+      {
+        text: 'FNOS-072 授权目录选择组件与 Web 参数交互优化',
+        link: '/tests/FNOS-072-web-params-and-authorized-picker'
       },
     ]
   }

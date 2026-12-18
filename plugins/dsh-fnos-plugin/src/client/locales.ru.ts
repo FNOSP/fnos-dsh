@@ -367,6 +367,8 @@ export const ru: { [Key in FnosLocaleKey]: string } = {
   webConfigTlsSource: "Certificate source",
   webConfigTlsSourceUpload: "Upload from computer",
   webConfigTlsSourceNas: "NAS authorized folder",
+  webConfigTlsSourceOff: "Отключено",
+  webConfigTlsSourceKeep: "Использовать установленный сертификат",
   webConfigTlsSelectCert: "Select certificate",
   webConfigTlsSelectKey: "Select private key",
   webConfigTlsCertLabel: "Certificate",

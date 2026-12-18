@@ -17,6 +17,7 @@ const read = (relative: string): string => readFileSync(new URL(relative, import
 
 const STYLE = read('../../src/styles/index.scss')
 const PANEL = read('../../src/components/FnosAuthorizedPathPicker.tsx')
+const GENERIC = read('../../src/components/FnosAuthorizedPicker.tsx')
 const DIALOG_LOCALES = read('../../src/client/locales.ts')
 
 /**
@@ -118,15 +119,15 @@ describe('FNOS-034-03 浮层有三个收起出口', () => {
   it('弹层打开时不因点外部销毁整个面板', () => {
     // Modal 与 Popconfirm 都由 Semi portal 到 body，`panelRef.contains(target)`
     // 对它们恒为 false——弹框里点一下就会被判成「点了面板外部」。
-    expect(PANEL).toMatch(/const floatingOpen = [\s\S]{0,160}createTarget !== undefined/u)
-    expect(PANEL).toMatch(/const floatingOpen = [\s\S]{0,160}contextMenu !== undefined/u)
+    expect(GENERIC).toMatch(/const floatingOpen = [\s\S]{0,160}createTarget !== undefined/u)
+    expect(GENERIC).toMatch(/const floatingOpen = [\s\S]{0,160}contextMenu !== undefined/u)
   })
 
   it('每个 portal 浮层的开关状态都纳入了 floatingOpen 守卫', () => {
     // 这条防的是「新增浮层却忘了加守卫」——删除 Modal 曾漏过一次，症状是
     // 弹框一打开、点一下就整个面板消失。做法：找出所有作为浮层开关的 state，
     // 要求每一个都出现在 floatingOpen 的表达式里。
-    const guard = /const floatingOpen =([\s\S]{0,240})/u.exec(PANEL)?.[1] ?? ''
+    const guard = /const floatingOpen =([\s\S]{0,240})/u.exec(GENERIC)?.[1] ?? ''
     expect(guard.length).toBeGreaterThan(0)
     // 面板里所有 portal 浮层的开关状态（新建弹框、右键菜单）。
     const floatingStates = ['createTarget', 'contextMenu']
@@ -187,20 +188,20 @@ describe('FNOS-034 面板可新建文件夹与文件', () => {
   it('标题栏没有「新建」入口：新建只从右键菜单进入', () => {
     // 标题栏的按钮是**授权**入口，不是新建入口。两者不要混淆：
     // 新建作用在某个具体目录上，必须由右键指定对象；授权是全局动作。
-    expect(PANEL).not.toContain('openCreateDialog')
-    const header = /className="dsh-fnos-path-panel-header"[\s\S]*?<\/div>/u.exec(PANEL)?.[0] ?? ''
+    expect(GENERIC).not.toContain('openCreateDialog')
+    const header = /className="dsh-fnos-path-panel-header"[\s\S]*?<\/div>/u.exec(GENERIC)?.[0] ?? ''
     expect(header.length).toBeGreaterThan(0)
     expect(header).toContain('authorizeNewDirectory')
     expect(header).not.toContain('createFolder')
     expect(header).not.toContain('createFile')
     // 菜单项文案仍在（右键菜单要用）。
-    expect(PANEL).toContain("t('createFolder')")
-    expect(PANEL).toContain("t('createFile')")
+    expect(GENERIC).toContain("t('createFolder')")
+    expect(GENERIC).toContain("t('createFile')")
   })
 
   it('标题栏提供授权入口，走 fnOS 原生选择器', () => {
-    expect(PANEL).toContain('authorizeDirectory')
-    expect(PANEL).toContain('pickAuthorizedDirectory')
+    expect(GENERIC).toContain('authorizeDirectory')
+    expect(GENERIC).toContain('pickAuthorizedDirectory')
     /*
       授权成功后必须同时刷新树与写持久化，缺一样都会导致「授权了但重装就丢」。
 
@@ -208,10 +209,10 @@ describe('FNOS-034 面板可新建文件夹与文件', () => {
       （宿主动调 / 独立浏览器页面走回调页），代码距离被合理拉开，写死窗口
       会让断言假红。改为断言「整个文件里两件事都做了」。
     */
-    expect(PANEL).toContain('applyEntries')
-    expect(PANEL).toContain('requestPersistAuthorizedDirectories')
+    expect(GENERIC).toContain('applyEntries')
+    expect(GENERIC).toContain('requestPersistAuthorizedDirectories')
     // 独立浏览器页面：必须订阅回调，否则授权完成后列表不刷新。
-    expect(PANEL).toContain('listenFnosAppAuthResult')
+    expect(GENERIC).toContain('listenFnosAppAuthResult')
   })
 
   it('标题栏两个按钮都是图标按钮，文案走 Tooltip 而非原生 title', () => {
@@ -222,7 +223,7 @@ describe('FNOS-034 面板可新建文件夹与文件', () => {
       仍不用原生 `title`：原生气泡是浏览器自绘的浅灰直角小方块，与面板的玻璃
       磨砂浮层不是一套。用 `DshTooltip`。
     */
-    const header = /className="dsh-fnos-path-panel-header"[\s\S]*?<\/div>/u.exec(PANEL)?.[0] ?? ''
+    const header = /className="dsh-fnos-path-panel-header"[\s\S]*?<\/div>/u.exec(GENERIC)?.[0] ?? ''
     expect(header.length).toBeGreaterThan(0)
     expect(header).not.toContain('title=')
     // 授权：图标按钮 + Tooltip 文案 + 同文案的 aria-label。
@@ -236,20 +237,20 @@ describe('FNOS-034 面板可新建文件夹与文件', () => {
   })
 
   it('右键先弹上下文菜单，不直接开新建弹框', () => {
-    expect(PANEL).toContain('onContextMenu={handleContextMenu}')
+    expect(GENERIC).toContain('onContextMenu: handleContextMenu')
     // 右键只记录目标条目与坐标；弹框由菜单项触发（createFromContextMenu）。
-    expect(PANEL).toContain('setContextMenu({ path: entry.path')
+    expect(GENERIC).toContain('setContextMenu({ path: entry.path')
     // 窗口放宽到 1200：这段里加了坐标估算的说明注释。
-    expect(PANEL).toMatch(/handleContextMenu[\s\S]{0,1200}setContextMenu/u)
-    expect(PANEL).not.toMatch(/handleContextMenu[\s\S]{0,1200}setCreateTarget/u)
-    expect(PANEL).toContain('createFromContextMenu')
+    expect(GENERIC).toMatch(/handleContextMenu[\s\S]{0,1200}setContextMenu/u)
+    expect(GENERIC).not.toMatch(/handleContextMenu[\s\S]{0,1200}setCreateTarget/u)
+    expect(GENERIC).toContain('createFromContextMenu')
   })
 
   it('菜单自绘并落在鼠标坐标上，不再依赖 Semi Dropdown 定位', () => {
     // Semi Dropdown 的定位依赖锚点 rect 与容器坐标系，喂零尺寸锚点会被算到
     // 面板角落；custom 触发下它也不注册外部点击关闭。两点都必须自己接管。
-    expect(PANEL).toContain('dsh-fnos-path-context-menu')
-    expect(PANEL).toContain('style={{ left: contextMenu.x, top: contextMenu.y }}')
+    expect(GENERIC).toContain('dsh-fnos-path-context-menu')
+    expect(GENERIC).toContain('style={{ left: contextMenu.x, top: contextMenu.y }}')
     expect(ruleBody('.dsh-fnos-path-context-menu')).toMatch(/position:\s*fixed;/u)
   })
 
@@ -257,14 +258,15 @@ describe('FNOS-034 面板可新建文件夹与文件', () => {
     // 面板或其背景层带 `backdrop-filter` 时会成为 fixed 后代的包含块。菜单若
     // 留在面板内部，left/top 就不是视口坐标——实机表现为「右键在顶部，菜单却
     // 出现在面板右下角」。这一条是那次 bug 的防线。
-    expect(PANEL).toContain('createPortal')
-    expect(PANEL).toMatch(/document\.body,\s*\)\}/u)
+    expect(GENERIC).toContain('createPortal')
+    expect(GENERIC).toMatch(/document\.body,\s*\n\s*\) : null\}/u)
   })
 
   it('磨砂背景单独成层，不写在面板根元素上', () => {
     // 背景写在根元素上会让整个面板成为 fixed 后代的包含块；上游 MenuSurface 同样
     // 把 material 拆成独立子层。
     expect(PANEL).toContain('dsh-fnos-path-panel-material')
+    expect(GENERIC).toContain('dsh-fnos-path-panel-material')
     // 直接断言 material 规则体的声明，不从根元素规则反向推断——根元素规则附近的
     // 说明性注释里也提到 backdrop-filter，反向断言会误伤。
     const material = /\n\.dsh-fnos-path-panel-material \{([\s\S]*?)\n\}/u.exec(STYLE)?.[1] ?? ''
@@ -291,12 +293,12 @@ describe('FNOS-034 面板可新建文件夹与文件', () => {
       现在两段式：先用保守估算定位（渲染前拿不到真实尺寸），渲染完成后
       `useLayoutEffect` 按实测宽高再校正一次。
     */
-    expect(PANEL).toContain('clampMenuPosition')
-    expect(PANEL).toMatch(/window\.innerWidth - width - margin/u)
-    expect(PANEL).toMatch(/window\.innerHeight - height - margin/u)
+    expect(GENERIC).toContain('clampMenuPosition')
+    expect(GENERIC).toMatch(/window\.innerWidth - width - margin/u)
+    expect(GENERIC).toMatch(/window\.innerHeight - height - margin/u)
     // 渲染后校正
-    expect(PANEL).toContain('useLayoutEffect')
-    expect(PANEL).toMatch(/getBoundingClientRect\(\)[\s\S]{0,200}clampMenuPosition/u)
+    expect(GENERIC).toContain('useLayoutEffect')
+    expect(GENERIC).toMatch(/getBoundingClientRect\(\)[\s\S]{0,200}clampMenuPosition/u)
   })
 
   it('只读路径不出现「删除」「重命名」', () => {
@@ -306,9 +308,9 @@ describe('FNOS-034 面板可新建文件夹与文件', () => {
 
       判据是宿主给的 `removable`，与 `convertDirectories` 用同一套只读来源。
     */
-    expect(PANEL).toMatch(/contextMenu\.removable \? \(/u)
+    expect(GENERIC).toMatch(/contextMenu\.removable \? \(/u)
     // 重命名与删除两处都要门控
-    const guards = PANEL.match(/contextMenu\.removable/g) ?? []
+    const guards = GENERIC.match(/contextMenu\.removable/g) ?? []
     expect(guards.length).toBeGreaterThanOrEqual(2)
 
     const HOST = readFileSync(new URL('../../src/host/authorized-directories.ts', import.meta.url), 'utf8')
@@ -482,78 +484,78 @@ describe('FNOS-034 面板可新建文件夹与文件', () => {
 
   it('点击菜单外或按 Esc 自动收起菜单', () => {
     // 实机反馈的第二个问题：点面板别处菜单不消失。
-    expect(PANEL).toMatch(/if \(contextMenu === undefined\) return/u)
-    expect(PANEL).toContain('menuRef.current?.contains(event.target)')
-    expect(PANEL).toContain("if (event.key === 'Escape') setContextMenu(undefined)")
-    expect(PANEL).toContain("document.addEventListener('pointerdown', onPointerDown, true)")
+    expect(GENERIC).toMatch(/if \(contextMenu === undefined\) return/u)
+    expect(GENERIC).toContain('menuRef.current?.contains(event.target)')
+    expect(GENERIC).toContain("if (event.key === 'Escape') setContextMenu(undefined)")
+    expect(GENERIC).toContain("document.addEventListener('pointerdown', onPointerDown, true)")
   })
 
   it('文件也能右键（可删除），新建项只对目录显示', () => {
     // 删除对文件和目录都开放，因此右键不再按类型拦截。
-    expect(PANEL).not.toContain("if (entry !== undefined && entry.kind !== 'directory') return")
-    expect(PANEL).toContain("contextMenu.kind !== 'directory' ? null :")
+    expect(GENERIC).not.toContain("if (entry !== undefined && entry.kind !== 'directory') return")
+    expect(GENERIC).toContain("contextMenu.kind !== 'directory' ? null :")
   })
 
   it('菜单项带图标', () => {
     // 用户要求列表显示图标；三个菜单项各配一个语义图标。
-    expect(PANEL).toMatch(/<IconFolder size="small" \/>\s*\{t\('createFolder'\)\}/u)
-    expect(PANEL).toMatch(/<IconFile size="small" \/>\s*\{t\('createFile'\)\}/u)
-    expect(PANEL).toMatch(/<IconDelete size="small" \/>\s*\{t\('deleteEntry'\)\}/u)
+    expect(GENERIC).toMatch(/<IconFolder size="small" \/>\s*\{t\('createFolder'\)\}/u)
+    expect(GENERIC).toMatch(/<IconFile size="small" \/>\s*\{t\('createFile'\)\}/u)
+    expect(GENERIC).toMatch(/<IconDelete size="small" \/>\s*\{t\('deleteEntry'\)\}/u)
   })
 
   it('菜单含删除项，且用危险色区分', () => {
-    expect(PANEL).toContain('confirmDeleteFromContextMenu')
+    expect(GENERIC).toContain('confirmDeleteFromContextMenu')
     expect(ruleBody('.dsh-fnos-path-context-item')).toContain('&.is-danger')
     expect(ruleBody('.dsh-fnos-path-context-item')).toContain('dsw-alias-state-error-primary')
   })
 
   it('删除用 Popconfirm 就地确认，不再弹整块 Modal', () => {
     // 破坏性操作必须确认；但用 Popconfirm 比 Modal 轻，且不打断右键上下文。
-    expect(PANEL).toContain('<Popconfirm')
+    expect(GENERIC).toContain('<Popconfirm')
       // 确定按钮与「新建文件夹」弹框同色（品牌蓝），不用 danger 红。
-  expect(PANEL).toContain("okButtonProps={{ className: 'dsh-fnos-delete-confirm' }}")
+  expect(GENERIC).toContain("okButtonProps={{ className: 'dsh-fnos-delete-confirm' }}")
   // 标题左侧的警告图标已去掉（Semi 默认图标与插件里其它弹框不一致）。
-  expect(PANEL).toContain('icon={null}')
-    expect(PANEL).toContain('onConfirm={() => { void confirmDeleteFromContextMenu() }}')
+  expect(GENERIC).toContain('icon={null}')
+    expect(GENERIC).toContain('onConfirm={() => { void confirmDeleteFromContextMenu() }}')
     // 旧的删除 Modal 已移除：不应再有 submitDelete / deleteTarget。
-    expect(PANEL).not.toContain('submitDelete')
+    expect(GENERIC).not.toContain('submitDelete')
     // 旧 Modal 的 state 已删除；`deleteTargetRef` 是另一回事，删除链路的契约
     // 由 delete-entry-contract.spec.ts 覆盖。
-    expect(PANEL).not.toContain('[deleteTarget, setDeleteTarget]')
+    expect(GENERIC).not.toContain('[deleteTarget, setDeleteTarget]')
   })
 
   it('删除成功后把条目从树与勾选中摘掉', () => {
     // 否则会留下指向已删路径的引用，发出去模型只会拿到不存在的路径。
-    expect(PANEL).toContain('removeNode(current, target.path)')
-    expect(PANEL).toContain('entries.current.delete(target.path)')
-    expect(PANEL).toContain("current?.filter(path => path !== target.path)")
+    expect(GENERIC).toContain('removeNode(current, target.path)')
+    expect(GENERIC).toContain('entries.current.delete(target.path)')
+    expect(GENERIC).toContain('selectedPathsState.filter(path => path !== target.path)')
   })
 
   it('菜单含新建文件夹与新建文件两项', () => {
-    expect(PANEL).toMatch(/dsh-fnos-path-context-item[\s\S]{0,220}createFromContextMenu\('directory'\)/u)
-    expect(PANEL).toMatch(/dsh-fnos-path-context-item[\s\S]{0,220}createFromContextMenu\('file'\)/u)
+    expect(GENERIC).toMatch(/dsh-fnos-path-context-item[\s\S]{0,220}createFromContextMenu\('directory'\)/u)
+    expect(GENERIC).toMatch(/dsh-fnos-path-context-item[\s\S]{0,220}createFromContextMenu\('file'\)/u)
   })
 
   it('弹框收集名称并走宿主路由创建', () => {
-    expect(PANEL).toContain('createAuthorizedEntry(createTarget.parent, name, createTarget.kind)')
-    expect(PANEL).toContain('createDialogTitle')
+    expect(GENERIC).toContain('createAuthorizedEntry(createTarget.parent, name, createTarget.kind)')
+    expect(GENERIC).toContain('createDialogTitle')
     // 标签按条目类型区分（文件夹/文件），并带必填标记。
-    expect(PANEL).toContain('createDialogFolderLabel')
-    expect(PANEL).toContain('createDialogFileLabel')
-    expect(PANEL).toContain('dsh-fnos-create-required')
+    expect(GENERIC).toContain('createDialogFolderLabel')
+    expect(GENERIC).toContain('createDialogFileLabel')
+    expect(GENERIC).toContain('dsh-fnos-create-required')
   })
 
   it('创建成功后把新条目并进已展开的那一层（不整树重取）', () => {
-    expect(PANEL).toContain('updateChildren')
-    expect(PANEL).toContain('findChildren')
+    expect(GENERIC).toContain('updateChildren')
+    expect(GENERIC).toContain('findChildren')
     // 整树重取会让已展开的节点收起，用户体验上像「刷新了一下」。
-    expect(PANEL).not.toMatch(/await submitCreate[\s\S]{0,200}requestAuthorizedEntries\(\)/u)
+    expect(GENERIC).not.toMatch(/await submitCreate[\s\S]{0,200}requestAuthorizedEntries\(\)/u)
   })
 
   it('错误按原因给出可操作文案，而不是统一「失败」', () => {
-    expect(PANEL).toContain("case 'fnos-entry-exists': return t('createDialogExists')")
-    expect(PANEL).toContain("case 'fnos-create-no-space': return t('createDialogNoSpace')")
-    expect(PANEL).toContain("case 'fnos-create-read-only': return t('createDialogReadOnly')")
+    expect(GENERIC).toContain("case 'fnos-entry-exists': return t('createDialogExists')")
+    expect(GENERIC).toContain("case 'fnos-create-no-space': return t('createDialogNoSpace')")
+    expect(GENERIC).toContain("case 'fnos-create-read-only': return t('createDialogReadOnly')")
   })
 })
 
@@ -561,20 +563,20 @@ describe('FNOS-034 气泡提示只在文本被省略时出现', () => {
   it('用 Semi Typography 的 ellipsis 承载省略与提示', () => {
     // 不再手写 scrollWidth 判定：Typography 内部用 isOverflowed 判断，
     // 只有真正溢出时才挂 tooltip（`noExpandText && overflowed && showTooltip`）。
-    expect(PANEL).toContain('Typography.Text')
-    expect(PANEL).toContain('ellipsis={{ showTooltip: true, rows: 1 }}')
+    expect(GENERIC).toContain('Typography.Text')
+    expect(GENERIC).toContain('ellipsis={{ showTooltip: true, rows: 1 }}')
   })
 
   it('不再自己量 scrollWidth，也不手写 Tooltip 分支', () => {
-    expect(PANEL).not.toContain('scrollWidth >')
-    expect(PANEL).not.toContain('ResizeObserver')
-    expect(PANEL).not.toContain('loadingdone')
+    expect(GENERIC).not.toContain('scrollWidth >')
+    expect(GENERIC).not.toContain('ResizeObserver')
+    expect(GENERIC).not.toContain('loadingdone')
   })
 
   it('ellipsis 的 children 必须是纯文本（Semi 明确限制）', () => {
     // `ellipsis` 只支持 string children；传 ReactNode 会静默失效。
     // 从 JSX 起匹配，避免命中注释里说明性的 `<Typography.Text`。
-    const jsx = PANEL.slice(PANEL.indexOf('<Typography.Text'))
+    const jsx = GENERIC.slice(GENERIC.indexOf('<Typography.Text'))
     expect(jsx).toMatch(/^<Typography\.Text[\s\S]{0,200}>\s*\{name\}\s*<\/Typography\.Text>/u)
   })
 
@@ -604,7 +606,7 @@ describe('FNOS-038 新建弹框的按钮色调只在本插件内覆盖', () => {
   const dialog = ruleBody('.dsh-fnos-create-dialog')
 
   it('Modal 带上隔离用的类名', () => {
-    expect(PANEL).toContain('className="dsh-fnos-create-dialog"')
+    expect(GENERIC).toContain('className="dsh-fnos-create-dialog"')
   })
 
   it('品牌蓝定义在弹框作用域内，不写成全局变量', () => {
@@ -620,14 +622,14 @@ describe('FNOS-038 新建弹框的按钮色调只在本插件内覆盖', () => {
     expect(dialog).toContain('background: var(--dsh-fnos-create-brand) !important;')
     expect(dialog).toContain('background: var(--dsh-fnos-create-brand-hover) !important;')
     // 按钮类名由 Modal 的 okButtonProps 注入。
-    expect(PANEL).toContain("okButtonProps={{ className: 'dsh-fnos-create-confirm' }}")
+    expect(GENERIC).toContain("okButtonProps={{ className: 'dsh-fnos-create-confirm' }}")
   })
 
   it('取消按钮是白底描边，与 fnOS 弹框一致', () => {
     expect(dialog).toContain('.semi-modal-footer .dsh-fnos-create-cancel {')
     expect(dialog).toContain('background: var(--dsw-alias-bg-layer-1) !important;')
     expect(dialog).toContain('border: 1px solid var(--dsw-alias-border-l2) !important;')
-    expect(PANEL).toContain("cancelButtonProps={{ className: 'dsh-fnos-create-cancel' }}")
+    expect(GENERIC).toContain("cancelButtonProps={{ className: 'dsh-fnos-create-cancel' }}")
   })
 
   it('吃掉主题给 header/footer 的 24px 外边距，避免弹框被撑高', () => {
@@ -646,7 +648,7 @@ describe('FNOS-038 新建弹框的按钮色调只在本插件内覆盖', () => {
   })
 
   it('不再有常驻说明行（规则并进名称不可用的错误文案）', () => {
-    expect(PANEL).not.toContain('dsh-fnos-create-hint')
+    expect(GENERIC).not.toContain('dsh-fnos-create-hint')
     expect(DIALOG_LOCALES).not.toContain('createDialogHint')
     expect(DIALOG_LOCALES).toContain('名称不能包含 : * ? " < > |，也不能带路径分隔符。')
   })
@@ -707,19 +709,19 @@ describe('FNOS-039 弹框与 fnOS 原生弹框的细节对齐', () => {
   })
 
   it('弹框宽度对齐 fnOS 的 454', () => {
-    expect(PANEL.match(/width=\{454\}/gu)?.length ?? 0).toBe(2)
+    expect(GENERIC.match(/width=\{454\}/gu)?.length ?? 0).toBe(2)
   })
 
   it('两个弹框都有 placeholder：新建用标题、重命名用原名', () => {
     // 新建：占位与标题一致（fnOS 原生就是这样）。
-    expect(PANEL).toMatch(/placeholder=\{createTarget\?\.kind === 'file' \? t\('createDialogFileTitle'\) : t\('createDialogTitle'\)\}/u)
+    expect(GENERIC).toMatch(/placeholder=\{createTarget\?\.kind === 'file' \? t\('createDialogFileTitle'\) : t\('createDialogTitle'\)\}/u)
     // 重命名：预填值清空后仍能看到原名。
-    expect(PANEL).toContain("placeholder={displayName(renameTarget?.semanticPath ?? '')}")
+    expect(GENERIC).toContain("placeholder={displayName(renameTarget?.semanticPath ?? '')}")
   })
 })
 
 describe('选择面板：非 fnOS 环境不发起授权', () => {
-  const PICKER = readFileSync(new URL('../../src/components/FnosAuthorizedPathPicker.tsx', import.meta.url), 'utf8')
+  const PICKER = readFileSync(new URL('../../src/components/FnosAuthorizedPicker.tsx', import.meta.url), 'utf8')
   const LOCALES = readFileSync(new URL('../../src/client/locales.ts', import.meta.url), 'utf8')
 
   it('授权前先判断是不是 fnOS 托管，否则只给反馈', () => {

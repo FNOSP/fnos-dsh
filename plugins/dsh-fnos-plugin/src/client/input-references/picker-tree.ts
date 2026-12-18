@@ -16,6 +16,8 @@ export interface PickerTreeNode {
   label: ReactNode
   isLeaf: boolean
   children?: PickerTreeNode[]
+  /** 当前选择类型/后缀规则下不可选（仍可展开目录）。 */
+  disabled?: boolean
 }
 
 /** 取路径最后一段作为显示名；根路径原样返回。 */

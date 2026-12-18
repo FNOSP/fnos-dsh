@@ -50,7 +50,9 @@ describe('FNOS-069 Web 参数菜单静态契约', () => {
   })
 
   it('卡片提供真实值字段（含 publicUrl 与 TLS）、来源标记、保存/放弃/恢复默认与 Toast 反馈', () => {
-    for (const token of ['DshInput', 'DshButton', 'DshTag', 'DshEmpty', 'DshSwitch', 'DshSelect', 'DshModal', 'FnosEmptyIllustration']) expect(CARD, token).toContain(token)
+    for (const token of ['DshInput', 'DshButton', 'DshTag', 'DshEmpty', 'DshUpload', 'DshSelect', 'DshModal', 'FnosEmptyIllustration', 'FnosAuthorizedPicker']) expect(CARD, token).toContain(token)
+    // FNOS-072：去掉独立 TLS 开关，TLS 来源直接内联在来源下拉中。
+    expect(CARD).not.toContain('DshSwitch')
     for (const token of ['webConfigFieldHost', 'webConfigFieldPort', 'webConfigFieldTrusted', 'webConfigPublicUrl', 'webConfigTls', 'webConfigTlsSource', 'webConfigTlsSourceUpload', 'webConfigTlsSourceNas']) {
       expect(CARD, token).toContain(`t('${token}')`)
     }
@@ -62,8 +64,16 @@ describe('FNOS-069 Web 参数菜单静态契约', () => {
     expect(CARD).toContain('notifySuccess')
     expect(CARD).toContain('notifyFailure')
     expect(CARD).toContain("requestAuthorizedFileRead")
-    expect(CARD).toContain("accept={TLS_FILE_ACCEPT}")
-    expect(CARD).toContain("type=\"file\"")
+    // FNOS-072：上传改用共享 DshUpload，不再有原生 file input。
+    expect(CARD).toContain("accept={TLS_CERT_ACCEPT}")
+    expect(CARD).toContain("accept={TLS_KEY_ACCEPT}")
+    expect(CARD).not.toContain('<input')
+    expect(CARD).not.toContain('type="file"')
+    // 证书/私钥选择 NAS 文件使用新选择器：仅文件、单选、无右键菜单。
+    expect(CARD).toContain('selectionMode="single"')
+    expect(CARD).toContain('selectionType="file"')
+    expect(CARD).toContain('allowContextMenu={false}')
+    expect(CARD).toContain('showAuthorizeButton={false}')
     // 不再用 placeholder 展示默认值，也不再用内联 notice / 成功提示。
     expect(CARD).not.toContain('placeholder=')
     expect(CARD).not.toContain('webConfig-success')
@@ -75,9 +85,14 @@ describe('FNOS-069 Web 参数菜单静态契约', () => {
     expect(CARD).toContain('port: String(next.resolved.port)')
     expect(CARD).toContain('trusted: next.resolved.trustedHosts')
     expect(CARD).toContain("publicUrl: next.resolved.publicUrl ?? ''")
-    expect(CARD).toContain("tls: next.resolved.tls === true")
+    expect(CARD).toContain("const tls = next.resolved.tls === true")
     // 恢复默认提交空值 + tls:false（删除菜单值与托管证书）。
     expect(CARD).toContain("submit({ webHost: '', webPort: '', trustedHosts: '', publicUrl: '', tls: false }, 'restore')")
+    // FNOS-072：来源四态（关闭/沿用/上传/NAS）与不完整判定。
+    expect(CARD).toContain("type TlsSource = 'off' | 'keep' | 'upload' | 'nas'")
+    expect(CARD).toContain("webConfigTlsSourceOff")
+    expect(CARD).toContain("webConfigTlsSourceKeep")
+    expect(CARD).toContain("tlsSource === 'keep'")
     // 保存主按钮执行中只 loading，不叠加 disabled。
     expect(CARD).toContain("loading={action === 'save'}")
     expect(CARD).toContain("disabled={!editable || (busy && action !== 'save') || (!busy && (!dirty || tlsIncomplete))}")
@@ -111,7 +126,7 @@ describe('FNOS-069 Web 参数菜单静态契约', () => {
       'webConfigRestoreDefaults', 'webConfigInvalidHost', 'webConfigInvalidLocalHost', 'webConfigInvalidPort', 'webConfigInvalidTrusted',
       'webConfigSaveFailed', 'webConfigAdminOnly', 'webConfigLastError', 'webConfigWarnings',
       'webConfigPublicUrl', 'webConfigFieldPublicUrlHint', 'webConfigInvalidPublicUrl', 'webConfigTls', 'webConfigTlsHint',
-      'webConfigTlsSource', 'webConfigTlsSourceUpload', 'webConfigTlsSourceNas', 'webConfigTlsSelectCert', 'webConfigTlsSelectKey',
+      'webConfigTlsSource', 'webConfigTlsSourceUpload', 'webConfigTlsSourceNas', 'webConfigTlsSourceOff', 'webConfigTlsSourceKeep', 'webConfigTlsSelectCert', 'webConfigTlsSelectKey',
       'webConfigTlsCertLabel', 'webConfigTlsKeyLabel', 'webConfigTlsNotSelected', 'webConfigTlsReady', 'webConfigTlsNeedPair',
       'webConfigTlsFileTooLarge', 'webConfigTlsReadFailed', 'webConfigTlsPickerTitle', 'webConfigTlsPickerRoots', 'webConfigTlsPickerBack',
       'webConfigTlsPickerEmpty', 'webConfigTlsPickerLoading', 'webConfigTlsClose', 'webConfigInvalidTls', 'webConfigRestartFailed', 'webConfigSavedToast',
@@ -187,6 +202,22 @@ describe('FNOS-069 Web 参数客户端调用', () => {
 })
 
 
+describe('FNOS-072 共享上传组件与 TLS 来源化', () => {
+  it('共享包导出 DshUpload 且插件卡片通过它上传，不再直引上游 Semi', async () => {
+    const facade = readFileSync(new URL('../../../../packages/dsh-semi-ui/src/components.ts', import.meta.url), 'utf8')
+    expect(facade).toContain("export { default as DshUpload } from '@douyinfe/semi-ui/lib/es/upload/index'")
+    expect(CARD).not.toContain('@douyinfe/semi-ui')
+    expect(CARD).not.toContain('@douyinfe/semi-icons')
+    expect(CARD).toContain('<DshUpload')
+    expect(CARD).toContain('customRequest=')
+    expect(CARD).toContain('showUploadList={false}')
+    // 旧的手写 NAS 选择弹框列表已删除，复用通用选择器。
+    expect(CARD).not.toContain('webConfigTlsPickerRoots')
+    expect(CARD).not.toContain('webConfigTlsPickerBack')
+    expect(CARD).not.toContain('dsh-fnos-webconfig-picker-list')
+  })
+})
+
 describe('FNOS-070 Web 参数新契约：publicUrl、TLS 与 NAS 授权文件读取', () => {
   it('保存请求透传 publicUrl 与 TLS PEM 字段（JSON 原文）', async () => {
     const cert = '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----'
@@ -245,5 +276,136 @@ describe('FNOS-070 Web 参数新契约：publicUrl、TLS 与 NAS 授权文件读
     expect((error as { code: string }).code).toBe('invalid-file-read-response')
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ path: '/vol1/x', name: 'x', size: 1, content: 'x' }, { status: 403 })))
     await expect(requestAuthorizedFileRead('/vol1/x')).rejects.toMatchObject({ code: 'HTTP 403' })
+  })
+})
+
+describe('FNOS-072 选择器组件、工作区入口与 Docker 可信地址过滤的行为契约（新增部分）', () => {
+  const PICKER = readFileSync(new URL('../../src/components/FnosAuthorizedPicker.tsx', import.meta.url), 'utf8')
+  const ADAPTER = readFileSync(new URL('../../src/components/FnosAuthorizedPathPicker.tsx', import.meta.url), 'utf8')
+  const WORKSPACE = readFileSync(new URL('../../src/client/shortcuts/workspace-authorized-shortcut.ts', import.meta.url), 'utf8')
+
+  it('独立选择器组件不依赖会话输入业务', () => {
+    const imports = PICKER.slice(0, PICKER.indexOf('type Translate'))
+    for (const forbidden of ['useInput', 'inputActions', 'insertReferences', 'PickerOpenStore', 'FnosInputReference', 'usePickerOpen', 'reconcileFnosOperationOccurrences', 'picker-store.ts', 'conversation/client']) {
+      expect(imports, forbidden).not.toContain(forbidden)
+      expect(PICKER, forbidden).not.toContain(forbidden)
+    }
+    // 会话适配层才持有会话交互。
+    expect(ADAPTER).toContain('useInput')
+    expect(ADAPTER).toContain('usePickerOpen')
+    expect(ADAPTER).toContain('reconcileFnosOperationOccurrences')
+    expect(ADAPTER).toContain('insertReferences')
+  })
+
+  it('选择器 props 覆盖标题、宽高、模式、类型、后缀、授权按钮、右键开关与事件', () => {
+    for (const prop of ['title?: ReactNode', 'width?: number | string', 'height?: number | string', "selectionMode?: FnosAuthorizedPickerSelectionMode", "selectionType?: FnosAuthorizedPickerSelectionType", 'allowedExtensions?: readonly string[]', 'showAuthorizeButton?: boolean', 'allowContextMenu?: boolean', 'onChange?: (paths: string[]) => void', 'onSelect?: (selection: FnosAuthorizedPickerSelection) => void']) {
+      expect(PICKER, prop).toContain(prop)
+    }
+    expect(PICKER).toContain('showAuthorizeButton = true')
+    expect(PICKER).toContain('allowContextMenu = true')
+    expect(PICKER).toContain("selectionMode = 'single'")
+    expect(PICKER).toContain("selectionType = 'both'")
+    expect(PICKER).toContain("selectionMode = 'single'")
+    expect(PICKER).toContain('onChange?.(nextPaths)')
+    expect(PICKER).toContain('onSelect?.({ path: entry.path')
+    expect(PICKER).toContain('applySelectable')
+    expect(PICKER).toContain('isPickerEntrySelectable')
+    // 授权按钮默认显示：只有显式 showAuthorizeButton 时才渲染。
+    expect(PICKER).toContain('{showAuthorizeButton ? (')
+    // 关闭右键时不传 onContextMenu 且不挂长按监听。
+    expect(PICKER).toContain('...(allowContextMenu ? { onContextMenu: handleContextMenu } : {})')
+    expect(PICKER).toContain('if (!allowContextMenu) return')
+    expect(PICKER).toContain("IS_FNOS_WEB_RUNTIME")
+  })
+
+  it('选择类型与后缀的 disabled 规则：纯函数行为与规则完整', async () => {
+    const { isPickerEntrySelectable, normalizeAllowedExtensions } = await import('../../src/client/input-references/picker-selection.ts')
+    const dir = { kind: 'directory' as const, path: '/vol1/certs' }
+    const pem = { kind: 'file' as const, path: '/vol1/certs/server.PEM' }
+    const key = { kind: 'file' as const, path: '/vol1/certs/server.key' }
+    expect(isPickerEntrySelectable(dir, 'folder', [])).toBe(true)
+    expect(isPickerEntrySelectable(dir, 'file', ['.pem'])).toBe(false)
+    expect(isPickerEntrySelectable(pem, 'folder', [])).toBe(false)
+    expect(isPickerEntrySelectable(pem, 'file', ['.pem'])).toBe(true)
+    expect(isPickerEntrySelectable(pem, 'both', ['pem'])).toBe(true)
+    expect(isPickerEntrySelectable(key, 'file', ['.pem', '.crt', '.cer'])).toBe(false)
+    expect(isPickerEntrySelectable(key, 'file', ['.pem', '.key'])).toBe(true)
+    expect(isPickerEntrySelectable(dir, 'both', ['.pem'])).toBe(true)
+    expect(normalizeAllowedExtensions([' PEM ', '.Key', ''])).toEqual(['.pem', '.key'])
+    expect(normalizeAllowedExtensions(undefined)).toEqual([])
+    // 组件内使用该纯规则与规范化函数；不可选节点打 disabled，目录仍保留 children 以继续展开。
+    expect(PICKER).toContain("from '../client/input-references/picker-selection.ts'")
+    expect(PICKER).toContain('normalizeAllowedExtensions(allowedExtensions)')
+    expect(PICKER).toContain('...(selectable ? {} : { disabled: true })')
+    expect(PICKER).toContain('children: applySelectable(node.children')
+  })
+
+  it('会话面板复用通用组件：多选、授权按钮、右键菜单开启，滚动与展开状态由适配层保留', () => {
+    expect(ADAPTER).toContain('<FnosAuthorizedPicker')
+    expect(ADAPTER).toContain('selectionMode="multiple"')
+    expect(ADAPTER).toContain('showAuthorizeButton')
+    expect(ADAPTER).toContain('allowContextMenu')
+    expect(ADAPTER).toContain('reloadSignal')
+    expect(ADAPTER).toContain('expandedKeys={expandedKeys}')
+    expect(ADAPTER).toContain('onFloatingChange={setFloatingOpen}')
+    expect(ADAPTER).toContain('scrollTopRef.current')
+    expect(ADAPTER).not.toContain('pickAuthorizedDirectory')
+    expect(ADAPTER).not.toContain('deleteAuthorizedEntry')
+  })
+
+  it('工作区入口改用新选择器并保持官方路径回填与提交', () => {
+    expect(WORKSPACE).toContain('FnosAuthorizedPicker')
+    expect(WORKSPACE).toContain("selectionMode: 'single'")
+    expect(WORKSPACE).toContain("selectionType: 'folder'")
+    expect(WORKSPACE).toContain('fillAfterOpening(dialog, selection.path)')
+    expect(WORKSPACE).toContain('createPortal')
+    expect(WORKSPACE).toContain('onMouseDown')
+    expect(WORKSPACE).toContain('event.preventDefault()')
+    expect(WORKSPACE).toContain('zIndex: 10000')
+    expect(WORKSPACE).not.toContain('DshDropdown')
+    expect(WORKSPACE).not.toContain('DshTypography')
+    expect(WORKSPACE).not.toContain('installSemiDshTheme')
+    // 官方目录流程不被替换。
+    // 官方目录流程不被替换（注释里提到也不允许代码调用）。
+    expect(WORKSPACE.replace(/\/\*[\s\S]*?\*\//gu, '')).not.toContain('directoryFlow')
+  })
+
+  it('TLS 来源化：不再有独立开关，证书与私钥选择分别按后缀过滤且禁用右键', () => {
+    expect(CARD).not.toContain('DshSwitch')
+    expect(CARD).not.toContain('const [tlsEnabled')
+    expect(CARD).toContain("type TlsSource = 'off' | 'keep' | 'upload' | 'nas'")
+    expect(CARD).toContain('const tlsEnabled = tlsSource !== \'off\'')
+    expect(CARD).toContain('TLS_CERT_EXTENSIONS = [\'.pem\', \'.crt\', \'.cer\'] as const')
+    expect(CARD).toContain('TLS_KEY_EXTENSIONS = [\'.pem\', \'.key\'] as const')
+    expect(CARD).toContain('allowedExtensions={pickerTarget === \'cert\' ? TLS_CERT_EXTENSIONS : TLS_KEY_EXTENSIONS}')
+    expect(CARD).toContain('allowContextMenu={false}')
+    expect(CARD).toContain('selectionMode="single"')
+    expect(CARD).toContain('selectionType="file"')
+    // 沿用已托管证书时不要求重新选择文件。
+    expect(CARD).toContain("tlsSource === 'keep'")
+    expect(CARD).toContain('hasExistingTls')
+    const sourceOptions = CARD.slice(CARD.indexOf('optionList={['), CARD.indexOf('onChange={(value) => {', CARD.indexOf('optionList={[')))
+    expect(sourceOptions).toContain("value: 'keep'")
+    expect(sourceOptions).toContain("value: 'upload'")
+    expect(sourceOptions).toContain("value: 'nas'")
+    expect(sourceOptions).toContain("value: 'off'")
+    // 切换来源或关闭时清空已选文件，不残留到其它来源。
+    expect(CARD).toContain('setTlsSource(next)\n              resetSelection()')
+    // DshUpload 使用 customRequest 本地读取，不向服务器 POST。
+    expect(CARD).toContain('customRequest={({ fileInstance, onSuccess, onError }) => {')
+    expect(CARD).toContain('showUploadList={false}')
+    expect(CARD).toContain('limit={1}')
+  })
+
+  it('九种语言补齐 TLS 来源关闭与沿用文案', () => {
+    expect(EN).toContain('webConfigTlsSourceOff: "Disabled"')
+    expect(EN).toContain('webConfigTlsSourceKeep: "Keep installed certificate"')
+    expect(EN).toContain('webConfigTlsSourceOff: "关闭"')
+    expect(EN).toContain('webConfigTlsSourceKeep: "沿用已安装的证书"')
+    for (const suffix of ['de', 'es', 'fr', 'it', 'ja', 'ko', 'ru']) {
+      const content = readFileSync(new URL(`../../src/client/locales.${suffix}.ts`, import.meta.url), 'utf8')
+      expect(content, suffix).toContain('webConfigTlsSourceOff:')
+      expect(content, suffix).toContain('webConfigTlsSourceKeep:')
+    }
   })
 })

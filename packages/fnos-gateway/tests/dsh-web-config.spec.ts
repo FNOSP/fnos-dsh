@@ -218,7 +218,7 @@ describe('FNOS-069 dsh-web.env 与 dsh-web.json 持久化', () => {
 })
 
 describe('FNOS-069 安装期探测', () => {
-  it('只选启用中的非回环单播地址，内网 IPv4 优先，物理网卡优先于虚拟网卡，去重', () => {
+  it('只选物理网卡上启用中的非回环单播地址，排除 Docker/虚拟网卡地址', () => {
     const addresses = selectIntranetAddresses({
       docker0: [{ address: '172.17.0.1', netmask: '255.255.0.0', family: 'IPv4', mac: '', internal: false, cidr: '172.17.0.1/16' }],
       eth0: [
@@ -230,8 +230,8 @@ describe('FNOS-069 安装期探测', () => {
       lo: [{ address: '127.0.0.1', netmask: '255.0.0.0', family: 'IPv4', mac: '', internal: true, cidr: '127.0.0.1/8' }],
       'br-abc': [{ address: '10.0.0.5', netmask: '255.255.255.0', family: 'IPv4', mac: '', internal: false, cidr: '10.0.0.5/24' }],
     })
-    // 只收内网地址（公网 8.8.4.4、链路本地与回环都被过滤）；物理网卡在前，虚拟网卡（docker0 / br-abc）作为兜底排后。
-    expect(addresses).toEqual(['192.168.1.10', '172.17.0.1', '10.0.0.5'])
+    // 只收内网地址（公网 8.8.4.4、链路本地与回环都被过滤）；docker0 / br-abc 等虚拟网卡地址不进入默认内网/可信地址（FNOS-072）。
+    expect(addresses).toEqual(['192.168.1.10'])
   })
 
   it('IPv6 唯一本地地址（ULA）可作为内网兜底，链路本地与公网 IPv6 被过滤', () => {
@@ -333,6 +333,7 @@ describe('FNOS-070 反馈 3/5/6：升级保留配置、多网段默认可信、�
     eth0: [{ address: '192.168.0.19', netmask: '255.255.255.0', family: 'IPv4' as const, mac: '', internal: false, cidr: '192.168.0.19/24' }],
     eth1: [{ address: '192.168.124.181', netmask: '255.255.255.0', family: 'IPv4' as const, mac: '', internal: false, cidr: '192.168.124.181/24' }],
     docker0: [{ address: '172.18.0.1', netmask: '255.255.0.0', family: 'IPv4' as const, mac: '', internal: false, cidr: '172.18.0.1/16' }],
+    veth1: [{ address: '172.20.0.1', netmask: '255.255.0.0', family: 'IPv4' as const, mac: '', internal: false, cidr: '172.20.0.1/16' }],
   }
 
   async function tempEnv() {
@@ -352,8 +353,15 @@ describe('FNOS-070 反馈 3/5/6：升级保留配置、多网段默认可信、�
     const result = await prepareDshWebEnv({ envPath, interfaces: multiInterfaces, detectPort: async () => 50001 })
     expect(result.env.DSH_WEB_HOST).toBe('192.168.0.19')
     expect(result.env.DSH_UPSTREAM_PORT).toBe('45678')
-    expect(result.env.DSH_TRUSTED_HOSTS).toBe('192.168.0.19,192.168.124.181,172.18.0.1')
-    expect(result.changed).toBe(false)
+    // 旧 env 里的 Docker 网桥地址在升级时被清理并写回（FNOS-072），其余配置保留。
+    expect(result.env.DSH_TRUSTED_HOSTS).toBe('192.168.0.19,192.168.124.181')
+    expect(result.env.DSH_INTRANET_IPS).toBe('192.168.0.19,192.168.124.181')
+    expect(result.changed).toBe(true)
+    expect(result.warnings.join('\n')).toContain('Docker')
+    const rewritten = parseDshWebEnvText(await readFile(envPath, 'utf8'))
+    expect(rewritten.DSH_TRUSTED_HOSTS).not.toContain('172.18.0.1')
+    const again = await prepareDshWebEnv({ envPath, interfaces: multiInterfaces, detectPort: async () => 50001 })
+    expect(again.changed).toBe(false)
   })
 
   it('升级把新探测到的多网段并入旧 env 的探测列表与可信地址，保留旧条目顺序', async () => {
@@ -366,8 +374,8 @@ describe('FNOS-070 反馈 3/5/6：升级保留配置、多网段默认可信、�
       DSH_WEB_DEFAULTS_REVISION: '1',
     })
     const result = await prepareDshWebEnv({ envPath, interfaces: multiInterfaces, detectPort: async () => 50001 })
-    expect(result.env.DSH_INTRANET_IPS).toBe('192.168.0.19,192.168.124.181,172.18.0.1')
-    expect(result.env.DSH_TRUSTED_HOSTS).toBe('nas.example.test,192.168.0.19,192.168.124.181,172.18.0.1')
+    expect(result.env.DSH_INTRANET_IPS).toBe('192.168.0.19,192.168.124.181')
+    expect(result.env.DSH_TRUSTED_HOSTS).toBe('nas.example.test,192.168.0.19,192.168.124.181')
     expect(result.env.DSH_UPSTREAM_PORT).toBe('45678')
     expect(result.changed).toBe(true)
     // 再次执行幂等
@@ -386,29 +394,31 @@ describe('FNOS-070 反馈 3/5/6：升级保留配置、多网段默认可信、�
     const result = await prepareDshWebEnv({ envPath, interfaces: multiInterfaces, detectPort: async () => 50001 })
     expect(result.env.DSH_WEB_HOST).toBe('192.168.0.19')
     expect(result.env.DSH_UPSTREAM_PORT).toBe('50001')
-    expect(result.env.DSH_TRUSTED_HOSTS).toBe('192.168.0.19,192.168.124.181,172.18.0.1')
+    expect(result.env.DSH_TRUSTED_HOSTS).toBe('192.168.0.19,192.168.124.181')
   })
 
-  it('首次探测默认 trusted 覆盖全部内网网段，监听地址取第一个', async () => {
+  it('首次探测默认 trusted 覆盖全部物理内网网段，监听地址取第一个', async () => {
     const { envPath } = await tempEnv()
     const result = await prepareDshWebEnv({ envPath, interfaces: multiInterfaces, detectPort: async () => 45678 })
     expect(result.env.DSH_WEB_HOST).toBe('192.168.0.19')
-    expect(result.env.DSH_INTRANET_IPS).toBe('192.168.0.19,192.168.124.181,172.18.0.1')
-    expect(result.env.DSH_TRUSTED_HOSTS).toBe('192.168.0.19,192.168.124.181,172.18.0.1')
+    expect(result.env.DSH_INTRANET_IPS).toBe('192.168.0.19,192.168.124.181')
+    expect(result.env.DSH_TRUSTED_HOSTS).toBe('192.168.0.19,192.168.124.181')
   })
 
-  it('环境变量默认 trusted 合并探测到的全部网段', () => {
+  it('环境变量默认 trusted 合并探测到的全部物理网段并过滤 Docker 地址', () => {
     const resolved = resolveDshWebConfig({
       envFile: {
-        DSH_INTRANET_IPS: '192.168.0.19,192.168.124.181,172.18.0.1',
+        DSH_INTRANET_IPS: '192.168.0.19,192.168.124.181,172.18.0.1,172.20.0.1,172.190.0.1',
         DSH_WEB_HOST: '192.168.0.19',
         DSH_UPSTREAM_PORT: '45678',
-        DSH_TRUSTED_HOSTS: '192.168.0.19',
+        DSH_TRUSTED_HOSTS: '192.168.0.19,172.18.0.1',
       },
     })
-    expect(resolved.trustedHosts).toBe('192.168.0.19,192.168.124.181,172.18.0.1')
-    expect(resolved.defaults.trustedHosts).toBe('192.168.0.19,192.168.124.181,172.18.0.1')
+    // 172.18.0.1/172.20.0.1 是 Docker 桥网关风格被剔除；172.190.0.1 不属于 Docker 常见网段保留（物理地址不被误删）。
+    expect(resolved.trustedHosts).toBe('192.168.0.19,192.168.124.181,172.190.0.1')
+    expect(resolved.defaults.trustedHosts).toBe('192.168.0.19,192.168.124.181,172.190.0.1')
     expect(resolved.defaults.host).toBe('192.168.0.19')
+    expect(resolved.warnings.join('\n')).toContain('Docker')
   })
 
   it('旧菜单配置缺少网段时自动补齐；新界面显式保存的完整列表不被改写', () => {
@@ -419,7 +429,7 @@ describe('FNOS-070 反馈 3/5/6：升级保留配置、多网段默认可信、�
       DSH_TRUSTED_HOSTS: '192.168.0.19,192.168.124.181,172.18.0.1',
     }
     const old = resolveDshWebConfig({ envFile, config: { version: 1, trustedHosts: '192.168.0.19' } })
-    expect(old.trustedHosts).toBe('192.168.0.19,192.168.124.181,172.18.0.1')
+    expect(old.trustedHosts).toBe('192.168.0.19,192.168.124.181')
     expect(old.sources.trustedHosts).toBe('config')
     const explicit = resolveDshWebConfig({ envFile, config: { version: 1, trustedHosts: 'nas.example.test', trustedHostsExplicit: true } })
     expect(explicit.trustedHosts).toBe('nas.example.test')
@@ -467,5 +477,109 @@ describe('FNOS-070 旧版无代际标记 env 的升级语义', () => {
     const again = await prepareDshWebEnv({ envPath, interfaces, detectPort: async () => 55555 })
     expect(again.env.DSH_UPSTREAM_PORT).toBe('50001')
     expect(again.env.DSH_WEB_HOST).toBe('192.168.1.10')
+  })
+})
+
+
+describe('FNOS-072 可信访问地址过滤 Docker/虚拟网卡地址', () => {
+  it('只有虚拟接口时回退 127.0.0.1 并告警（不再把 docker0 当兜底）', async () => {
+    const directory = await temporaryDirectory()
+    const envPath = join(directory, 'dsh-web.env')
+    const result = await prepareDshWebEnv({
+      envPath,
+      interfaces: {
+        docker0: [{ address: '172.17.0.1', netmask: '255.255.0.0', family: 'IPv4', mac: '', internal: false, cidr: '172.17.0.1/16' }],
+        'br-abc': [{ address: '192.168.88.1', netmask: '255.255.255.0', family: 'IPv4', mac: '', internal: false, cidr: '192.168.88.1/24' }],
+        veth1: [{ address: '10.10.0.2', netmask: '255.255.255.0', family: 'IPv4', mac: '', internal: false, cidr: '10.10.0.2/24' }],
+      },
+      detectPort: async () => 45678,
+    })
+    expect(result.env.DSH_WEB_HOST).toBe('127.0.0.1')
+    expect(result.env.DSH_INTRANET_IPS).toBeUndefined()
+    expect(result.env.DSH_TRUSTED_HOSTS).toBeUndefined()
+    expect(result.warnings.join('\n')).toContain('未探测到可用的内网 IP')
+  })
+
+  it('升级清理旧 env 中的多种 Docker 网关地址并保留物理 172 地址、主机名与带端口条目', async () => {
+    const directory = await temporaryDirectory()
+    const envPath = join(directory, 'dsh-web.env')
+    await writeDshWebEnvFile(envPath, {
+      DSH_INTRANET_IPS: '192.168.0.19,172.18.0.1,172.190.0.1,172.20.0.1,172.18.5.20',
+      DSH_WEB_HOST: '192.168.0.19',
+      DSH_UPSTREAM_PORT: '45678',
+      DSH_TRUSTED_HOSTS: 'nas.example.test:5666,192.168.0.19,172.18.0.1,172.19.0.1,172.20.0.1,172.190.0.1,172.18.5.20,[fd00::1],localhost:8080',
+      DSH_WEB_DEFAULTS_REVISION: '1',
+    })
+    const result = await prepareDshWebEnv({
+      envPath,
+      interfaces: {
+        eth0: [{ address: '192.168.0.19', netmask: '255.255.255.0', family: 'IPv4', mac: '', internal: false, cidr: '192.168.0.19/24' }],
+      },
+      detectPort: async () => 45678,
+    })
+    expect(result.env.DSH_WEB_HOST).toBe('192.168.0.19')
+    expect(result.env.DSH_UPSTREAM_PORT).toBe('45678')
+    // 172.18.0.1 / 172.19.0.1 / 172.20.0.1 为 Docker 桥网关形态被清理；172.18.5.20 是普通主机地址、172.190.0.1 不属于 Docker 常见网段，均保留。
+    expect(result.env.DSH_TRUSTED_HOSTS).toBe('nas.example.test:5666,192.168.0.19,172.190.0.1,172.18.5.20,[fd00::1],localhost:8080')
+    expect(result.env.DSH_INTRANET_IPS).toBe('192.168.0.19,172.190.0.1,172.18.5.20')
+    expect(result.changed).toBe(true)
+    expect(result.warnings.join('\n')).toContain('清理 Docker')
+    const fileText = await readFile(envPath, 'utf8')
+    expect(fileText).not.toContain('172.18.0.1')
+    expect(fileText).not.toContain('172.19.0.1')
+    expect(fileText).not.toContain('172.20.0.1')
+    expect(fileText).toContain('172.18.5.20')
+    // 幂等：再次升级不再变化。
+    const again = await prepareDshWebEnv({ envPath, interfaces: { eth0: [{ address: '192.168.0.19', netmask: '255.255.255.0', family: 'IPv4', mac: '', internal: false, cidr: '192.168.0.19/24' }] }, detectPort: async () => 45678 })
+    expect(again.changed).toBe(false)
+  })
+
+  it('按当前虚拟网卡接口归属过滤任意地址（即使不是 Docker 常见网段）', async () => {
+    const resolved = resolveDshWebConfig({
+      envFile: {
+        DSH_INTRANET_IPS: '192.168.0.19,10.77.0.5',
+        DSH_WEB_HOST: '192.168.0.19',
+        DSH_UPSTREAM_PORT: '45678',
+        DSH_TRUSTED_HOSTS: '192.168.0.19,10.77.0.5:5666,10.77.0.5',
+      },
+      virtualAddresses: new Set(['10.77.0.5']),
+    })
+    expect(resolved.trustedHosts).toBe('192.168.0.19')
+    expect(resolved.defaults.trustedHosts).toBe('192.168.0.19')
+    expect(resolved.warnings.join('\n')).toContain('Docker/虚拟网卡')
+  })
+
+  it('旧菜单配置（含显式保存）中的 Docker 地址在解析时被过滤并提示', () => {
+    const resolved = resolveDshWebConfig({
+      envFile: { DSH_INTRANET_IPS: '192.168.0.19', DSH_WEB_HOST: '192.168.0.19', DSH_UPSTREAM_PORT: '45678', DSH_TRUSTED_HOSTS: '192.168.0.19' },
+      config: { version: 1, trustedHosts: '192.168.0.19,172.18.0.1,172.20.0.1,nas.example.test', trustedHostsExplicit: true },
+    })
+    expect(resolved.trustedHosts).toBe('192.168.0.19,nas.example.test')
+    expect(resolved.trustedHostList).toEqual(['192.168.0.19', 'nas.example.test'])
+    expect(resolved.warnings.join('\n')).toContain('Docker')
+  })
+
+  it('保存校验过滤提交的 Docker 地址，全部被过滤时视为清空跟随默认', () => {
+    const cleaned = validateDshWebConfigInput({ trustedHosts: '192.168.0.19,172.18.0.1,172.190.0.1,nas.example.test:5666' })
+    expect(cleaned.ok).toBe(true)
+    expect(cleaned.document?.trustedHosts).toBe('192.168.0.19,172.190.0.1,nas.example.test:5666')
+    expect(cleaned.document?.trustedHostsExplicit).toBe(true)
+    const empty = validateDshWebConfigInput({ trustedHosts: '172.17.0.1,172.20.0.1' })
+    expect(empty.ok).toBe(true)
+    expect(empty.document?.trustedHosts).toBeUndefined()
+    expect(empty.document?.trustedHostsExplicit).toBeUndefined()
+    // 带端口的 Docker 网关同样被过滤；物理 172 网段普通地址保留。
+    const ported = validateDshWebConfigInput({ trustedHosts: '172.18.0.1:5666,172.18.5.20:5666' })
+    expect(ported.document?.trustedHosts).toBe('172.18.5.20:5666')
+  })
+
+  it('文件层读取时用当前虚拟网卡地址过滤遗留配置', async () => {
+    const directory = await temporaryDirectory()
+    const paths = dshWebFilePaths(directory)
+    await mkdir(join(directory, 'gateway'), { recursive: true })
+    await writeFile(paths.configPath, JSON.stringify({ version: 1, trustedHosts: '192.168.0.19,172.18.0.1', trustedHostsExplicit: true }), 'utf8')
+    const resolved = await resolveDshWebConfigFromFiles({ configPath: paths.configPath, envPath: paths.envPath })
+    expect(resolved.resolved.trustedHosts).toBe('192.168.0.19')
+    expect(resolved.warnings.join('\n')).toContain('Docker')
   })
 })

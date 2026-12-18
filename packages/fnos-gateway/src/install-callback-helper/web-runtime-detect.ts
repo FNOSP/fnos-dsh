@@ -3,6 +3,7 @@
  *
  * - 内网 IP：遍历本机网卡，取启用中的非回环单播地址，物理网卡优先，多个网段用
  *   英文逗号分隔；第一个地址作为默认监听地址，**全部**内网地址作为默认可信访问地址。
+ * - 虚拟网卡（Docker/容器网桥等）地址不作为内网或可信访问地址（FNOS-072）。
  * - 随机可用端口：向操作系统申请一个空闲 TCP 端口后立即释放。
  *
  * 结果写入 `${TRIM_PKGVAR}/dsh-web.env`，作为菜单配置缺失时的兜底默认值。
@@ -11,19 +12,21 @@
  */
 import { createServer, isIPv4, isIPv6 } from 'node:net'
 import { networkInterfaces } from 'node:os'
-import { DSH_WEB_DEFAULTS_REVISION, DSH_WEB_DEFAULTS_REVISION_KEY, DSH_WEB_ENV_KEYS, formatTrustedAuthorities, isValidWebHost, mergeTrustedHosts, parseDshWebEnvText, parseDshWebPort, serializeDshWebEnvText, type DshWebEnvValues } from '../config/dsh-web-config.ts'
+import { DSH_WEB_DEFAULTS_REVISION, DSH_WEB_DEFAULTS_REVISION_KEY, DSH_WEB_ENV_KEYS, filterTrustedHostsText, formatTrustedAuthorities, isDockerBridgeGateway, isVirtualInterfaceName, isValidWebHost, mergeTrustedHosts, parseDshWebEnvText, parseDshWebPort, serializeDshWebEnvText, type DshWebEnvValues } from '../config/dsh-web-config.ts'
 import { readDshWebEnvFile, writeDshWebEnvFile } from '../config/dsh-web-files.ts'
 import { validateTrustedHosts } from './trusted-hosts.ts'
 
-/** 明显属于容器/虚拟交换机的接口前缀：不作为默认内网访问地址的首选。 */
-const VIRTUAL_INTERFACE_PREFIXES = [
-  'lo', 'docker', 'br-', 'veth', 'virbr', 'tun', 'tap', 'vnet', 'cni', 'flannel', 'kube',
-  'podman', 'lxc', 'lxd', 'vmnet', 'vboxnet', 'zt', 'tailscale',
-]
-
-function isVirtualInterface(name: string): boolean {
-  const lower = name.toLowerCase()
-  return VIRTUAL_INTERFACE_PREFIXES.some(prefix => lower === prefix || lower.startsWith(prefix))
+/** 从 networkInterfaces() 结果中收集虚拟网卡（Docker/容器网桥等）的地址集合。 */
+export function collectVirtualInterfaceAddresses(interfaces: ReturnType<typeof networkInterfaces>): Set<string> {
+  const result = new Set<string>()
+  for (const [name, entries] of Object.entries(interfaces)) {
+    if (!isVirtualInterfaceName(name)) continue
+    for (const entry of entries ?? []) {
+      const raw = entry.address.split('%', 1)[0] ?? ''
+      if (raw !== '') result.add(raw)
+    }
+  }
+  return result
 }
 
 function isPrivateIPv4(address: string): boolean {
@@ -37,13 +40,15 @@ function isPrivateIPv4(address: string): boolean {
   return false
 }
 
-/** 从 `networkInterfaces()` 结果中挑选内网 IP，物理网卡优先，去重，IPv4 优先于 IPv6。 */
+/** 从 `networkInterfaces()` 结果中挑选内网 IP，仅保留物理网卡，去重，IPv4 优先于 IPv6。 */
 export function selectIntranetAddresses(interfaces: ReturnType<typeof networkInterfaces>): string[] {
   const physical: Array<{ address: string, rank: number }> = []
-  const virtual: Array<{ address: string, rank: number }> = []
   const seen = new Set<string>()
   for (const [name, entries] of Object.entries(interfaces)) {
     if (entries === undefined || entries === null) continue
+    // FNOS-072：容器/虚拟网卡（docker0、br-*、veth 等）不再进入内网/可信地址，
+    // 也不作为监听地址兜底（其地址对用户访问 NAS 没有意义）。
+    if (isVirtualInterfaceName(name)) continue
     for (const entry of entries) {
       const raw = entry.address.split('%', 1)[0] ?? ''
       if (raw === '' || seen.has(raw)) continue
@@ -57,19 +62,14 @@ export function selectIntranetAddresses(interfaces: ReturnType<typeof networkInt
         if (!isIPv6(raw) || !/^f[cd][0-9a-f]{2}:/iu.test(raw)) continue
       } else continue
       if (!isValidWebHost(raw)) continue
+      if (isDockerBridgeGateway(raw)) continue
       seen.add(raw)
       // 排序：私网 IPv4 优先于 IPv6。
       const rank = isIPv4(raw) ? 0 : 1
-      const bucket = isVirtualInterface(name) ? virtual : physical
-      bucket.push({ address: raw, rank })
+      physical.push({ address: raw, rank })
     }
   }
-  // 先物理网卡（其中私网 IPv4 优先），再虚拟网卡（容器桥等仅作为兜底候选）。
-  const ordered = [
-    ...physical.sort((a, b) => a.rank - b.rank),
-    ...virtual.sort((a, b) => a.rank - b.rank),
-  ]
-  return ordered.map(item => item.address)
+  return physical.sort((a, b) => a.rank - b.rank).map(item => item.address)
 }
 
 /** 向操作系统申请一个随机空闲端口并立即释放（监听 127.0.0.1）。 */
@@ -190,6 +190,34 @@ export async function prepareDshWebEnv(options: PrepareDshWebEnvOptions): Promis
         next.DSH_TRUSTED_HOSTS = mergeTrustedHosts(next.DSH_TRUSTED_HOSTS ?? '', detectedEnv.DSH_TRUSTED_HOSTS)
       }
     }
+  }
+
+  // FNOS-072：清理既有配置里遗留的 Docker/虚拟网卡地址；只在非强制模式下保留用户配置时执行。
+  if (options.force !== true) {
+    const virtualAddresses = collectVirtualInterfaceAddresses(options.interfaces ?? networkInterfaces())
+    const removed: string[] = []
+    if (next.DSH_INTRANET_IPS !== undefined) {
+      const kept = next.DSH_INTRANET_IPS.split(',').map(item => item.trim()).filter(item => {
+        if (item === '') return false
+        if (isDockerBridgeGateway(item) || virtualAddresses.has(item)) { removed.push(item); return false }
+        return true
+      })
+      const unique = [...new Set(kept)]
+      if (unique.length > 0) next.DSH_INTRANET_IPS = unique.join(',')
+      else delete next.DSH_INTRANET_IPS
+    }
+    if (next.DSH_TRUSTED_HOSTS !== undefined) {
+      const filtered = filterTrustedHostsText(next.DSH_TRUSTED_HOSTS, virtualAddresses)
+      removed.push(...filtered.removed)
+      if (filtered.text !== '') next.DSH_TRUSTED_HOSTS = filtered.text
+      else delete next.DSH_TRUSTED_HOSTS
+    }
+    if (next.DSH_WEB_HOST !== undefined && (isDockerBridgeGateway(next.DSH_WEB_HOST) || virtualAddresses.has(next.DSH_WEB_HOST))) {
+      removed.push(next.DSH_WEB_HOST)
+      if (detected.env.DSH_WEB_HOST !== undefined) next.DSH_WEB_HOST = detected.env.DSH_WEB_HOST
+      else delete next.DSH_WEB_HOST
+    }
+    if (removed.length > 0) warnings.push(`已从 dsh-web.env 清理 Docker/虚拟网卡地址：${[...new Set(removed)].join(', ')}`)
   }
 
   const serializedBefore = serializeDshWebEnvText(existing.env)

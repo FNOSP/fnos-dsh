@@ -98,7 +98,7 @@ describe('standalone 授权链路', () => {
     expect(card).toContain('usesAppAuthFlow()')
     expect(card).toContain('listenFnosAppAuthResult')
 
-    const picker = read('../../src/components/FnosAuthorizedPathPicker.tsx')
+    const picker = read('../../src/components/FnosAuthorizedPicker.tsx')
     expect(picker).toContain("outcome.status === 'authorization-pending'")
   })
 
@@ -117,7 +117,7 @@ describe('独立浏览器页面：授权后列表必须刷新', () => {
       授权面板没有——它只把状态置成 `authorization-pending` 就 return，回调到达
       时无人处理，列表于是停留在旧数据。
     */
-    const panel = read('../../src/components/FnosAuthorizedPathPicker.tsx')
+    const panel = read('../../src/components/FnosAuthorizedPicker.tsx')
     expect(panel).toContain('listenFnosAppAuthResult')
     expect(panel).toContain('authListenerRef')
     // 收到结果后要真的重新拉一次根列表。
@@ -127,7 +127,7 @@ describe('独立浏览器页面：授权后列表必须刷新', () => {
   })
 
   it('面板卸载时解绑订阅', () => {
-    const panel = read('../../src/components/FnosAuthorizedPathPicker.tsx')
+    const panel = read('../../src/components/FnosAuthorizedPicker.tsx')
     expect(panel).toContain('authListenerRef.current?.()')
   })
 
@@ -153,7 +153,7 @@ describe('独立页面：浏览入口一律不渲染', () => {
     */
     const sources = [
       '../../src/components/AuthorizedDirectoriesCard.tsx',   // 设置卡片每行的「打开」
-      '../../src/components/FnosAuthorizedPathPicker.tsx',    // 输入区右键菜单的「打开」
+      '../../src/components/FnosAuthorizedPicker.tsx',    // 输入区右键菜单的「打开」
       '../../src/components/FnosOpenInHeaderAction.tsx',      // 会话头部的「文件管理」
     ]
     for (const file of sources) {
@@ -183,7 +183,7 @@ describe('授权回调的订阅时机', () => {
     // 不许再出现「存 ref 等 effect」的写法。
     expect(card).not.toContain('pendingAuthState')
 
-    const panel = read('../../src/components/FnosAuthorizedPathPicker.tsx')
+    const panel = read('../../src/components/FnosAuthorizedPicker.tsx')
     expect(panel).toMatch(/authorization-pending[\s\S]{0,900}listenFnosAppAuthResult/u)
   })
 })
@@ -194,7 +194,7 @@ describe('独立浏览器页面授权：结果反馈', () => {
       从授权页切回来时，如果列表只是「悄悄多了一行」，用户无法确认操作是否生效。
       两条成功路径都要给同样的回执。
     */
-    const panel = read('../../src/components/FnosAuthorizedPathPicker.tsx')
+    const panel = read('../../src/components/FnosAuthorizedPicker.tsx')
     expect(panel).toContain("Toast.success({ content: t('authorizeSucceeded') })")
 
     const card = read('../../src/components/AuthorizedDirectoriesCard.tsx')
@@ -203,7 +203,7 @@ describe('独立浏览器页面授权：结果反馈', () => {
 
   it('取消与失败要分流，不能都当成功', () => {
     // 早前只判「不是 error/cancel 就刷新」，取消也走成功分支，容易误导。
-    const panel = read('../../src/components/FnosAuthorizedPathPicker.tsx')
+    const panel = read('../../src/components/FnosAuthorizedPicker.tsx')
     expect(panel).toContain("if (result.status === 'cancel') return")
     expect(panel).toContain("if (result.status === 'error')")
 
@@ -213,7 +213,7 @@ describe('独立浏览器页面授权：结果反馈', () => {
 
   it('持久化失败只警告，不掩盖授权已生效', () => {
     // 授权本身已在 fnOS 侧生效，写记录失败不该让用户以为整个操作失败。
-    const panel = read('../../src/components/FnosAuthorizedPathPicker.tsx')
+    const panel = read('../../src/components/FnosAuthorizedPicker.tsx')
     expect(panel).toContain("Toast.warning({ content: t('authorizePersistFailed') })")
   })
 })
@@ -225,19 +225,22 @@ describe('授权列表缓存：解除授权后必须消失', () => {
       会永远留在里面——表现为「设置里取消了授权，输入区面板还能看到、还能勾选」。
       根列表（无 parent）必须先 clear 再写入；带 parent 的是加载子目录，有意增量。
     */
-    const panel = read('../../src/components/FnosAuthorizedPathPicker.tsx')
+    const panel = read('../../src/components/FnosAuthorizedPicker.tsx')
     expect(panel).toContain('if (parent === undefined) entries.current.clear()')
   })
 
   it('面板每次打开都重新拉取，而不是只在挂载时拉一次', () => {
     // 面板是「开关」式复用，关闭再打开不会重新挂载；只在挂载时拉会一直用旧缓存。
-    const panel = read('../../src/components/FnosAuthorizedPathPicker.tsx')
+    const panel = read('../../src/components/FnosAuthorizedPicker.tsx')
     expect(panel).toContain('reloadRoots')
-    expect(panel).toMatch(/useEffect\(\(\) => \{\s*if \(!open\) return[\s\S]{0,200}reloadRoots/u)
+    // 独立组件按 reloadSignal 变化重拉；会话面板每次展开递增 reloadSignal。
+    const adapter = read('../../src/components/FnosAuthorizedPathPicker.tsx')
+    expect(adapter).toMatch(/setReloadSignal\(current => current \+ 1\)/u)
+    expect(panel).toMatch(/useEffect\(\(\) => \{[\s\S]{0,80}void reloadRoots\(\)[\s\S]{0,80}\}, \[reloadRoots, reloadSignal\]\)/u)
   })
 
   it('拉取失败时清空树与缓存，不留半截旧数据', () => {
-    const panel = read('../../src/components/FnosAuthorizedPathPicker.tsx')
+    const panel = read('../../src/components/FnosAuthorizedPicker.tsx')
     expect(panel).toMatch(/catch \{[\s\S]{0,120}setTreeData\(\[\]\)[\s\S]{0,80}entries\.current\.clear\(\)/u)
   })
 })
@@ -257,7 +260,7 @@ describe('独立页面的浏览入口：直接不渲染', () => {
     const card = read('../../src/components/AuthorizedDirectoriesCard.tsx')
     expect(card).toContain('SHOWS_FILE_MANAGER_ENTRY')
 
-    const panel = read('../../src/components/FnosAuthorizedPathPicker.tsx')
+    const panel = read('../../src/components/FnosAuthorizedPicker.tsx')
     expect(panel).toContain('SHOWS_FILE_MANAGER_ENTRY')
   })
 

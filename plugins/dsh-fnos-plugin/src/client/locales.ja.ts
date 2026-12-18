@@ -376,6 +376,8 @@ export const ja: { [Key in FnosLocaleKey]: string } = {
   webConfigTlsSource: "証明書の取得元",
   webConfigTlsSourceUpload: "パソコンからアップロード",
   webConfigTlsSourceNas: "NAS の認証済みフォルダー",
+  webConfigTlsSourceOff: "無効",
+  webConfigTlsSourceKeep: "インストール済み証明書を使用",
   webConfigTlsSelectCert: "証明書を選択",
   webConfigTlsSelectKey: "秘密鍵を選択",
   webConfigTlsCertLabel: "証明書",

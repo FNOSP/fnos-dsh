@@ -1,29 +1,16 @@
 /** Adds an fnOS authorized-directory shortcut without replacing DSH's picker. */
 
-import { createElement, useCallback, useState, type ElementType } from 'react'
+import { createElement, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import {
-  DshDropdown as Dropdown,
   DshIconButton as IconButton,
-  DshTypography as Typography,
-  DshIconFolderOpen as IconFolderOpen,
 } from '@tnnevol/dsh-semi-ui'
-import type { AuthorizedDirectory } from '../../contracts/authorized-directories-contract.ts'
-import { DirectoryRequestError, requestAuthorizedDirectories } from '../services/authorized-directories-client.ts'
+import { FnosAuthorizedPicker } from '../../components/FnosAuthorizedPicker.tsx'
 import { FnosMonoLogo } from '../../components/FnosLogo.tsx'
 import type { FnosLocaleKey } from '../locales.ts'
 
 type Translate = (key: FnosLocaleKey) => string
-
-// Semi's published React declarations can resolve against a different minor
-// @types/react version than DSH. The runtime components are still the normal
-// Semi components; these aliases keep that declaration mismatch at this
-// integration boundary instead of weakening the rest of the plugin types.
-const SemiDropdown = Dropdown as unknown as ElementType
-const SemiDropdownItem = Dropdown.Item as unknown as ElementType
-const SemiDropdownMenu = Dropdown.Menu as unknown as ElementType
-const SemiIconButton = IconButton as unknown as ElementType
-const SemiTypographyText = Typography.Text as unknown as ElementType
 
 const SHORTCUT_ATTRIBUTE = 'data-dsh-fnos-workspace-shortcut'
 
@@ -120,104 +107,72 @@ function fillAfterOpening(dialog: HTMLElement, path: string): void {
   requestAnimationFrame(fill)
 }
 
-interface AuthorizedDirectoryDropdownProps {
+interface AuthorizedDirectoryPickerProps {
   dialog: HTMLElement
   t: Translate
 }
 
 /**
- * 目录名：省略与气泡都交给 Semi `Typography.Text` 的 `ellipsis`。
+ * 工作区的 fnOS 授权目录快捷入口（FNOS-072）：点击图标打开新的独立选择器，
+ * 只允许选择文件夹、单选。选择结果回填 DSH 官方路径输入并走原 Enter 提交流程。
  *
- * `ellipsis.showTooltip` 的语义正是要的行为（semi-ui `typography/base.js`：
- * `const show = noExpandText && overflowed && showTooltip`）：只有文本真的被
- * 截断时才挂 tooltip，目录名放得下时不弹气泡，也不需要自己量 `scrollWidth`。
- *
- * 气泡沿用下拉浮层的既有约定：挂到 body、层级压住菜单（Dropdown 用 zIndex
- * 10000），并放在左侧。`ellipsis` 只支持纯文本 children，因此这里只接受
- * `string`。
+ * 选择器经 Portal 挂到 body 并用 fixed 定位到按钮下方；面板内的点击阻止
+ * mousedown 默认行为以保持官方路径编辑焦点（失焦会取消编辑）。
  */
-function menuText(text: string, color = 'var(--dsw-alias-label-tertiary)') {
-  return createElement(
-    SemiTypographyText,
+function AuthorizedDirectoryPicker({ dialog, t }: AuthorizedDirectoryPickerProps) {
+  const [open, setOpen] = useState(false)
+  const [position, setPosition] = useState<{ left: number, top: number }>({ left: 0, top: 0 })
+  const buttonRef = useRef<HTMLSpanElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+
+  const updatePosition = useCallback((): void => {
+    const anchor = buttonRef.current
+    if (anchor === null) return
+    const rect = anchor.getBoundingClientRect()
+    const width = 320
+    const maxHeight = 360
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))
+    const below = rect.bottom + 6
+    const top = below + maxHeight > window.innerHeight - 8
+      ? Math.max(8, rect.top - maxHeight - 6)
+      : below
+    setPosition({ left, top })
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!open) return
+    updatePosition()
+    window.addEventListener('resize', updatePosition)
+    window.addEventListener('scroll', updatePosition, true)
+    return () => {
+      window.removeEventListener('resize', updatePosition)
+      window.removeEventListener('scroll', updatePosition, true)
+    }
+  }, [open, updatePosition])
+
+  // 浮层打开期间：点击浮层/按钮之外或按 Esc 关闭。
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (event: PointerEvent): void => {
+      if (!(event.target instanceof Node)) return
+      if (panelRef.current?.contains(event.target) === true) return
+      if (buttonRef.current?.contains(event.target) === true) return
+      setOpen(false)
+    }
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [open])
+
+  const button = createElement(
+    IconButton,
     {
-      ellipsis: {
-        rows: 1,
-        showTooltip: {
-          opts: { position: 'left', zIndex: 10001, getPopupContainer: () => document.body },
-        },
-      },
-      style: {
-        // flex 子项默认按最小内容宽度撑开，不置 0 时省略号永不出现，
-        // `showTooltip` 的溢出判定也就恒为假。
-        minWidth: 0,
-        maxWidth: '220px',
-        color,
-      },
-    },
-    text,
-  )
-}
-
-function AuthorizedDirectoryDropdown({ dialog, t }: AuthorizedDirectoryDropdownProps) {
-  const [directories, setDirectories] = useState<readonly AuthorizedDirectory[] | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  const load = useCallback(() => {
-    setLoading(true)
-    setError(null)
-    void requestAuthorizedDirectories().then(
-      result => { setDirectories(result) },
-      reason => {
-        setDirectories(null)
-        setError(reason instanceof DirectoryRequestError && reason.code === 'remote-web-origin-not-trusted'
-          ? t('originNotTrusted')
-          : t('workspaceLoadFailed'))
-      },
-    ).finally(() => { setLoading(false) })
-  }, [t])
-
-  const items = loading
-    ? [createElement(SemiDropdownItem, { key: 'loading', disabled: true }, menuText(t('workspaceLoading')))]
-    : error !== null
-      ? [createElement(SemiDropdownItem, { key: 'error', disabled: true }, menuText(error))]
-      : directories === null
-        ? [createElement(SemiDropdownItem, { key: 'empty-state', disabled: true }, menuText(t('workspaceAuthorized')))]
-        : directories.length === 0
-          ? [createElement(SemiDropdownItem, { key: 'empty', disabled: true }, menuText(t('workspaceEmpty')))]
-          : directories.map(directory => createElement(
-            SemiDropdownItem,
-            {
-              key: directory.path,
-              icon: createElement(IconFolderOpen, { size: 'small' }),
-              // Keep DSH's path editor focused. Its card-level blur handler
-              // treats focus moving into the dropdown portal as cancellation.
-              onMouseDown: (event: MouseEvent) => { event.preventDefault() },
-              onClick: () => { fillAfterOpening(dialog, directory.path) },
-            },
-            // 不挂原生 `title`：气泡只在目录名被省略时出现，放得下的名字不该再弹系统提示。
-            menuText(directory.semanticPath, 'var(--dsw-alias-label-primary)'),
-          ))
-
-  const menu = createElement(SemiDropdownMenu, {
-    style: {
-      width: '250px',
-      maxWidth: '250px',
-      maxHeight: 'min(320px, calc(100vh - 32px))',
-      overflowY: 'auto',
-      padding: '4px',
-    },
-  }, items)
-
-  return createElement(
-    SemiDropdown,
-    {
-      trigger: 'click',
-      position: 'bottomRight',
-      render: menu,
-      zIndex: 10000,
-    },
-    createElement(SemiIconButton, {
       type: 'tertiary',
       theme: 'borderless',
       size: 'small',
@@ -225,14 +180,63 @@ function AuthorizedDirectoryDropdown({ dialog, t }: AuthorizedDirectoryDropdownP
       icon: createElement(FnosMonoLogo, { size: 16 }),
       title: t('workspaceAuthorized'),
       'aria-label': t('workspaceAuthorized'),
-      onClick: load,
+      'aria-expanded': open,
+      onClick: () => { setOpen(value => !value) },
       style: {
         width: '24px',
         height: '24px',
         padding: 0,
         color: 'var(--dsw-alias-label-primary)',
       },
-    }),
+    },
+  )
+
+  const panel = open && typeof document !== 'undefined' ? createPortal(
+    createElement(
+      'div',
+      {
+        ref: panelRef,
+        style: {
+          position: 'fixed',
+          left: position.left,
+          top: position.top,
+          zIndex: 10000,
+          width: '320px',
+          maxWidth: 'calc(100vw - 16px)',
+          maxHeight: 'min(360px, calc(100vh - 16px))',
+        },
+        // Keep DSH's path editor focused. Its card-level blur handler treats
+        // focus moving into the portal as cancellation. Modals rendered via
+        // nested portals are excluded so their inputs can still receive focus.
+        onMouseDown: (event: MouseEvent) => {
+          if (event.target instanceof Element && event.target.closest('.dsh-fnos-create-dialog, .semi-modal-wrap, .dsh-fnos-path-context-menu') !== null) return
+          event.preventDefault()
+        },
+      },
+      createElement(FnosAuthorizedPicker, {
+        t,
+        title: t('workspaceAuthorized'),
+        width: '320px',
+        height: 360,
+        selectionMode: 'single',
+        selectionType: 'folder',
+        showAuthorizeButton: true,
+        allowContextMenu: true,
+        onSelect: (selection: { path: string }) => {
+          setOpen(false)
+          fillAfterOpening(dialog, selection.path)
+        },
+        onClose: () => { setOpen(false) },
+      }),
+    ),
+    document.body,
+  ) : null
+
+  return createElement(
+    'span',
+    { ref: buttonRef, style: { display: 'inline-flex', alignItems: 'center' } },
+    button,
+    panel,
   )
 }
 
@@ -252,13 +256,13 @@ function installButton(dialog: HTMLElement, t: Translate, roots: Set<{ mount: HT
     height: '24px',
   })
   // Keep the entry beside DSH's existing path editor, without taking over
-  // the official directoryFlow slot or changing the picker footer.
+  // the official directory picker slot or changing the picker footer.
   // Keep the fnOS shortcut in the left path-bar slot. Appending it caused
   // the icon to jump sides when DSH switched between the readable and edit
   // path presentations.
   bar.insertBefore(mount, bar.firstChild)
   const root = createRoot(mount)
-  root.render(createElement(AuthorizedDirectoryDropdown, { dialog, t }))
+  root.render(createElement(AuthorizedDirectoryPicker, { dialog, t }))
   roots.add({ mount, root })
 }
 

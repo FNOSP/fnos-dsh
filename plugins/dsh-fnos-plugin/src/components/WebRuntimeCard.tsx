@@ -14,15 +14,15 @@
  * @module dsh-fnos/components/WebRuntimeCard
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   DshButton,
   DshEmpty,
   DshInput,
   DshModal,
   DshSelect,
-  DshSwitch,
   DshTag,
+  DshUpload,
 } from '@tnnevol/dsh-semi-ui'
 import type { FnosLocaleKey } from '../client/locales.ts'
 import type {
@@ -31,18 +31,15 @@ import type {
   DshWebConfigSnapshotResponse,
   DshWebConfigSource,
 } from '../contracts/dsh-web-contract.ts'
-import type { AuthorizedEntry } from '../contracts/authorized-directories-contract.ts'
 import {
   DshWebConfigSaveError,
   fetchDshWebConfig,
   saveDshWebConfig,
 } from '../client/services/web-config-client.ts'
-import {
-  requestAuthorizedEntries,
-  requestAuthorizedFileRead,
-} from '../client/services/authorized-directories-client.ts'
+import { requestAuthorizedFileRead } from '../client/services/authorized-directories-client.ts'
 import { notifyFailure, notifySuccess } from '../client/notify.ts'
 import { FnosEmptyIllustration } from './FnosEmptyIllustration.tsx'
+import { FnosAuthorizedPicker, type FnosAuthorizedPickerSelection } from './FnosAuthorizedPicker.tsx'
 
 type Translate = (key: FnosLocaleKey) => string
 
@@ -56,14 +53,17 @@ interface SelectedFile {
   content: string
 }
 
-/** TLS 证书来源。 */
-type TlsSource = 'upload' | 'nas'
+/** TLS 证书来源/模式：关闭、沿用已托管证书、从电脑上传、从 NAS 选择。 */
+type TlsSource = 'off' | 'keep' | 'upload' | 'nas'
 /** 正在为哪个文件打开 NAS 选择器。 */
 type PickerTarget = 'cert' | 'key'
 
 /** 与 host 路由一致的 PEM 文本大小上限（128 KiB）。 */
 const MAX_TLS_FILE_BYTES = 128 * 1024
-const TLS_FILE_ACCEPT = '.pem,.crt,.cer,.key'
+const TLS_CERT_EXTENSIONS = ['.pem', '.crt', '.cer'] as const
+const TLS_KEY_EXTENSIONS = ['.pem', '.key'] as const
+const TLS_CERT_ACCEPT = TLS_CERT_EXTENSIONS.join(',')
+const TLS_KEY_ACCEPT = TLS_KEY_EXTENSIONS.join(',')
 
 const SOURCE_LABEL_KEY: Record<DshWebConfigSource, FnosLocaleKey> = {
   config: 'webConfigSourceConfig',
@@ -101,36 +101,36 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
   const [port, setPort] = useState('')
   const [trusted, setTrusted] = useState('')
   const [publicUrl, setPublicUrl] = useState('')
-  const [tlsEnabled, setTlsEnabled] = useState(false)
-  const [tlsSource, setTlsSource] = useState<TlsSource>('upload')
+  const [tlsSource, setTlsSource] = useState<TlsSource>('off')
   const [cert, setCert] = useState<SelectedFile>()
   const [key, setKey] = useState<SelectedFile>()
-  const [baseline, setBaseline] = useState<{ host: string, port: string, trusted: string, publicUrl: string, tls: boolean }>()
+  const [baseline, setBaseline] = useState<{ host: string, port: string, trusted: string, publicUrl: string, tls: boolean, tlsSource: TlsSource }>()
   /** 进行中的动作；主按钮只按动作显示 loading，不与 disabled 叠加。 */
   const [action, setAction] = useState<'save' | 'restore'>()
   const [loading, setLoading] = useState(true)
   const [loadFailed, setLoadFailed] = useState(false)
   const [pickerTarget, setPickerTarget] = useState<PickerTarget>()
-  const [pickerPath, setPickerPath] = useState<string>()
-  const [pickerTrail, setPickerTrail] = useState<string[]>([])
-  const [pickerEntries, setPickerEntries] = useState<AuthorizedEntry[]>([])
   const [pickerLoading, setPickerLoading] = useState(false)
-  const pickerRequestIdRef = useRef(0)
 
   const applySnapshot = useCallback((next: DshWebConfigSnapshotResponse): void => {
+    const tls = next.resolved.tls === true
+    const hasExisting = next.config.tls === true && next.resolved.tlsMaterialReady === true
+    // 已请求 TLS 且托管材料就绪时默认「沿用已安装的证书」；启用了但材料缺失时提示重新上传。
+    const source: TlsSource = !tls ? 'off' : hasExisting ? 'keep' : 'upload'
     const values = {
       host: next.resolved.host,
       port: String(next.resolved.port),
       trusted: next.resolved.trustedHosts,
       publicUrl: next.resolved.publicUrl ?? '',
-      tls: next.resolved.tls === true,
+      tls,
+      tlsSource: source,
     }
     setSnapshot(next)
     setHost(values.host)
     setPort(values.port)
     setTrusted(values.trusted)
     setPublicUrl(values.publicUrl)
-    setTlsEnabled(values.tls)
+    setTlsSource(source)
     setBaseline(values)
     setCert(undefined)
     setKey(undefined)
@@ -151,48 +151,14 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
 
   useEffect(() => { void load() }, [load])
 
-  const loadPicker = useCallback(async (path: string | undefined, trail: string[], target: PickerTarget): Promise<void> => {
-    const requestId = ++pickerRequestIdRef.current
-    setPickerLoading(true)
-    try {
-      const result = await requestAuthorizedEntries(path)
-      if (requestId !== pickerRequestIdRef.current) return
-      const candidates = result.entries.filter(entry => {
-        if (entry.kind === 'directory') return true
-        const lower = entry.path.toLowerCase()
-        return target === 'cert'
-          ? /\.(?:pem|crt|cer)$/u.test(lower)
-          : /\.(?:pem|key)$/u.test(lower)
-      })
-      setPickerEntries(candidates)
-      setPickerPath(path)
-      setPickerTrail(trail)
-    } catch {
-      if (requestId !== pickerRequestIdRef.current) return
-      setPickerEntries([])
-      notifyFailure(t('webConfigTlsReadFailed'))
-    } finally {
-      if (requestId === pickerRequestIdRef.current) setPickerLoading(false)
-    }
-  }, [t])
-
-  const openPicker = useCallback((target: PickerTarget): void => {
-    setPickerTarget(target)
-    setPickerEntries([])
-    setPickerPath(undefined)
-    setPickerTrail([])
-    void loadPicker(undefined, [], target)
-  }, [loadPicker])
-
   const closePicker = useCallback((): void => {
-    pickerRequestIdRef.current += 1
     setPickerTarget(undefined)
     setPickerLoading(false)
   }, [])
 
-  const chooseNasFile = useCallback(async (entry: AuthorizedEntry): Promise<void> => {
+  const chooseNasFile = useCallback(async (entry: FnosAuthorizedPickerSelection): Promise<void> => {
     const target = pickerTarget
-    if (target === undefined) return
+    if (target === undefined || pickerLoading) return
     setPickerLoading(true)
     try {
       const result = await requestAuthorizedFileRead(entry.path)
@@ -204,20 +170,25 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
       notifyFailure(code === 'fnos-file-too-large' ? t('webConfigTlsFileTooLarge') : t('webConfigTlsReadFailed'))
       setPickerLoading(false)
     }
-  }, [closePicker, pickerTarget, t])
+  }, [closePicker, pickerLoading, pickerTarget, t])
 
-  const readUpload = useCallback(async (file: File | undefined, target: PickerTarget): Promise<void> => {
-    if (file === undefined) return
+  const readUpload = useCallback(async (file: File | undefined, target: PickerTarget): Promise<boolean> => {
+    if (file === undefined) return false
     if (file.size > MAX_TLS_FILE_BYTES) {
       notifyFailure(t('webConfigTlsFileTooLarge'))
-      return
+      return false
     }
+    const lower = file.name.toLowerCase()
+    const allowed = target === 'cert' ? TLS_CERT_EXTENSIONS : TLS_KEY_EXTENSIONS
+    if (!allowed.some(extension => lower.endsWith(extension))) return false
     try {
       const content = await file.text()
       if (target === 'cert') setCert({ name: file.name, content })
       else setKey({ name: file.name, content })
+      return true
     } catch {
       notifyFailure(t('webConfigTlsReadFailed'))
+      return false
     }
   }, [t])
 
@@ -252,15 +223,21 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
 
   const resolved = snapshot?.resolved
   const hasExistingTls = snapshot !== undefined && snapshot.config.tls === true && resolved?.tlsMaterialReady === true
+  const tlsEnabled = tlsSource !== 'off'
   const replacingTls = cert !== undefined || key !== undefined
-  const tlsIncomplete = tlsEnabled && (replacingTls ? (cert === undefined || key === undefined) : !hasExistingTls)
+  // 需要文件时（上传/从 NAS 选择且未沿用已有托管证书）必须成对提供；沿用已托管证书则无需重选。
+  const tlsIncomplete = tlsEnabled && (
+    tlsSource === 'keep'
+      ? !hasExistingTls
+      : cert === undefined || key === undefined
+  )
   const editable = snapshot?.editable !== false
   const dirty = snapshot !== undefined && baseline !== undefined && (
     host !== baseline.host
     || port !== baseline.port
     || trusted !== baseline.trusted
     || publicUrl !== baseline.publicUrl
-    || tlsEnabled !== baseline.tls
+    || tlsSource !== baseline.tlsSource
     || cert !== undefined
     || key !== undefined
   )
@@ -296,7 +273,7 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
     setPort(baseline.port)
     setTrusted(baseline.trusted)
     setPublicUrl(baseline.publicUrl)
-    setTlsEnabled(baseline.tls)
+    setTlsSource(baseline.tlsSource)
     setCert(undefined)
     setKey(undefined)
   }, [baseline, snapshot])
@@ -399,96 +376,135 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
 
       <div className="dsh-fnos-webconfig-tls">
         <div className="dsh-fnos-webconfig-tls-head">
-          <label className="dsh-fnos-webconfig-label" htmlFor="dsh-fnos-webconfig-tls-enabled">
+          <label className="dsh-fnos-webconfig-label" htmlFor="dsh-fnos-webconfig-tls-source">
             <span>{t('webConfigTls')}</span>
             {sourceTag(resolved.sources.tls ?? 'default')}
           </label>
-          <DshSwitch
-            id="dsh-fnos-webconfig-tls-enabled"
-            checked={tlsEnabled}
-            disabled={busy || !editable}
-            aria-label={t('webConfigTls')}
-            onChange={(checked: boolean) => { setTlsEnabled(checked); if (!checked) resetSelection() }}
-          />
         </div>
-        {!tlsEnabled ? null : (
-          <div className="dsh-fnos-webconfig-tls-body">
-            <div className="dsh-fnos-webconfig-tls-source">
-              <label className="dsh-fnos-webconfig-label" htmlFor="dsh-fnos-webconfig-tls-source">
-                <span>{t('webConfigTlsSource')}</span>
-              </label>
-              <DshSelect
-                id="dsh-fnos-webconfig-tls-source"
-                className="dsh-fnos-webconfig-select"
-                size="small"
-                value={tlsSource}
-                disabled={busy || !editable}
-                optionList={[
-                  { value: 'upload', label: t('webConfigTlsSourceUpload') },
-                  { value: 'nas', label: t('webConfigTlsSourceNas') },
-                ]}
-                onChange={(value) => { if (typeof value === 'string') { setTlsSource(value as TlsSource); resetSelection() } }}
-              />
-            </div>
-            {tlsSource === 'upload' ? (
-              <div className="dsh-fnos-webconfig-files">
-                <label className="dsh-fnos-webconfig-file">
-                  <span className="dsh-fnos-webconfig-file-label">{t('webConfigTlsCertLabel')}</span>
-                  <input
-                    type="file"
-                    accept={TLS_FILE_ACCEPT}
-                    disabled={busy || !editable}
-                    onChange={(event) => { void readUpload(event.currentTarget.files?.[0], 'cert'); event.currentTarget.value = '' }}
-                  />
-                  <span className="dsh-fnos-webconfig-file-name">{cert?.name ?? t('webConfigTlsNotSelected')}</span>
-                </label>
-                <label className="dsh-fnos-webconfig-file">
-                  <span className="dsh-fnos-webconfig-file-label">{t('webConfigTlsKeyLabel')}</span>
-                  <input
-                    type="file"
-                    accept={TLS_FILE_ACCEPT}
-                    disabled={busy || !editable}
-                    onChange={(event) => { void readUpload(event.currentTarget.files?.[0], 'key'); event.currentTarget.value = '' }}
-                  />
-                  <span className="dsh-fnos-webconfig-file-name">{key?.name ?? t('webConfigTlsNotSelected')}</span>
-                </label>
-              </div>
-            ) : (
-              <div className="dsh-fnos-webconfig-files">
-                <div className="dsh-fnos-webconfig-file">
-                  <span className="dsh-fnos-webconfig-file-label">{t('webConfigTlsCertLabel')}</span>
-                  <span className="dsh-fnos-webconfig-file-name">{cert?.name ?? t('webConfigTlsNotSelected')}</span>
+        <div className="dsh-fnos-webconfig-tls-body">
+          <div className="dsh-fnos-webconfig-tls-source">
+            <label className="dsh-fnos-webconfig-label" htmlFor="dsh-fnos-webconfig-tls-source">
+              <span>{t('webConfigTlsSource')}</span>
+            </label>
+          <DshSelect
+            id="dsh-fnos-webconfig-tls-source"
+            className="dsh-fnos-webconfig-select"
+            value={tlsSource}
+            disabled={busy || !editable}
+            optionList={[
+              ...(hasExistingTls ? [{ value: 'keep', label: t('webConfigTlsSourceKeep') }] : []),
+              { value: 'upload', label: t('webConfigTlsSourceUpload') },
+              { value: 'nas', label: t('webConfigTlsSourceNas') },
+              { value: 'off', label: t('webConfigTlsSourceOff') },
+            ]}
+            onChange={(value) => {
+              if (typeof value !== 'string') return
+              const next = value as TlsSource
+              setTlsSource(next)
+              resetSelection()
+            }}
+          />
+          </div>
+          {tlsSource === 'off' ? null : tlsSource === 'keep' ? (
+            <p className="dsh-fnos-webconfig-hint">
+              {hasExistingTls
+                ? t('webConfigTlsReady')
+                : t('webConfigTlsHint')}
+            </p>
+          ) : tlsSource === 'upload' ? (
+            <div className="dsh-fnos-webconfig-files">
+              <div className="dsh-fnos-webconfig-file">
+                <span className="dsh-fnos-webconfig-file-label">{t('webConfigTlsCertLabel')}</span>
+                <span className="dsh-fnos-webconfig-file-name">{cert?.name ?? t('webConfigTlsNotSelected')}</span>
+                <DshUpload
+                  action="local"
+                  className="dsh-fnos-webconfig-upload"
+                  showUploadList={false}
+                  limit={1}
+                  accept={TLS_CERT_ACCEPT}
+                  disabled={busy || !editable}
+                  customRequest={({ fileInstance, onSuccess, onError }) => {
+                    void readUpload(fileInstance, 'cert').then((ok) => {
+                      if (ok) onSuccess('local')
+                      else onError({ status: 0 })
+                    }, () => { onError({ status: 0 }) })
+                  }}
+                >
                   <DshButton
                     theme="borderless"
                     type="tertiary"
                     size="small"
                     disabled={busy || !editable}
-                    onClick={() => { openPicker('cert') }}
                   >
                     {t('webConfigTlsSelectCert')}
                   </DshButton>
-                </div>
-                <div className="dsh-fnos-webconfig-file">
-                  <span className="dsh-fnos-webconfig-file-label">{t('webConfigTlsKeyLabel')}</span>
-                  <span className="dsh-fnos-webconfig-file-name">{key?.name ?? t('webConfigTlsNotSelected')}</span>
+                </DshUpload>
+              </div>
+              <div className="dsh-fnos-webconfig-file">
+                <span className="dsh-fnos-webconfig-file-label">{t('webConfigTlsKeyLabel')}</span>
+                <span className="dsh-fnos-webconfig-file-name">{key?.name ?? t('webConfigTlsNotSelected')}</span>
+                <DshUpload
+                  action="local"
+                  className="dsh-fnos-webconfig-upload"
+                  showUploadList={false}
+                  limit={1}
+                  accept={TLS_KEY_ACCEPT}
+                  disabled={busy || !editable}
+                  customRequest={({ fileInstance, onSuccess, onError }) => {
+                    void readUpload(fileInstance, 'key').then((ok) => {
+                      if (ok) onSuccess('local')
+                      else onError({ status: 0 })
+                    }, () => { onError({ status: 0 }) })
+                  }}
+                >
                   <DshButton
                     theme="borderless"
                     type="tertiary"
                     size="small"
                     disabled={busy || !editable}
-                    onClick={() => { openPicker('key') }}
                   >
                     {t('webConfigTlsSelectKey')}
                   </DshButton>
-                </div>
+                </DshUpload>
               </div>
-            )}
+            </div>
+          ) : (
+            <div className="dsh-fnos-webconfig-files">
+              <div className="dsh-fnos-webconfig-file">
+                <span className="dsh-fnos-webconfig-file-label">{t('webConfigTlsCertLabel')}</span>
+                <span className="dsh-fnos-webconfig-file-name">{cert?.name ?? t('webConfigTlsNotSelected')}</span>
+                <DshButton
+                  theme="borderless"
+                  type="tertiary"
+                  size="small"
+                  disabled={busy || !editable}
+                  onClick={() => { setPickerTarget('cert') }}
+                >
+                  {t('webConfigTlsSelectCert')}
+                </DshButton>
+              </div>
+              <div className="dsh-fnos-webconfig-file">
+                <span className="dsh-fnos-webconfig-file-label">{t('webConfigTlsKeyLabel')}</span>
+                <span className="dsh-fnos-webconfig-file-name">{key?.name ?? t('webConfigTlsNotSelected')}</span>
+                <DshButton
+                  theme="borderless"
+                  type="tertiary"
+                  size="small"
+                  disabled={busy || !editable}
+                  onClick={() => { setPickerTarget('key') }}
+                >
+                  {t('webConfigTlsSelectKey')}
+                </DshButton>
+              </div>
+            </div>
+          )}
+          {tlsSource === 'keep' ? null : (
             <p className="dsh-fnos-webconfig-hint">
-              {hasExistingTls && !replacingTls ? t('webConfigTlsReady') : t('webConfigTlsHint')}
+              {hasExistingTls && !replacingTls && tlsSource !== 'off' ? t('webConfigTlsReady') : t('webConfigTlsHint')}
             </p>
-            {tlsIncomplete ? <p className="dsh-fnos-webconfig-hint dsh-fnos-webconfig-tls-warn">{t('webConfigTlsNeedPair')}</p> : null}
-          </div>
-        )}
+          )}
+          {tlsIncomplete ? <p className="dsh-fnos-webconfig-hint dsh-fnos-webconfig-tls-warn">{t('webConfigTlsNeedPair')}</p> : null}
+        </div>
       </div>
 
       {snapshot.web?.error === undefined ? null : (
@@ -536,59 +552,28 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
         visible={pickerTarget !== undefined}
         onCancel={closePicker}
         footer={null}
-        width={480}
+        width={520}
         centered
         maskClosable={!pickerLoading}
         title={t('webConfigTlsPickerTitle')}
       >
-        <div className="dsh-fnos-webconfig-picker">
-          <div className="dsh-fnos-webconfig-picker-bar">
-            <span className="dsh-fnos-webconfig-picker-path">
-              {pickerPath === undefined ? t('webConfigTlsPickerRoots') : pickerPath}
-            </span>
-            {pickerTrail.length > 0 ? (
-              <DshButton
-                theme="borderless"
-                type="tertiary"
-                size="small"
-                disabled={pickerLoading}
-                onClick={() => {
-                  const nextTrail = pickerTrail.slice(0, -1)
-                  const parent = pickerTrail.at(-1)
-                  void loadPicker(parent === undefined || parent === '' ? undefined : parent, nextTrail, pickerTarget ?? 'cert')
-                }}
-              >
-                {t('webConfigTlsPickerBack')}
-              </DshButton>
-            ) : null}
-          </div>
-          {pickerLoading ? (
-            <p className="dsh-fnos-webconfig-hint">{t('webConfigTlsPickerLoading')}</p>
-          ) : pickerEntries.length === 0 ? (
-            <p className="dsh-fnos-webconfig-hint">{t('webConfigTlsPickerEmpty')}</p>
-          ) : (
-            <ul className="dsh-fnos-webconfig-picker-list">
-              {pickerEntries.map(entry => (
-                <li key={entry.path}>
-                  <button
-                    type="button"
-                    className="dsh-fnos-webconfig-picker-item"
-                    onClick={() => {
-                      if (entry.kind === 'directory') {
-                        void loadPicker(entry.path, [...pickerTrail, pickerPath ?? ''], pickerTarget ?? 'cert')
-                      } else {
-                        void chooseNasFile(entry)
-                      }
-                    }}
-                  >
-                    <span>{entry.semanticPath ?? entry.path}</span>
-                    <span className="dsh-fnos-webconfig-picker-kind">{entry.kind === 'directory' ? '▸' : ''}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        {pickerTarget === undefined ? null : (
+          <FnosAuthorizedPicker
+            t={t}
+            title={pickerTarget === 'cert' ? t('webConfigTlsSelectCert') : t('webConfigTlsSelectKey')}
+            selectionMode="single"
+            selectionType="file"
+            allowedExtensions={pickerTarget === 'cert' ? TLS_CERT_EXTENSIONS : TLS_KEY_EXTENSIONS}
+            showAuthorizeButton={false}
+            allowContextMenu={false}
+            disabled={pickerLoading}
+            width="100%"
+            height={420}
+            ariaLabel={t('webConfigTlsPickerTitle')}
+            onSelect={(entry) => { void chooseNasFile(entry) }}
+            onFloatingChange={() => undefined}
+          />
+        )}
       </DshModal>
     </section>
   )

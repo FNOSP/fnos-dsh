@@ -708,3 +708,42 @@ body[data-dsh-semi-theme] .semi-button.semi-button-disabled.semi-button-outline:
   color: var(--dsw-alias-label-tertiary);
   opacity: 1;
 }
+
+/* ---------- 下拉选择（Select）：选中项图标、底色与高度对齐 ---------- */
+
+/* 未选中的选项只保留勾选图标占位，不显示图标；只有当前选中项才显示对勾。
+   Semi 默认把未选中图标设为透明、选中项为 text-2；此前插件侧的全局覆盖曾把两者
+   都改成 currentColor，导致所有选项都出现对勾。这里在共享主题内按 body
+   作用域恢复：默认透明（连 svg 一起），选中项用主文字色。 */
+body[data-dsh-semi-theme] .semi-select-option .semi-select-option-icon,
+body[data-dsh-semi-theme] .semi-select-option .semi-select-option-icon svg {
+  color: transparent;
+}
+
+body[data-dsh-semi-theme] .semi-select-option.semi-select-option-selected .semi-select-option-icon,
+body[data-dsh-semi-theme] .semi-select-option.semi-select-option-selected .semi-select-option-icon svg {
+  color: var(--dsw-alias-label-primary);
+}
+
+/* 选中项需要底色才能与未选项区分。Semi 默认选中项透明，悬停/键盘聚焦态又会被
+   聚焦底色覆盖；因此连同 hover / active / focused 一起保持选中底色，未选项的
+   悬停仍用 Semi 聚焦态（映射到 hover token）。亮暗主题都由 DSH 语义变量切换。 */
+body[data-dsh-semi-theme] .semi-select-option.semi-select-option-selected,
+body[data-dsh-semi-theme] .semi-select-option.semi-select-option-selected:hover,
+body[data-dsh-semi-theme] .semi-select-option.semi-select-option-selected:active,
+body[data-dsh-semi-theme] .semi-select-option.semi-select-option-selected.semi-select-option-focused {
+  background: var(--dsw-alias-interactive-bg-active);
+  background-color: var(--dsw-alias-interactive-bg-active);
+}
+
+/* 高度对齐：默认尺寸 Select 与 .semi-input-wrapper-default 同为 32px；小号
+   Select 与 .semi-input-wrapper-small 同为 24px（内部输入 22px 居中在 24px
+   包装层内）。避免同一行里下拉和输入框一高一矮。 */
+body[data-dsh-semi-theme] .semi-select {
+  height: 32px;
+}
+
+body[data-dsh-semi-theme] .semi-select.semi-select-small {
+  height: 24px;
+  line-height: 24px;
+}

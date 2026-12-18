@@ -161,11 +161,14 @@ describe('日志工具条：下拉与搜索框对齐', () => {
     expect(SCSS).not.toContain('.dsh-fnos-logs-level.semi-select,')
   })
 
-  it('选中项勾选图标跟随文字颜色', () => {
-    // Semi 默认给勾选图标固定主题色，而选项文字是普通前景色——两种颜色像拼在一起。
+  it('选中项勾选图标与底色由共享主题统一维护', () => {
+    // FNOS-072：插件不再覆盖 Semi 类名（此前全局 currentColor !important 让未选项也显示勾选），
+    // 主题规则统一在共享包 theme.scss 中，仅选中项显示勾选图标并带选中底色。
     const SCSS = readFileSync(new URL('../../src/styles/index.scss', import.meta.url), 'utf8')
-    expect(SCSS).toContain('.semi-select-option-icon')
-    expect(SCSS).toContain('color: currentColor !important')
+    expect(SCSS).not.toContain('.semi-select-option-icon')
+    const THEME = readFileSync(new URL('../../../../packages/dsh-semi-ui/src/theme.scss', import.meta.url), 'utf8')
+    expect(THEME).toContain('.semi-select-option.semi-select-option-selected .semi-select-option-icon')
+    expect(THEME).toContain('semi-select-option-selected')
   })
 })
 
