@@ -78,10 +78,14 @@ verifiedAt: 2026-12-18
 - **TC-072-18~21**：升级前 `defaults.trustedHosts` 含 `172.18/172.19/172.20/172.21.0.1`、`dsh-web.env` 373B；升级后 `defaults.trustedHosts = "192.168.124.181,192.168.0.19"`、`env` 无 Docker 地址、`dsh-web.env` 285B，用户显式可信列表与监听地址/端口/publicUrl 保留，`warnings=[]`，界面「可信访问地址」回填无 Docker IP。
 - **TC-072-22**：包级与全仓 `pnpm run check -- --all` 27 任务通过（同前）。
 
-### 独立 Web 反馈修复（10.1.8 代码，2026-12-18）
+### 独立 Web 反馈修复（10.1.8，2026-12-18，详见 [验收记录](/validation/FNOS-072-nas-release-10.1.8-2026-12-18)）
 
 - 包级：`@tnnevol/dsh-fnos` typecheck 通过；`test` **65 文件 / 1021 条通过**（新增 `runtime-env.spec.ts` 授权目录显示矩阵 1 条、`config-dialog.spec.ts` 独立 Web 渲染与入口隐藏 1 条，另更新两处授权按钮条件断言）；`build` 通过。
-- 其余包本轮未改动；`pnpm run check -- --all` 结果见验收记录。
+- 其余包本轮未改动；`pnpm run check -- --all` **27 任务全部成功、退出码 0**。
+- **TC-072-23（真机通过）**：独立浏览器标签页（非 iframe、`<base>` 命中 `/app/fn-deepseek-harness/`）打开 10.1.8 →「飞牛设置 → 授权目录」不再显示「当前环境不支持」，卡片渲染 6 行（2 个用户目录带「取消授权」+ 4 个应用共享目录只读）；图标按钮仅「刷新」1 个（无「添加授权目录」）；每行无「打开」；点刷新后 `data-spinning` 恢复 `false`、列表仍 6 行。
+- **TC-072-24（部分真机）**：点用户目录「取消授权」弹出确认框（取消授权 / 放弃 / 确认），「放弃」关闭、列表仍 6 行；`GET /plugins/dsh-fnos/authorized-directories` 在独立 Web 下返回 200。**未点「确认」执行真实撤销**（避免删除用户真实授权），撤销请求处理本次未改动，由既有 Host 测试覆盖。
+- **TC-072-25（真机 + 单测）**：独立 Web 下会话「文件与文件夹」面板头部只有「关闭选择器」（无 `dsh-fnos-path-panel-new`）；工作区目录浮层 320×360 头部无「新增授权」、点击目录可回填官方面包屑；`runtime-env.spec.ts` 新增授权目录显示矩阵：embedded/standalone/App 为 true，本地 `none` 为 false。内嵌 iframe 回归：图标按钮为「添加授权目录」「刷新」，用户目录行「打开 | 取消授权」，共享目录行「打开」。
+- **结论**：独立 Web 过度屏蔽已修复并通过真实 NAS 验证；本地 `dsh web` 缺省页仅由单测矩阵覆盖，未起本地实例实测。
 
 ### 结论
 

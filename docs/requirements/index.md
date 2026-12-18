@@ -128,6 +128,6 @@ flowchart TD
 | FNOS-069 | [DSH Web 运行参数统一管理](/requirements/FNOS-069-dsh-web-runtime-settings) | 已完成（2026-12-16 真实 NAS 验收通过；10.1.2：飞牛设置新增 Web 参数菜单，默认值菜单配置 > 环境变量 > 内置默认；向导移除监听端口与可信地址；安装/升级探测内网 IP 与随机端口；网关保存即重启、失败回退） |
 | FNOS-070 | [DSH Web 参数菜单反馈迭代](/requirements/FNOS-070-dsh-web-settings-feedback) | 实施中（10.1.2 十条反馈：插件信任统一、全量参数含 public-url/TLS 上传、升级保留、多网段默认、真实值回填、Toast/loading/禁用态、网关通道显示、登录回调结论） |
 | FNOS-071 | [修改监听地址/端口后官方账号登录回调仍可用](/requirements/FNOS-071-account-login-relay-non-loopback) | 待用户确认（10.1.6 真机验证内网监听、改端口与 TLS 下登录发起/中继到达官方监听器/取消清理；完整真实账号授权闭环待确认；会话日志取数仅包级验证） |
-| FNOS-072 | [授权目录选择组件与 Web 参数交互优化](/requirements/FNOS-072-web-params-and-authorized-picker) | 待验收（10.1.7 真机验证 TLS 来源化/下拉视觉/共享上传/选择器接入/Docker IP 过滤；10.1.8 补独立 Web 授权目录降级修复待真机验收；证书文件实际读取与少量补验见验收记录） |
+| FNOS-072 | [授权目录选择组件与 Web 参数交互优化](/requirements/FNOS-072-web-params-and-authorized-picker) | 待验收（10.1.7 真机验证 TLS 来源化/下拉视觉/共享上传/选择器接入/Docker IP 过滤；10.1.8 真机验证独立 Web 授权目录列表/刷新/取消授权入口正常、添加授权/打开/新增授权入口隐藏、内嵌 iframe 不回退；证书文件实际读取与少量补验见验收记录） |
 
 新增需求先登记在本页和对应需求文档，确认进入实施后再创建或调整对应计划。
