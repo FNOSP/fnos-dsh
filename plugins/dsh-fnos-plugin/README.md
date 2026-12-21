@@ -7,7 +7,7 @@
 插件随 `fn-deepseek-harness` 自动安装。其他 DSH 环境手动安装，要求 DSH `0.3.0-rc.2` ：
 
 ```sh
-dsh plugin --profile web add @tnnevol/dsh-fnos@10.1.9
+dsh plugin --profile web add @tnnevol/dsh-fnos@10.1.10
 ```
 
 装完重启 Web profile 即可。fnOS 专属能力只在 fnOS 应用网关注入 `/app/` 前缀 `<base>` 的页面启用：网关内按 SDK 初始化完成后的标志分为 NAS iframe、NAS App 与 NAS Web 独立页；直连 DSH Web 端口或本地 `dsh web` 等非网关环境只保留 DSH 原生界面，不注册 fnOS 入口、不调用 fnOS SDK。
