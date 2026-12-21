@@ -48,7 +48,7 @@ verifiedAt: 2026-12-18
 | TC-073-17 | 04 | 语言同步：仅 NAS iframe | stub 网关 base；SDK 桩（`isWeb=false`、`isStandaloneWeb=true`、非网关） | `installFnosLanguageSync` | 仅 iframe 调用 `getPlatformConfig` 并订阅 `os/language`；App/NAS Web/非网关不切换；清理后解绑 | P1 | 通过（包级） |
 | TC-073-18 | 04 | 标题桥与主题桥门控 | stub 网关 base；SDK 桩；无网关 | `installFnosPageTitle` | iframe 设置标题；NAS Web 不设置；非网关不创建 SDK | P1 | 通过（包级） |
 | TC-073-19 | 04 | 组件入口静态契约 | 源码扫描 | 检查 `FnosOpenInHeaderAction`、`FnosSessionLogHeaderAction`、`RuntimeLogPanel`、`FnosSettingsDocumentAction`、`AuthorizedDirectoriesCard`、`FnosAuthorizedPicker`、`FnosConfigDialog` | 均用 `useFnosEnvironment`/统一 helper；无 `HAS_FNOS_HOST_BRIDGE`、`SHOWS_FILE_MANAGER_ENTRY`、`IS_FNOS_*` 旧常量；网关环境渲染授权卡片；NAS App 长按条件为 `environment === 'nas-app'` | P0 | 通过（包级） |
-| TC-073-20 | 05 | 旧模块与旧判据删除 | 文件存在性检查 | 查找 `host-bridge.ts` 与源码旧 API | 文件不存在；无双依赖；`official-shortcuts` 使用 `isFnosGatewayEnvironment()` 返回 pass；入口使用网关判据；`sdk.spec` 载体归一化用例仍通过 | P1 | 通过（包级） |
+| TC-073-20 | 05 | 旧模块与旧判据删除 | 文件存在性检查 | 查找 `host-bridge.ts` 与源码旧 API | 文件不存在；无双依赖；入口仍使用网关判据；`official-shortcuts` 不再使用 `isFnosGatewayEnvironment()` 或返回 `pass`，飞牛设置快捷键全 Web 环境行为由 FNOS-075 用例覆盖；`sdk.spec` 载体归一化用例仍通过 | P1 | 通过（包级；快捷键断言已按 FNOS-075 修订） |
 | TC-073-21 | 04 | 真实 NAS：NAS iframe | 真实 NAS 10.1.9 应用中心 iframe 打开 DSH | 检查会话头部菜单、设置 Web 参数/授权目录/日志页，触发打开目录与设置文件动作 | 文件管理器入口可见，授权目录可添加/打开/取消，F5 刷新保持页面，主题/标题/语言跟随 | P0 | 待执行 |
 | TC-073-22 | 04 | 真实 NAS：NAS Web 独立页 | 真实 NAS 10.1.9 新建标签页打开 `/app/fn-deepseek-harness/` | 检查授权目录、会话日志菜单、连接器；尝试添加授权 | 授权列表/刷新/取消可用，添加授权与打开目录隐藏，授权页回调可刷新列表；无文件管理器入口；App 特定长按不出现 | P0 | 待执行 |
 | TC-073-23 | 04 | 真实 NAS：NAS App | fnOS App 内打开 DSH | 检查打开目录、日志入口、长按菜单、主题语言 | 宿主桥入口与分享目录按定义可用；长按唤出菜单；语言不因缺 `$on` 报错 | P0 | 待执行 |
@@ -59,3 +59,4 @@ verifiedAt: 2026-12-18
 - 2026-12-18 包级：`pnpm --filter @tnnevol/dsh-fnos typecheck` 通过；`pnpm --filter @tnnevol/dsh-fnos test` 通过 65 个测试文件、1038 条测试（环境分类、异步快照、SDK 载体、服务与组件静态契约等）。
 - 2026-12-18 仓级：`pnpm run check --all` 通过（27 个 turbo 任务、SDD 72/72/61、i18n 9 语言与文档构建均通过）；`pnpm run version -- patch --yes` 生成 10.1.9 版本提交与本地 tag；含 `@tnnevol/dsh-fnos@10.1.9` 的 x86 FPK 已构建并核对包内插件含统一环境代码：`apps/fn-deepseek-harness/dist/fn-deepseek-harness-x86-v10.1.9-dsh-0.3.0-rc.2/fn-deepseek-harness-x86-v10.1.9-dsh-0.3.0-rc.2.fpk`。
 - 真实 NAS 用例 TC-073-21..24 待 10.1.9 FPK 安装后执行。
+- 2026-12-21 范围修订：飞牛设置快捷键的网关门控由 FNOS-075 取代，TC-073-20 的该项断言同步更新；本文件其余环境分类、服务、组件与真机待验收项不变。FNOS-075 的包级与本地浏览器验证记录见 [FNOS-075 测试用例](/tests/FNOS-075-fnos-settings-shortcut-all-environments)。

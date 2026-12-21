@@ -26,7 +26,7 @@ dsh plugin --profile web add @tnnevol/dsh-fnos@10.1.10
 | 宏观 | 页面是否存在 fnOS 应用网关注入的 `<base href="/app/<应用名>/">` | 有则是网关环境；否则是非网关环境（直连 DSH Web 端口、本地 `dsh web`），不启用任何 fnOS 专属能力 |
 | 网关内 | SDK 初始化 `ready()` 完成后的标志 | `isWeb=true, isStandaloneWeb=false` 为 NAS iframe；`isWeb=false` 为 NAS App；`isWeb=true, isStandaloneWeb=true` 为 NAS Web 网关独立页 |
 
-NAS iframe 与 NAS App 有 fnOS 宿主桥，可使用文件管理器/打开文件、打开配置文件与导出到 NAS；NAS Web 网关独立页没有宿主桥，隐藏依赖宿主桥的入口（如添加授权、打开、导出到 NAS、打开配置文件），授权目录列表/刷新/取消仍可用，添加授权改走 fnOS 系统授权页。非网关环境不安装 fnOS 入口、不调用 fnOS SDK，DSH 原生能力保持原样。
+NAS iframe 与 NAS App 有 fnOS 宿主桥，可使用文件管理器/打开文件、打开配置文件与导出到 NAS；NAS Web 网关独立页没有宿主桥，隐藏依赖宿主桥的入口（如添加授权、打开、导出到 NAS、打开配置文件），授权目录列表/刷新/取消仍可用，添加授权改走 fnOS 系统授权页。非网关环境不安装 fnOS 网关入口、不调用 fnOS SDK，DSH 原生能力保持原样；唯一例外是飞牛设置快捷键在所有 Web 环境都可用（见[快捷键](#快捷键)），它只打开前端设置弹框，不启用其它网关能力。
 
 ```mermaid
 flowchart TD
@@ -67,15 +67,20 @@ flowchart TD
 
 ## 快捷键
 
-插件在内嵌页面里接管了几组本该由浏览器处理的快捷键，避免它们把页面刷新掉或把按键吞掉：
+插件接管或提供了几组快捷键，避免浏览器默认动作抢走按键：
 
-| 快捷键 | 作用 |
-| --- | --- |
-| `F5`、`Ctrl+R`、`⌘R` | 在 NAS iframe 中只刷新 DSH 页面自身，不会把 fnOS 宿主页面整页重载 |
-| `Ctrl+,`、`⌘,` | 打开 DSH 设置面板；面板已打开时再按一次关闭 |
-| `Ctrl+S`、`⌘S` | 在「三方插件 proxy」文本框内保存配置 |
+| 快捷键 | 平台与范围 | 作用 |
+| --- | --- | --- |
+| `F5`、`Ctrl+R`、`⌘R` | 仅 NAS iframe | 只刷新 DSH 页面自身，不会把 fnOS 宿主页面整页重载 |
+| `Ctrl+,`（macOS 为 `⌘,`） | 所有 DSH Web 环境 | 拦截浏览器默认行为并打开**飞牛设置**弹框；在 DSH Desktop 上仍归 DSH 官方的「打开设置」 |
+| `Ctrl+Alt+,`（macOS 为 `⌘⌥,`） | DSH Web | 打开 DSH 官方的设置面板，与飞牛设置互不冲突；DSH Desktop 的官方设置仍用 `Ctrl/⌘+,` |
+| `Ctrl+S`、`⌘S` | 「三方插件 proxy」文本框内 | 保存配置 |
 
-刷新快捷键只在 NAS iframe 中生效；NAS App 与 NAS Web 网关独立页使用浏览器/宿主自身刷新，不影响 fnOS 其它页面的快捷键行为。`Ctrl/Cmd + ,` 打开飞牛设置在网关环境可用。
+飞牛设置快捷键不再只在网关环境生效：在 NAS iframe、NAS App、NAS Web 网关独立页、直连 DSH Web 端口与本地 `dsh web` 都按同一组合拦截并打开弹框，焦点在页面或输入框时同样生效，终端区域不抢占。弹框已打开时再次按只拦截按键、不叠开第二个弹框，也不负责关闭，请使用弹框关闭按钮。
+
+- macOS 与 Windows 浏览器里它是可在 DSH「快捷键」面板改绑的命令，默认键为 `Cmd + ,` / `Ctrl + ,`；改绑后以用户设置为准。
+- Linux 浏览器的 DSH Web 键位白名单不接受单修饰键的 `Ctrl + ,` 作为可编辑默认键，因此 Linux Web 将它作为**只读固定组合**列在快捷键面板并拦截 `Ctrl + ,`，不支持改绑；其它组合与终端区域不受影响。
+- 浏览器刷新快捷键仍只在 NAS iframe 中生效；NAS App 与 NAS Web 网关独立页使用浏览器/宿主自身刷新，不影响 fnOS 其它页面的快捷键行为。
 
 ## 主题
 

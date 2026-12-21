@@ -131,5 +131,6 @@ flowchart TD
 | FNOS-072 | [授权目录选择组件与 Web 参数交互优化](/requirements/FNOS-072-web-params-and-authorized-picker) | 待验收（10.1.7 真机验证 TLS 来源化/下拉视觉/共享上传/选择器接入/Docker IP 过滤；10.1.8 真机验证独立 Web 授权目录列表/刷新/取消授权入口正常、添加授权/打开/新增授权入口隐藏、内嵌 iframe 不回退；证书文件实际读取与少量补验见验收记录） |
 | FNOS-073 | [统一 fnOS 运行环境判定](/requirements/FNOS-073-unified-fnos-environment) | 待验收（唯一网关宏观判据 + ready 后 SDK 标志三态；包级 typecheck 与 1038 条测试通过；真实 NAS 验收待 10.1.9） |
 | FNOS-074 | [运行页接口拆分与日志、实时信息 SSE 化](/requirements/FNOS-074-runtime-sse-split) | 待部署验收（包级检查通过；运行接口拆分、日志/指标/进程 SSE、专业库替换与网关反代加固；10.1.10，等待用户统一部署） |
+| FNOS-075 | [全 Web 环境拦截飞牛设置快捷键](/requirements/FNOS-075-fnos-settings-shortcut-all-environments) | 待部署验收（包级 70 文件 1070 条与本地非网关浏览器检查通过；移除网关放行，macOS/Windows 保留可编辑命令、Linux Web 用官方固定操作兜底；10.1.11，等待统一部署与真实设备验收） |
 
 新增需求先登记在本页和对应需求文档，确认进入实施后再创建或调整对应计划。

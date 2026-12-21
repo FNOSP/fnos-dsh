@@ -33,7 +33,7 @@ lastVerified: 2026-12-18
   - `authorized-directory-picker.ts`、`AuthorizedDirectoriesCard.tsx`：非网关直接失败/提示；网关内就绪后分类，`nas-web` 走 `openAppAuth`，其余宿主直调。
   - `sdk-title.ts`、`theme-bridge.ts`、`language-sync.ts`：只在网关环境创建 SDK 并等 `ready()`；标题桥与语言同步仅 `nas-iframe`；主题桥在 `nas-iframe` 订阅 `os/theme`，`nas-app` 只读初始配置（移动端 API 不支持 `$on`），`nas-web`/非网关跳过；均在订阅前加非网关早退。
   - `web-actions.ts`：网关控制地址可用性由 `isFnosGatewayEnvironment()` 决定。
-- **入口与组件**：`client/index.ts` 用 `isFnosGatewayEnvironment()` 注册 fnOS 座位并调用 `resolveFnosEnvironment(createTrimApp)`（失败记日志）；`official-shortcuts.ts` 用同一网关判据；`browser-refresh-shortcut.ts` 改为订阅环境，仅在 `nas-iframe` 挂载热键组件。`FnosConfigDialog` 按网关判据决定授权目录缺省页，整个网关环境渲染卡片（卡片内部按环境隐藏按钮）；`FnosOpenInHeaderAction`、`FnosSessionLogHeaderAction`、`RuntimeLogPanel`、`FnosSettingsDocumentAction`、`FnosAuthorizedPicker`、`AuthorizedDirectoriesCard` 用 `useFnosEnvironment()` 及 `showsFnosFileManagerEntry`/`hasFnosHostBridge` 判断入口；NAS App 长按监听以 `environment === 'nas-app'` 挂在树上，授权回调订阅仍在发起授权处建立；`FnosSettingsDocumentAction` 在 `ready()` 后按分类拒绝无宿主桥环境，不再用 `!sdk.isWeb` 误拒 App。
+- **入口与组件**：`client/index.ts` 用 `isFnosGatewayEnvironment()` 注册 fnOS 座位并调用 `resolveFnosEnvironment(createTrimApp)`（失败记日志）；`official-shortcuts.ts` 当时用同一网关判据（2026-12-21 由 [FNOS-075](/requirements/FNOS-075-fnos-settings-shortcut-all-environments) 修订为全 Web 环境拦截，不再使用网关判据）；`browser-refresh-shortcut.ts` 改为订阅环境，仅在 `nas-iframe` 挂载热键组件。`FnosConfigDialog` 按网关判据决定授权目录缺省页，整个网关环境渲染卡片（卡片内部按环境隐藏按钮）；`FnosOpenInHeaderAction`、`FnosSessionLogHeaderAction`、`RuntimeLogPanel`、`FnosSettingsDocumentAction`、`FnosAuthorizedPicker`、`AuthorizedDirectoriesCard` 用 `useFnosEnvironment()` 及 `showsFnosFileManagerEntry`/`hasFnosHostBridge` 判断入口；NAS App 长按监听以 `environment === 'nas-app'` 挂在树上，授权回调订阅仍在发起授权处建立；`FnosSettingsDocumentAction` 在 `ready()` 后按分类拒绝无宿主桥环境，不再用 `!sdk.isWeb` 误拒 App。
 - **注释**：同步清理旧 `embedded/standalone`、`isWeb === false` 无文件管理器、独立浏览器无宿主桥等模糊或矛盾注释，统一使用 `nas-iframe/nas-app/nas-web/non-gateway` 术语；测试静态断言同步改为新 API/钩子（必要时剥注释检查）。
 
 ## 影响范围
@@ -47,7 +47,7 @@ lastVerified: 2026-12-18
 | `plugins/dsh-fnos-plugin/src/client/services/host-bridge.ts`（删除） | 移除同步读取 SDK 初始标志的旧模块 |
 | `plugins/dsh-fnos-plugin/src/client/services/{app-auth,authorized-directory-picker,file-manager,file-opener,path-opener,present-open,web-actions,language-sync,theme-bridge,sdk-title}.ts` | 改用统一分类/网关判据/异步就绪后判断 |
 | `plugins/dsh-fnos-plugin/src/components/{AuthorizedDirectoriesCard,FnosAuthorizedPicker,FnosConfigDialog,FnosOpenInHeaderAction,FnosSessionLogHeaderAction,FnosSettingsDocumentAction,RuntimeLogPanel}.tsx` | 接入环境 hook 与派生能力，更新入口条件与注释 |
-| `plugins/dsh-fnos-plugin/src/client/index.ts`、`shortcuts/{official-shortcuts,browser-refresh-shortcut}.ts` | 入口按网关环境注册并启动异步解析；刷新快捷键改为按 `nas-iframe` 订阅挂载 |
+| `plugins/dsh-fnos-plugin/src/client/index.ts`、`shortcuts/{official-shortcuts,browser-refresh-shortcut}.ts` | 入口按网关环境注册并启动异步解析；刷新快捷键改为按 `nas-iframe` 订阅挂载；飞牛设置快捷键曾纳入同一网关判据，已由 FNOS-075 移除该判据并保留无条件注册 |
 | `plugins/dsh-fnos-plugin/tests/client/{environment,runtime-env,sdk,language-sync,file-opener,open-in-header-action,entry-actions-contract,path-opener,present-open,authorized-directory-picker,config-dialog,web-runtime-card,input-picker-geometry,app-auth-callback}.spec.ts`、`tests/contracts/package-contract.spec.ts` | 重写/更新环境矩阵、异步快照与服务回归断言 |
 | `docs/requirements/FNOS-073-unified-fnos-environment.md`、`docs/plans/PLAN-FNOS-073-unified-fnos-environment.md`、`docs/tests/FNOS-073-unified-fnos-environment.md`（新增）及索引/sidebar | 环境模型、实现记录与测试用例 |
 
@@ -57,7 +57,7 @@ lastVerified: 2026-12-18
 | --- | --- | --- |
 | T01 | 统一环境分类、异步快照、hook 与载体归一化 | 已完成（包级） |
 | T02 | 服务层改用统一环境并删除 host-bridge 旧判据 | 已完成（包级） |
-| T03 | 组件、入口与快捷键接入环境快照并更新注释 | 已完成（包级） |
+| T03 | 组件、入口与快捷键接入环境快照并更新注释 | 已完成（包级；设置快捷键的网关门控已由 FNOS-075 取消） |
 | T04 | 重写/更新测试并通过类型检查与包级测试 | 已完成（typecheck 通过；65 文件 1038 条通过） |
 | T05 | 全仓检查、版本更新、FPK 构建与真实 NAS 验收 | 进行中（全仓检查、文档构建、版本 10.1.9 与 x86 FPK 已完成；真实 NAS 验收待执行） |
 
@@ -67,3 +67,9 @@ lastVerified: 2026-12-18
 - 仓级：`pnpm run check --all` 通过，27 个 turbo 任务成功（含全仓 typecheck/test、SDD、i18n 与文档构建）。
 - 发版：`pnpm run version -- patch --yes` 生成 `chore: release v10.1.9` 提交与本地 tag；`fnos-dsh-cli build --fpk --app fn-deepseek-harness --bundle-dsh-plugins` 产出带 `@tnnevol/dsh-fnos@10.1.9` 插件包的 FPK（见测试文档产物路径）。
 - 真机：NAS iframe、NAS App、NAS Web 独立页与直连 DSH Web 的行为待 10.1.9 安装后验收（见测试用例文档 TC-073-*）。
+
+## 变更记录
+
+| 日期 | 变更 |
+| --- | --- |
+| 2026-12-21 | 飞牛设置快捷键范围由 FNOS-075 接续：不再按网关环境放行，改为所有 Web 环境拦截并通过 Linux 固定操作兜底；本计划的统一环境分类、SDK 就绪判定、其它网关入口与刷新快捷键门控保持不变。 |

@@ -507,6 +507,10 @@ const requirementsSidebar = [
       {
         text: 'FNOS-074 运行页接口拆分与日志、实时信息 SSE 化',
         link: '/requirements/FNOS-074-runtime-sse-split'
+      },
+      {
+        text: 'FNOS-075 全 Web 环境拦截飞牛设置快捷键',
+        link: '/requirements/FNOS-075-fnos-settings-shortcut-all-environments'
       }
     ]
   }
@@ -776,6 +780,10 @@ const plansSidebar = [
       {
         text: 'PLAN-FNOS-074 运行页接口拆分与日志、实时信息 SSE 化',
         link: '/plans/PLAN-FNOS-074-runtime-sse-split'
+      },
+      {
+        text: 'PLAN-FNOS-075 全 Web 环境拦截飞牛设置快捷键',
+        link: '/plans/PLAN-FNOS-075-fnos-settings-shortcut-all-environments'
       }
     ]
   }
@@ -1010,6 +1018,10 @@ const testsSidebar = [
       {
         text: 'FNOS-074 运行页接口拆分与日志、实时信息 SSE 化',
         link: '/tests/FNOS-074-runtime-sse-split'
+      },
+      {
+        text: 'FNOS-075 全 Web 环境拦截飞牛设置快捷键',
+        link: '/tests/FNOS-075-fnos-settings-shortcut-all-environments'
       }
     ]
   }

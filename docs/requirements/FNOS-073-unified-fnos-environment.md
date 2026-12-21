@@ -16,6 +16,7 @@ lastVerified: 2026-12-18
 | 提出日期 | 2026-12-18 |
 | 需求状态 | 待验收（包级实现与用例已通过；真实 NAS 验收待执行） |
 | 关联计划 | [PLAN-FNOS-073 统一 fnOS 运行环境判定](/plans/PLAN-FNOS-073-unified-fnos-environment) |
+| 后续变更 | [FNOS-075 全 Web 环境拦截飞牛设置快捷键](/requirements/FNOS-075-fnos-settings-shortcut-all-environments) |
 | 前序需求 | [FNOS-072](/requirements/FNOS-072-web-params-and-authorized-picker) |
 | 影响应用 | `@tnnevol/dsh-fnos`（插件客户端）、`fn-deepseek-harness`（FPK，随插件版本更新） |
 | 目标版本 | 10.1.9（patch） |
@@ -41,7 +42,7 @@ lastVerified: 2026-12-18
 | 编号 | 优先级 | 功能 | 用户可观察结果 | 状态 |
 | --- | --- | --- | --- | --- |
 | FNOS-073-01 | P0 | 唯一宏观网关判据 | 仅存在 `/app/` 前缀的 `<base>` 才启用 fnOS 网关能力；直连 DSH Web 与本地开发不出现 fnOS 专属入口 | 包级已实现并测试 |
-| FNOS-073-02 | P0 | 网关内三种子环境统一分类 | 文件打开、文件管理器、授权入口、呈现打开、路径打开、主题、标题、快捷键等对同一环境得出一致结论 | 包级已实现并测试 |
+| FNOS-073-02 | P0 | 网关内三种子环境统一分类 | 文件打开、文件管理器、授权入口、呈现打开、路径打开、主题、标题、刷新快捷键等对同一环境得出一致结论（飞牛设置快捷键的范围另见 FNOS-075） | 包级已实现并测试 |
 | FNOS-073-03 | P0 | 网关快照异步解析与订阅 | 客户端入口在网关环境创建一次 SDK 并等待 `ready()` 后发布环境；组件通过订阅感知，不再同步读初始标志 | 包级已实现并测试 |
 | FNOS-073-04 | P0 | 能力按统一环境派生 | NAS iframe 与 NAS App 有宿主桥并显示文件管理器/打开目录/打开配置文件/导出 NAS 入口；NAS Web 独立页无宿主桥，隐藏依赖宿主桥入口，仍显示授权目录列表并走授权页 | 包级已实现并测试 |
 | FNOS-073-05 | P1 | 清理旧判据与旧注释 | 删除同步读取 SDK 的 `host-bridge.ts` 与 DOM/UA 判据；源码/测试中不再保留 `embedded/standalone` 旧分类、旧常量和自相矛盾的 `isWeb === false` 注释 | 包级已实现并测试 |
@@ -50,7 +51,7 @@ lastVerified: 2026-12-18
 
 - **不按 UA 或 DOM iframe 判定运行环境**：`window.parent !== window` 只用于 SDK 构造前的载体归一化（`shouldForceWebCarrier`），不作为网关或子环境判据；UA 的 `FNAppVer/` 不参与判定。
 - **SDK 初始值不可用**：任何子环境分类都必须在 `await sdk.ready()` 之后读取 `isWeb/isStandaloneWeb`；非网关环境直接返回 `non-gateway` 且不创建 SDK。
-- **非网关不启用 fnOS 能力**：非网关环境下不安装呈现文件拦截器、不注册网关快捷键、不创建标题/主题/语言/路径 SDK；原生 DSH 行为保留。
+- **非网关不启用 fnOS 网关能力**：非网关环境下不安装呈现文件拦截器、不创建标题/主题/语言/路径 SDK，也不启用依赖应用网关的入口；原生 DSH 行为保留。飞牛设置快捷键不属于网关能力，自 [FNOS-075](/requirements/FNOS-075-fnos-settings-shortcut-all-environments) 起在所有 Web 环境拦截并可打开飞牛设置，不再作为环境判据的使用方。
 - **宿主桥边界**：宿主桥只在 `nas-iframe` 与 `nas-app` 可用；`nas-web` 与 `non-gateway` 下文件管理器、打开文件/目录等调用明确失败，不回落 `xdg-open` 或桌面首页。
 - **授权路径**：`nas-web` 走 `openAppAuth('pickSharedFile')` 授权页并监听回调；`nas-iframe/nas-app` 直调 `pickSharedFile`。
 - **环境相关界面能力**：文件管理器/打开目录/打开配置文件/导出到 NAS 入口跟随宿主桥，在 NAS iframe 与 NAS App 显示，NAS Web 独立页隐藏；授权目录设置卡片的「添加授权」在宿主桥可用时显示，「打开」「导出 NAS」与选择器头部/右键入口按同一宿主桥能力；卡片的授权列表、刷新、取消授权不按宿主桥隐藏（仅非网关环境显示缺省页）；NAS App 保留长按唤出菜单，NAS Web 与 NAS iframe 不挂长按；浏览器刷新快捷键仅在 NAS iframe 接管；标题桥与语言同步仅在 NAS iframe；主题读取在 NAS iframe 与 NAS App 可用（App 只读初始配置，不订阅事件）。
@@ -67,7 +68,7 @@ lastVerified: 2026-12-18
 1. 纯函数分类覆盖非网关（任意 SDK 标志）、NAS iframe、NAS App（包括 `isWeb=false` 且 `isStandaloneWeb=true` 的输入）、NAS Web 独立页；`<base>` 缺失/非法/非 `/app/` 均为非网关。
 2. `resolveFnosEnvironment` 仅在网关环境创建 SDK，并在 `await sdk.ready()` 之后读取最终标志；能区分初始值 `isWeb=true` 但最终为 App/独立页的情形；订阅者收到更新且结果缓存；ready 失败可重试；非网关不创建 SDK。
 3. 服务与组件不再引用已删除的旧常量/函数；`pnpm --filter @tnnevol/dsh-fnos typecheck` 与 `test` 全部通过。
-4. 文件管理器、文件打开、路径打开、呈现打开、授权选择、授权卡片、设置动作、日志入口、会话日志菜单、快捷键均有按新区分的回归用例。
+4. 文件管理器、文件打开、路径打开、呈现打开、授权选择、授权卡片、设置动作、日志入口、会话日志菜单、刷新快捷键均有按新区分的回归用例；飞牛设置快捷键改由 FNOS-075 覆盖全 Web 环境。
 5. 真实 NAS 升级 10.1.9 后验证 NAS iframe、NAS App 与 NAS Web 独立页下入口与授权行为符合上表；未执行前状态保持待验收。
 
 ## 变更记录
@@ -75,3 +76,4 @@ lastVerified: 2026-12-18
 | 日期 | 变更 |
 | --- | --- |
 | 2026-12-18 | 新增 FNOS-073：按用户反馈统一环境判定与旧注释，替换 DOM/UA/同步 SDK 标志判据与旧常量；实现与包级测试完成，目标版本 10.1.9（patch）；真实 NAS 验收待执行。 |
+| 2026-12-21 | 快捷键范围变更（FNOS-075）：飞牛设置快捷键改为所有 Web 环境拦截并打开飞牛设置，不再使用 `isFnosGatewayEnvironment()` 放行；刷新快捷键、环境分类与 SDK/网关门控保持不变。 |

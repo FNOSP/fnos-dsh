@@ -246,19 +246,28 @@ describe('dsh-fnos package contract', () => {
     expect(source).toContain('registerOfficialShortcuts')
     const officialShortcuts = await readFile(new URL('../../src/client/shortcuts/official-shortcuts.ts', import.meta.url), 'utf8')
     expect(officialShortcuts).toContain('ctx.shortcuts.register(')
-    expect(officialShortcuts).toContain("id: 'fnos.settings.open'")
+    expect(officialShortcuts).toContain("const SETTINGS_SHORTCUT_ID = 'fnos.settings.open' as ShortcutCommandId")
     /*
       刷新**没有**走官方：`isWebBindingAllowed` 不允许 Web 占用浏览器刷新键，
       注册会抛 `Unsupported Web shortcut` 并让整个插件加载失败。
     */
     expect(officialShortcuts).not.toContain("id: 'fnos.browser.reload'")
     // web 下占 primary+Comma：官方 settings.open 在 web 用的是 primary+alt+Comma。
-    expect(officialShortcuts).toContain("'web:macos': { code: 'Comma', modifiers: ['primary'] }")
+    expect(officialShortcuts).toContain("const SETTINGS_SHORTCUT: ShortcutBinding = { code: 'Comma', modifiers: ['primary'] }")
+    expect(officialShortcuts).toContain("'web:macos': SETTINGS_SHORTCUT")
+    expect(officialShortcuts).toContain("'web:windows': SETTINGS_SHORTCUT")
     // 返回 handled 才会被官方 preventDefault —— 阻拦浏览器默认行为的关键。
-    expect(officialShortcuts).toContain("return { status: 'handled', run: () => { configDialogStore.set(true) } }")
+    expect(officialShortcuts).toContain("return { status: 'handled', run: openSettings }")
+    expect(officialShortcuts).toContain('configDialogStore.set(true)')
 
-    // 非 fnOS 环境放行，让浏览器恢复自己的行为。
-    expect(officialShortcuts).toContain("if (!isFnosGatewayEnvironment()) return { status: 'pass' }")
+    // 设置快捷键在全部 Web 环境都要拦截，不再按网关环境放行。
+    expect(officialShortcuts).not.toContain('isFnosGatewayEnvironment')
+    expect(officialShortcuts).not.toContain("status: 'pass'")
+    // Linux Web 不允许声明可编辑的 primary+Comma 默认键；改用官方固定操作兜底。
+    expect(officialShortcuts).toContain("ctx.shortcuts.runtime === 'web' && ctx.shortcuts.platform === 'linux'")
+    expect(officialShortcuts).toContain('ctx.shortcuts.registerFixed(')
+    expect(officialShortcuts).toContain('ctx.shortcuts.observeFixedInput(')
+    expect(officialShortcuts).toContain('input.consume()')
     /*
       **`regions` 必须含 `editable`。** 焦点在聊天输入框时 `region` 是
       `editable`；只写 `page` 会让 dispatch 直接 `pass`——命令被跳过、
