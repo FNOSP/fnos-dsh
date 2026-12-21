@@ -71,7 +71,7 @@ verifiedAt: 2026-12-21
 | 真实 NAS 10.1.9 调查（非本次产物验收） | 实际网关独立页 `<NAS 网关地址>/app/fn-deepseek-harness/`，旧运行版本 | 真实 `⌘ + ,` 与合成按键命中旧网关实现并打开 `.dsh-fnos-config-dialog`；仅用作调查与对比，不替代 10.1.11 真机验收 |
 
 - 全仓 `pnpm run check --all` 通过：27 个 turbo 任务全部成功（含全仓 typecheck、测试与文档构建）；SDD 校验通过 74 份需求、74 份计划、63 份测试文档；i18n 校验通过 9 种语言；Vitepress 客户端/服务端与文档页渲染构建完成；`git diff --check` 无输出。包级测试在全仓检查中再次通过 70 个文件、1070 条。
-- 10.1.11 版本提交与本地标签待功能提交后由 `pnpm run version -- patch --yes` 生成；本轮不推送、不部署。
+- 发布准备：功能提交 `da4bcd25`（`fix(fnos): 全 Web 环境拦截飞牛设置快捷键`）后执行 `pnpm run version -- patch --yes`，生成 `8cba33ae`（`chore: release v10.1.11`）及指向同一提交的本地标签 `v10.1.11`；根包、插件与文档引用同步为 10.1.11，工作区干净。本轮未推送、未构建 FPK、未部署。
 
 ### 待部署验收
 

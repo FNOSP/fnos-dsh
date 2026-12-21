@@ -80,7 +80,7 @@ flowchart TD
 | PLAN-FNOS-075-T01-02 | FNOS-075-02 / AC-02 | Linux Web 用官方 `registerFixed` / `observeFixedInput` 消费 `Ctrl + ,`；处理重复、模态、输入法与卸载 | T01-01 | 包级白名单/固定命令/输入观察单测；本地浏览器 Linux 分支 | 已完成 |
 | PLAN-FNOS-075-T02-01 | FNOS-075-01 至 03 / AC-01 至 03 | 重写快捷键静态契约并新增注册与兜底单测 | T01 | `pnpm --filter @tnnevol/dsh-fnos typecheck`、`test` | 已完成（70 个测试文件、1070 条通过） |
 | PLAN-FNOS-075-T02-02 | FNOS-075-01 至 03 / AC-04 | 用本地 DSH Web 8070 非网关页面验证真实按键、焦点、关闭重开与其它组合；覆盖 Linux 分支模拟 | 插件构建完成 | Chrome DevTools 浏览器实测 | 已完成（macOS 真实非网关；Linux 平台模拟；真实其它 OS 待部署验收） |
-| PLAN-FNOS-075-T03-01 | FNOS-075-01 至 03 / AC-05 | 更新 FNOS-075 文档、FNOS-073 同步说明、用户文档、README、i18n 与版本 | T02 | `pnpm run check --all`、`git diff --check`、版本命令与标签检查 | 文档、i18n 与全仓检查已完成；版本提交待功能提交后执行 |
+| PLAN-FNOS-075-T03-01 | FNOS-075-01 至 03 / AC-05 | 更新 FNOS-075 文档、FNOS-073 同步说明、用户文档、README、i18n 与版本 | T02 | `pnpm run check --all`、`git diff --check`、版本命令与标签检查 | 已完成（全仓 27 个任务成功；功能提交 `da4bcd25`，版本提交 `8cba33ae` 与本地 tag `v10.1.11` 一致） |
 | PLAN-FNOS-075-T03-02 | FNOS-075 全部 / AC-06 | 统一部署后真机验收四类网关/非网关页面及真实 Linux/Windows 浏览器 | 用户通知部署 10.1.11 | 真机操作与记录 | 待执行（等待用户统一部署） |
 
 ## 交互和行为设计
@@ -123,7 +123,7 @@ flowchart TD
 - 发布：先提交功能改动，再执行 `pnpm run version -- patch --yes` 生成 `chore: release v10.1.11` 提交与本地标签（命令不 push）。
 - 回滚：回滚代码到 10.1.10 即可恢复网关放行与无 Linux 默认拦截；无数据或偏好格式迁移，无需清理用户数据。
 - 真机：等待用户统一部署 10.1.11 后执行测试文档 TC-075-14 至 TC-075-17。
-- 已执行结果：全仓 `pnpm run check --all` 27 个任务成功（SDD 74/74/63、i18n 9 语言、文档构建完成）；`git diff --check` 无输出；包级 70 个文件 1070 条通过。
+- 已执行结果：全仓 `pnpm run check --all` 27 个任务成功（SDD 74/74/63、i18n 9 语言、文档构建完成）；`git diff --check` 无输出；包级 70 个文件 1070 条通过；功能提交 `da4bcd25`，随后 `pnpm run version -- patch --yes` 生成 `8cba33ae`（`chore: release v10.1.11`）与本地标签 `v10.1.11`（不推送、不部署、未构建 FPK）。
 
 ## 参考资料
 
@@ -138,7 +138,7 @@ flowchart TD
 | --- | --- |
 | 实现与包级检查 | 已完成（具体输出见测试文档执行结果） |
 | 本地浏览器检查 | 已完成（macOS 非网关、Linux 平台模拟；真实设备待验收） |
-| 全仓检查与版本 | 全仓检查已通过（27 个 turbo 任务、SDD 74/74/63、i18n 9 语言、文档构建）；10.1.11 版本由版本命令在功能提交后生成并本地留 tag，不推送 |
+| 全仓检查与版本 | 已完成（27 个 turbo 任务、SDD 74/74/63、i18n 9 语言、文档构建；`chore: release v10.1.11` 与本地 `v10.1.11` 标签生成，不推送） |
 | 真实 NAS 与真实 Linux/Windows 验收 | 待执行（等待用户统一部署） |
 
 ## 变更记录
