@@ -15,8 +15,11 @@ dsh plugin --profile web add @tnnevol/dsh-fnos@10.1.11
 ## 功能
 
 - 主题跟随 fnOS：DSH 设成跟随系统时，读取并监听 fnOS 当前主题
-- 授权目录管理：在设置里查看和取消 NAS 目录访问权限
+- 授权目录管理：在设置里查看和取消 NAS 目录访问权限（所有环境展示数据，管理按钮仅网关环境显示；独立 Web 用 `openURL` 在新标签页打开系统授权页）
+- Web 参数：所有环境展示 DSH Web 当前监听地址、端口、可信地址与 TLS 状态；网关环境可保存并重启，非网关环境只读展示实时运行值
+- 刷新与重启：侧栏「飞牛 OS」菜单在所有 DSH Web 环境提供页面刷新与 DSH Web 重启；自定义会话「更多操作」菜单全 Web 显示，宿主桥专属条目按环境隐藏
 - 在应用中打开：把文件、链接丢进对应的 fnOS 应用
 - 把 DSH 页面标题同步到 fnOS 应用窗口
+- 应用升级不再清理用户自行安装的 `@tnnevol/*` 插件
 
 更完整的说明见线上文档：<https://fndsh-doc.tnnevol.cn/plugins/dsh-fnos>

@@ -1008,6 +1008,12 @@ img.dsh-fnos-file-manager-icon {
   isolation: isolate;
 }
 
+/* 嵌套使用（如弹框内选择证书/私钥）：去掉自身投影与底色，只保留外层容器一层阴影。 */
+.dsh-fnos-picker--flat {
+  box-shadow: none;
+  background: transparent;
+}
+
 .dsh-fnos-path-panel {
   position: absolute;
   bottom: calc(100% + 4px);
@@ -1464,6 +1470,16 @@ img.dsh-fnos-file-manager-icon {
     max-height: none;
     overflow-x: auto;
     overflow-y: visible;
+  }
+
+  /*
+    不可选中的条目（如证书选择器里后缀不匹配的文件、只允许选文件夹时的文件）：
+    Semi 只把文字置灰，行本身仍是 pointer 光标。这里显式改成禁用光标，让用户
+    悬停时就知道点不了；仍可展开的目录若自身可选则不受影响（disabled 只打在
+    不可选节点上）。
+  */
+  .semi-tree-option.semi-tree-option-disabled {
+    cursor: not-allowed;
   }
 }
 
@@ -5141,6 +5157,17 @@ body[theme-mode='dark'] .dsh-fnos-loganchor {
   line-height: 20px;
 }
 
+/* 非网关环境的只读提示：展示的是真实运行值，但保存需要 fnOS 应用网关。 */
+.dsh-fnos-webconfig-readonly {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-3);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
 .dsh-fnos-webconfig-field {
   display: flex;
   flex-direction: column;
@@ -5261,14 +5288,17 @@ body[theme-mode='dark'] .dsh-fnos-loganchor {
   color: var(--dsw-alias-label-primary);
 }
 
-.dsh-fnos-webconfig-file-name {
-  flex: 1 1 auto;
+/* 选择/上传成功后的文件路径紧跟在按钮右侧，过长时省略，不把布局撑破。 */
+.dsh-fnos-webconfig-file-path {
+  flex: 0 1 auto;
   min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
   font-size: 12px;
+  line-height: 18px;
 }
 
 .dsh-fnos-webconfig-tls-warn {

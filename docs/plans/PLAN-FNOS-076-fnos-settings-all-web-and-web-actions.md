@@ -1,0 +1,132 @@
+---
+id: PLAN-FNOS-076
+title: PLAN-FNOS-076 全 Web 刷新重启、授权与 Web 参数全环境可见
+description: 在客户端按 DSH 运行时与统一环境判据放开刷新/重启与自定义菜单，新增宿主 Web 参数代理与只读快照，授权管理按钮仅网关显示且独立页用 buildAppAuthUrl + openURL 新标签页授权；移除安装回调与 helper 的 @tnnevol/* 清理并收敛清单内 file: spec；补齐选择器详情与测试文档，推进 10.1.12 patch。
+requirement: /requirements/FNOS-076-fnos-settings-all-web-and-web-actions
+status: in-progress
+owner: tnnevol
+planDate: 2026-12-21
+targetVersion: 10.1.12
+lastVerified: 2026-12-21
+---
+
+# PLAN-FNOS-076 全 Web 刷新重启、授权与 Web 参数全环境可见
+
+| 项目 | 内容 |
+| --- | --- |
+| 计划编号 | PLAN-FNOS-076 |
+| 计划日期 | 2026-12-21 |
+| 对应需求 | [FNOS-076](/requirements/FNOS-076-fnos-settings-all-web-and-web-actions) |
+| 计划状态 | 实施完成待部署验收（包级测试与构建通过；版本 10.1.12；真实环境待统一部署） |
+
+## 计划目标
+
+实现 FNOS-076-01 至 FNOS-076-08：所有 DSH Web 环境提供可用的刷新/重启与自定义「更多操作」菜单；授权目录与 Web 参数在所有环境展示真实数据，授权管理按钮仅网关显示且网关独立页用 `openURL` 新标签页授权；移除升级时的 `@tnnevol/*` 清理并保持内置清单安装能力；补移动端气泡、选择器右键/嵌套/禁用光标与 TLS 路径展示。
+
+## 当前实现与目标设计
+
+### 1. 全 Web 刷新与重启
+
+- 网关 `POST /__fnos-gateway/control/web/restart` 不再校验 `x-trim-isadmin`：立即 `202 {accepted:true}`，`setImmediate` 后台 `webProcess.restart()`；成功后 `session.reset()` 并按新启动 Token `session.ensure()`，失败仅记录错误。`web/start` 与 `web/config` 仍保留管理员标记。
+- 插件宿主新增 `POST /plugins/dsh-fnos/web-actions/restart`（`web-actions-routes.ts`，默认要求 DSH 登录态并校验同源）：
+  - 继承 `GATEWAY_SOCKET` 时先 GET 预检 `/__fnos-gateway/control/web/status`，202 响应发出后经本机套接字请求网关重启（不带管理员标记）。
+  - 无网关套接字且运行本地独立 `dsh web` 时，用 `local-web-restart.ts` 拉起脱离会话的等待助手，202 后 `appExit(0)`；助手等旧 PID 退出、端口释放，按原 Node、参数、工作目录与环境启动替代进程。
+- 客户端 `web-actions.ts`：`getFnosWebActions()` 全环境返回 refresh/restart；`restartFnosWeb` 读取旧 PID → POST 宿主路由 → 轮询 `runtime/info` 直到新 PID → `location.reload()`，失败/超时抛可读错误。`FnosFooterEntry` 增加 `webRuntime`，DSH Desktop（`ctx.shortcuts.runtime !== 'web'`）不显示/执行刷新重启；`client/index.ts` 按 `webRuntime` 决定是否注册「更多操作」菜单与 fnOS 网关能力。
+
+### 2. 自定义「更多操作」菜单与移动端气泡
+
+- 所有 DSH Web 环境注册 `conversation.session.header.utilities` 的自定义菜单；仅宿主桥可用（`showsFnosFileManagerEntry`）时显示「在应用中打开」「导出到 NAS」；其余复制/下载到电脑/反馈全环境可用。
+- 菜单触发器 `DshTooltip` 增加 `condition={!isMobileDevice()}`，移动端禁用气泡，`aria-label` 与点击不变。
+
+### 3. 授权目录全环境展示与网关限定按钮
+
+- `FnosConfigDialog` 去掉整组环境门控：授权目录与 Web 参数在所有环境渲染；移除 `configEmpty` 缺省页使用。
+- `AuthorizedDirectoriesCard`：`showsAuthorizedActions = isFnosGatewayEnvironment()`，添加授权、刷新、删除/取消授权只在网关显示；「打开」继续按宿主桥 `showsFileManagerEntry` 显示；数据加载与失效项清理逻辑不变。
+- `FnosAuthorizedPicker`：`canManageDirectories = isFnosGatewayEnvironment()`；添加授权按钮与右键/长按菜单按该判据；`allowsContextMenu = allowContextMenu && canManageDirectories`。
+- 授权流 `app-auth.ts`：`openFnosAppAuth(buildAppAuthUrl, openURL, state, environment)` 用 SDK `buildAppAuthUrl('pickSharedFile', params)` 生成系统授权页地址，再用 `sdk.openURL(url, '_blank')` 在新标签页打开（不传 features、不 noopener），保留 `state` 与 `redirectUri` 回调；`pickAuthorizedDirectory` 与卡片/选择器同步调用。网关独立页 `nas-web` 不再因无宿主桥隐藏添加入口。
+
+### 4. Web 参数全环境读取与只读降级
+
+- 客户端 `web-config-client.ts`：`dshWebConfigRequestUrl(gateway = isFnosGatewayEnvironment())` 网关返回 `gatewayControlUrl(FNOS_DSH_WEB_CONFIG_ROUTE)`，非网关返回 `FNOS_DSH_WEB_CONFIG_PROXY_ROUTE = '/plugins/dsh-fnos/web-config'`。
+- 宿主新增 `host/web-config-routes.ts`，在 `src/index.ts` 注册（默认要求 DSH 登录态与同源）：
+  - 有 `GATEWAY_SOCKET`：GET 经本机套接字转发到 `${GATEWAY_PREFIX}/__fnos-gateway/control/web/config`（无管理员标记）；非 2xx/非快照/连接失败降级本地快照。POST 读取原始 JSON（上限 512 KB）并补 `x-requested-with: fetch`、`x-trim-isadmin: true`，状态码/字段错误/回退快照原样透传。
+  - 无网关套接字：GET 用 `resolveDshWebConfigFromFilesSync` 读取 `GATEWAY_DSH_WEB_CONFIG`/`GATEWAY_DSH_WEB_ENV` 或 `${TRIM_PKGVAR}/gateway/dsh-web.json`、`${TRIM_PKGVAR}/dsh-web.env` 与进程环境解析；菜单未固定的监听地址/端口用当前 DSH Web 监听器真实值覆盖并标记来源 `runtime`，`editable:false`。POST 返回 503 `web-config-readonly`，不写盘。
+- 契约 `dsh-web-contract.ts` 增加 `FNOS_DSH_WEB_CONFIG_PROXY_ROUTE` 与 `DshWebConfigSource` 的 `runtime`；`WebRuntimeCard` 增加只读提示条 `webConfigReadonlyHint`、来源标签 `webConfigSourceRuntime`（九语言）；只读时正常回填字段，保存/恢复/放弃继续按 `editable` 禁用。
+
+### 5. 移除升级时的 @tnnevol/* 清理
+
+- `apps/fn-deepseek-harness/cmd/install_callback`：删除 `remove_unsatisfiable_own_plugins` 及其调用，合并重复定义的 `install_published_dsh_plugins`；清单内插件 `current_spec` 为 `link:*` 或版本不同或 `file:*` 时按清单版本重新安装，内置归档仍走 `force_install_bundled_plugin`（remove→add）；版本一致且为 registry 版本继续跳过。
+- `packages/fnos-gateway/src/install-callback-helper/common.ts` 删除 `orphanOwnPlugins`、`danglingBundledOwnPlugins`、`pathExists`；`index.ts` 删除对应两个子命令与导入；保留 `published-plugins`、`bundled-plugin-version` 等。
+- `published-dsh-plugins.json` 内容与版本不变；`build:app` 重建 `install-callback-helper.mjs` 并确认不含清理函数/子命令。
+
+### 6. 选择器细节与 TLS 文件路径
+
+- `FnosAuthorizedPicker` 新增 `hideShadow?: boolean`、`hideHeader?: boolean`（默认 false）：`hideShadow` 拼入 `dsh-fnos-picker--flat`（去阴影与透明底），`hideHeader` 不渲染 `.dsh-fnos-path-panel-header`。`WebRuntimeCard` 嵌套选择证书/私钥时传入两者。
+- 工作区选择器 `onMouseDown` 仅处理左键（`event.button === 0`），右键放行使 `contextmenu` 正常弹出。
+- 样式 `.dsh-fnos-path-panel-tree .semi-tree-option.semi-tree-option-disabled { cursor: not-allowed; }`。
+- `WebRuntimeCard`：`SelectedFile` 改为 `{ path, content }`；NAS 选择成功存 `entry.semanticPath || result.name`，电脑上传存 `file.name`；证书/私钥两行由 `FILE_ROW_META` 统一渲染，行内只有标签、上传/选择按钮与成功后的路径（`.dsh-fnos-webconfig-file-path`，过长省略并 Tooltip 全称），不再渲染「未选择」占位、PEM 说明与成对提示。
+
+## 影响范围分析
+
+| 文件 | 变更 |
+| --- | --- |
+| `packages/fnos-gateway/src/server/gateway-server.ts` | 重启接口去管理员标记、202 后台重启、会话重置 |
+| `packages/fnos-gateway/src/install-callback-helper/{common.ts,index.ts}` | 删除孤儿/悬空自有插件清理与子命令 |
+| `apps/fn-deepseek-harness/cmd/install_callback` | 删除清理函数与调用、去重安装函数、`file:` spec 收敛 |
+| `plugins/dsh-fnos-plugin/src/host/{web-config-routes.ts,web-actions-routes.ts,local-web-restart.ts}` | Web 参数宿主代理/只读快照、全 Web 重启路由与独立自重启助手 |
+| `plugins/dsh-fnos-plugin/src/client/services/{web-config-client.ts,web-actions.ts,app-auth.ts,authorized-directory-picker.ts}` | 环境切换地址、轮询重载、`buildAppAuthUrl`+`openURL` 授权 |
+| `plugins/dsh-fnos-plugin/src/client/{index.ts,shortcuts/workspace-authorized-shortcut.ts}` | 运行时判据、移动端气泡禁用、工作区右键放行 |
+| `plugins/dsh-fnos-plugin/src/components/{FnosConfigDialog,AuthorizedDirectoriesCard,FnosAuthorizedPicker,WebRuntimeCard,FnosFooterEntry,FnosSessionLogHeaderAction}.tsx` | 全环境渲染、网关限定按钮、嵌套 props、路径展示、只读提示 |
+| `plugins/dsh-fnos-plugin/src/client/locales*.ts` | 新增 `webConfigSourceRuntime`、`webConfigReadonlyHint`，更新 `webConfigUnavailableHint` |
+| `plugins/dsh-fnos-plugin/src/styles/index.scss` | 嵌套透明/去阴影、路径与只读提示样式、禁用光标 |
+| `plugins/dsh-fnos-plugin/tests/**`、`packages/fnos-gateway/tests/**` | 更新受影响契约断言，新增宿主代理/重启/选择器契约用例 |
+| `docs/**`、i18n | FNOS-076 需求/计划/测试文档、索引、sidebar、插件文档与发布说明 |
+
+未改动：上游 DSH 依赖与源码、`published-dsh-plugins.json` 内容、凭据与模型配置。
+
+## 架构与数据流
+
+```mermaid
+flowchart LR
+  subgraph Client["DSH Web 页面"]
+    M["侧栏 飞牛OS 菜单"] -->|"POST /plugins/dsh-fnos/web-actions/restart"| H
+    W["飞牛设置 Web 参数"] -->|"网关环境 GET/POST 控制接口"| G
+    W -->|"非网关 GET/POST 宿主代理"| P
+    A["授权目录添加授权"] -->|"nas-web: buildAppAuthUrl + openURL"| S["fnOS 系统授权页"]
+  end
+  H["宿主 web-actions-routes"] -->|"Unix socket POST web/restart"| G["fnOS 网关"]
+  G --> R["webProcess.restart() 后台执行"]
+  H -->|"独立 dsh web: helper + appExit"| N["新 DSH Web 进程"]
+  P["宿主 web-config-routes"] -->|"有 GATEWAY_SOCKET 转发"| G
+  P -->|"无网关: 本地只读快照 editable:false"| F["dsh-web.json / dsh-web.env / 进程实时值"]
+```
+
+## 分阶段任务
+
+| 任务 ID | 对应需求/验收 | 修改内容 | 前置条件 | 验证方式 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| PLAN-FNOS-076-T01 | FNOS-076-01 / AC-01 | 网关重启接口、宿主重启路由与独立自重启助手、客户端轮询重载、Desktop 判据 | 统一环境判定 | 网关 `web-restart` 4 条、宿主 `web-actions-routes` + `local-web-restart`、客户端 `web-actions` 单测 | 已完成 |
+| PLAN-FNOS-076-T02 | FNOS-076-02 / AC-02 | 全 Web 注册自定义菜单，宿主桥条目按环境显隐，移动端禁用气泡 | T01 运行时判据 | `session-log-menu`、`package-contract` 静态契约 | 已完成 |
+| PLAN-FNOS-076-T03 | FNOS-076-03 / AC-03 | 宿主 Web 参数代理与本地只读快照、客户端地址切换、只读提示与九语言 | FNOS-073 统一判据 | `web-config-routes` 9 条、`web-runtime-card` 单测与静态契约、类型检查 | 已完成 |
+| PLAN-FNOS-076-T04 | FNOS-076-04 / AC-04 | 授权目录卡片/选择器按钮仅网关显示，`openFnosAppAuth` 改 `buildAppAuthUrl`+`openURL` | 网关判据 | `config-dialog`、`web-runtime-card`、`input-picker-geometry` 静态契约 | 已完成 |
+| PLAN-FNOS-076-T05 | FNOS-076-05 / AC-05 | 移除 `@tnnevol/*` 清理与 helper 子命令，清单内 `file:` 收敛 | 引用会话确认的方案 | `bundled-plugin-install` 17 条、`bash -n`、`build:app` 产物无清理符号 | 已完成 |
+| PLAN-FNOS-076-T06 | FNOS-076-06/07/08 / AC-06 | 移动端气泡、选择器右键/嵌套 props/禁用光标、TLS 路径与提示移除 | T04 | `web-runtime-card`、`config-dialog`、`input-picker-geometry`、插件构建 | 已完成 |
+| PLAN-FNOS-076-T07 | 全部 / AC-07 | 补齐需求/计划/测试文档、索引/sidebar、插件文档与应用说明；按流程版本与构建；包级全量检查 | T01–T06 | 插件/网关全量单测、typecheck、build、`git diff --check`、`pnpm run version -- patch --yes` | 实施中 |
+
+## 验证层次与环境
+
+- **包级（Vitest/Node）**：插件宿主路由、客户端服务、静态契约与语言包；网关重启接口与安装回调/helper。
+- **构建**：`pnpm --filter @tnnevol/dsh-fnos build`、`pnpm --filter @tnnevol/fnos-gateway build:app`、`pnpm --filter @tnnevol/fnos-gateway build`；确认产物含新路由/文案且不含被删除的清理符号。
+- **真实验证（不在本轮执行）**：真实 fnOS NAS（NAS iframe/App/Web 独立页、直连端口）、真实 `dsh web`、DSH Desktop、真实升级流程；按用户要求统一部署后再执行。
+
+## 风险与回滚
+
+- 独立 `dsh web` 自重启依赖命令行形态（`web` 子命令与非内嵌模式）；非标准启动形态返回 409/503 可读错误，不误杀进程。
+- 本地只读快照仅读取本机配置与进程环境，不写盘；保存能力仍只存在于网关控制接口。
+- 若需回滚，功能提交与版本提交分离，可按提交回退；发布远端由用户手动推送。
+
+## 变更记录
+
+| 日期 | 变更 |
+| --- | --- |
+| 2026-12-21 | 初始计划：落地 T01–T06 源码与包级用例，T07 文档与版本收尾。 |

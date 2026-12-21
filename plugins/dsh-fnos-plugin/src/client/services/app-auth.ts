@@ -6,12 +6,17 @@
  * | 统一环境 | 路径 | 用户体验 |
  * | --- | --- | --- |
  * | `nas-iframe` / `nas-app` | `sdk.pickSharedFile()` 直调 | 宿子弹窗，选完即回 |
- * | `nas-web` | `sdk.openAppAuth('pickSharedFile')` | 新标签页授权，回调通知原页 |
+ * | `nas-web` | `buildAppAuthUrl` + `sdk.openURL(..., '_blank')` | 新标签页授权，回调通知原页 |
  *
  * 官方文档（`api/authorization/shared-access.md`）明确：`isStandaloneWeb` 为
- * true 时，文件选择与授权必须走 `openAppAuth`，通过 `redirectUri` 接收结果；
+ * true 时，文件选择与授权必须走系统授权页，通过 `redirectUri` 接收结果；
  * NAS Web 网关独立页没有宿主桥，直调 `pickSharedFile` 只会抛
  * `Host bridge is not available outside iframe or app runtime`。
+ *
+ * 授权页地址由 SDK 的 `buildAppAuthUrl` 生成，再用 `openURL(url, '_blank')`
+ * 在新标签页打开。历史业务同样以 `openURL` 打开授权页：它走浏览器原生新标签页
+ * 行为，不限制尺寸，也不依赖 `openAppAuth` 的弹窗形态；标签页保留 `opener`，
+ * 回调页才能通过 `window.opener.postMessage` 把结果送回原页面。
  *
  * ## 回调链路
  *
@@ -69,18 +74,14 @@ export interface PickSharedFileAuthParams {
   readonly sidebarGroup: string[]
 }
 
-/**
- * 打开授权页的最小能力面。
- *
- * 传函数而不是 sdk 对象：真实 `TrimApp` 用泛型把 method 与 params 绑在一起，
- * 用一个宽泛接口去描述它会在参数逆变上失败；这里只要「能带 method、参数和
- * 窗口选项发起一次授权」，调用方用箭头函数适配即可。
- */
-export type OpenAppAuthFn = (
+/** 生成系统授权页地址的最小能力面。 */
+export type BuildAppAuthUrlFn = (
   method: 'pickSharedFile',
   params: PickSharedFileAuthParams,
-  options?: { target?: string, features?: string },
-) => Promise<unknown>
+) => Promise<string>
+
+/** 在浏览器/宿主提供的新标签页中打开地址的最小能力面。 */
+export type OpenUrlFn = (url: string, target?: string) => Promise<unknown>
 
 /**
  * 生成一次性 `state`。
@@ -120,12 +121,14 @@ export function appAuthRedirectUri(): string {
  * 必须由用户点击触发：文档明确，在页面加载、定时器或异步回调里自动打开会被
  * 浏览器拦截为弹窗。
  *
- * @param openAppAuth - SDK 的 `openAppAuth` 适配函数。
+ * @param buildAppAuthUrl - SDK 的 `buildAppAuthUrl` 适配函数。
+ * @param openURL - SDK 的 `openURL` 适配函数（Web 宿主即新标签页）。
  * @param state - 本次授权的 `state`，回调时校验。
  * @returns 授权页地址，或 `undefined`（当前环境不支持）。
  */
 export async function openFnosAppAuth(
-  openAppAuth: OpenAppAuthFn,
+  buildAppAuthUrl: BuildAppAuthUrlFn,
+  openURL: OpenUrlFn,
   state: string,
   environment?: FnosEnvironment,
 ): Promise<string | undefined> {
@@ -138,12 +141,10 @@ export async function openFnosAppAuth(
     // 与直调路径保持同一套侧边栏分组，用户看到的目录范围不变。
     sidebarGroup: ['myFiles', 'otherShare', 'external', 'remote', 'favorites'],
   }
-  // `_blank` + 尺寸：授权过程不打断原页面，桌面端表现与宿子弹窗接近。
-  const url = await openAppAuth('pickSharedFile', params, {
-    target: '_blank',
-    features: 'width=750,height=630',
-  })
-  return typeof url === 'string' ? url : undefined
+  // 不传 features：浏览器按 `_blank` 开新标签页，不弹出受限尺寸的小窗。
+  const url = await buildAppAuthUrl('pickSharedFile', params)
+  await openURL(url, '_blank')
+  return url
 }
 
 /**

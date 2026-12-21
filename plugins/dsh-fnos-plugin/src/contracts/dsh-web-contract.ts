@@ -13,7 +13,17 @@
 
 export const FNOS_DSH_WEB_CONFIG_ROUTE = '/__fnos-gateway/control/web/config'
 
-export type DshWebConfigSource = 'config' | 'env' | 'default'
+/**
+ * 插件宿主侧的 Web 参数读取/保存代理路由（默认要求 DSH 登录态与同源）。
+ *
+ * 非网关页面（直连 NAS 的 DSH Web 端口、本地 `dsh web`）不能直接请求应用网关的
+ * `/__fnos-gateway/...`。宿主路由在网关可达时经本机套接字转发读取/保存；
+ * 不可达时返回当前运行值与磁盘配置组成的只读快照。
+ */
+export const FNOS_DSH_WEB_CONFIG_PROXY_ROUTE = '/plugins/dsh-fnos/web-config'
+
+/** `runtime` 表示本地回退时来自当前 DSH Web 监听器的真实运行值。 */
+export type DshWebConfigSource = 'config' | 'env' | 'default' | 'runtime'
 
 export interface DshWebRuntimeDefaults {
   host: string

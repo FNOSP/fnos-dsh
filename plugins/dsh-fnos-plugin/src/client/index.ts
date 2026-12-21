@@ -175,18 +175,16 @@ export function apply(ctx: ClientContext): void {
     )), 'dsh-fnos: /fn command contribution')
   })
 
+  const webRuntime = ctx.shortcuts.runtime === 'web'
   /*
-   * 环境统一：只有网关环境才注册 fnOS 专属座位与能力。网关内具体子环境
-   * （NAS iframe / NAS App / NAS Web 网关独立页）由 SDK 就绪后判定，组件按
-   * 能力隐藏不可用入口，非网关环境不注册任何 fnOS 入口。
+   * 自定义「更多操作」菜单在所有 DSH Web 环境注册（FNOS-076）：入口与菜单本身
+   * 不依赖 fnOS 应用网关，复制 Markdown / Session ID、下载 Session 日志与反馈
+   * 在非网关环境同样可用。依赖 fnOS 宿主桥的「在应用中打开」与「导出到 NAS」
+   * 由组件按统一环境判定隐藏；网关环境在 SDK 就绪后解析子环境，非网关环境
+   * 直接是 `non-gateway`（无宿主桥）。DSH Desktop 不属于 Web 运行时，保持其
+   * 原生入口不变。
    */
-  if (isFnosGatewayEnvironment()) {
-    // 网关环境：创建 SDK 等异步初始化完成后解析子环境，供订阅组件按能力渲染。
-    void resolveFnosEnvironment(createTrimApp).catch(error => {
-      log.warn('unable to determine fnOS environment', error)
-    })
-
-    ctx.effect(() => installFnosPresentedOpen(createTrimApp), 'dsh-fnos: presented-file opener')
+  if (webRuntime) {
     ctx.slots.inject('conversation.session.header.utilities', () => {
       const sessionLogDownload = ctx.get('sessionLogDownload') as SessionLogDownloadController | undefined
       if (sessionLogDownload === undefined) throw new Error('sessionLogDownload service is unavailable')
@@ -201,6 +199,21 @@ export function apply(ctx: ClientContext): void {
         }),
       }, FnosSessionLogHeaderAction)
     })
+  }
+
+  /*
+   * 网关专属能力：只有网关环境才初始化 fnOS SDK、挂 presented-file opener 与
+   * fnOS 设置文档入口。网关内具体子环境（NAS iframe / NAS App / NAS Web 网关
+   * 独立页）由 SDK 就绪后判定，组件按能力隐藏不可用入口；非网关环境不调用
+   * fnOS SDK，也不注册这些依赖 fnOS 宿主的入口。
+   */
+  if (isFnosGatewayEnvironment()) {
+    // 网关环境：创建 SDK 等异步初始化完成后解析子环境，供订阅组件按能力渲染。
+    void resolveFnosEnvironment(createTrimApp).catch(error => {
+      log.warn('unable to determine fnOS environment', error)
+    })
+
+    ctx.effect(() => installFnosPresentedOpen(createTrimApp), 'dsh-fnos: presented-file opener')
     /*
       **文件管理入口不再占会话头部的座位。**
 
@@ -267,7 +280,7 @@ export function apply(ctx: ClientContext): void {
     order: 10,
     locale: namespace,
     inject: () => ({ t }),
-  }, (props: { wide?: boolean }) => FnosFooterEntry({ wide: props.wide === true, t })))
+  }, (props: { wide?: boolean }) => FnosFooterEntry({ wide: props.wide === true, t, webRuntime })))
 
   /**
    * 配置弹框本体挂在 `shell.overlay`（官方挂 portal 弹框的槽位），不挂在菜单项的

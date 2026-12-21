@@ -7,7 +7,7 @@ import { diagnosePickerResult, isPickerCancellation, isPickerNoSelection, logPic
 import { createTrimApp } from '../client/services/sdk.ts'
 import { IconifyIcon } from './IconifyIcon.tsx'
 import { createAuthState, listenFnosAppAuthResult, openFnosAppAuth } from '../client/services/app-auth.ts'
-import { classifyFnosEnvironment, hasFnosHostBridge, showsFnosFileManagerEntry, usesAppAuthFlow } from '../client/services/environment.ts'
+import { classifyFnosEnvironment, isFnosGatewayEnvironment, showsFnosFileManagerEntry, usesAppAuthFlow } from '../client/services/environment.ts'
 import { useFnosEnvironment } from '../client/services/use-fnos-environment.ts'
 import { openFnosFileManager } from '../client/services/file-manager.ts'
 import {
@@ -130,8 +130,9 @@ function errorMessage(error: unknown, t: Translate, action: 'load' | 'pick' | 'd
 /** Render the fnOS authorization card for the plugin detail page. */
 export function AuthorizedDirectoriesCard({ t }: AuthorizedDirectoriesCardProps) {
   const environment = useFnosEnvironment()
-  const hasBridge = hasFnosHostBridge(environment)
   const showsFileManagerEntry = showsFnosFileManagerEntry(environment)
+  /** 授权目录的管理动作只在网关环境出现；非网关只展示数据。 */
+  const showsAuthorizedActions = isFnosGatewayEnvironment()
   const [state, setState] = useState<LoadState>({ status: 'idle', directories: [] })
   const [busy, setBusy] = useState(false)
   const [pendingDeletePath, setPendingDeletePath] = useState<string>()
@@ -338,7 +339,8 @@ export function AuthorizedDirectoriesCard({ t }: AuthorizedDirectoriesCardProps)
         })
 
         const url = await openFnosAppAuth(
-          (method, authParams, options) => sdk.openAppAuth(method, authParams, options),
+          (method, authParams) => sdk.buildAppAuthUrl(method, authParams),
+          (targetUrl, target) => sdk.openURL(targetUrl, target),
           state,
           resolved,
         )
@@ -502,7 +504,7 @@ export function AuthorizedDirectoriesCard({ t }: AuthorizedDirectoriesCardProps)
           {t('open')}
         </button>
       )}
-      {directory.removable ? (
+      {showsAuthorizedActions && directory.removable ? (
         <button type="button" className="dsh-fnos-authorized-button dsh-fnos-authorized-button--danger" disabled={busy} onClick={() => { setPendingDeletePath(directory.path) }}>
           {t('delete')}
         </button>
@@ -572,11 +574,10 @@ export function AuthorizedDirectoriesCard({ t }: AuthorizedDirectoriesCardProps)
               `aria-label` 必须留：图标按钮没有可见文本，没有它读屏软件只会念「按钮」。
             */}
             {/*
-              「添加授权」需要 fnOS 宿主桥调起原生选择器。独立 Web（网关托管但
-              没有宿主桥）里这一步无法操作，直接隐藏入口；列表与取消授权仍走
-              Host 路由，照常可用。
+              设置页的授权管理按钮只在网关环境出现：NAS iframe/App 走宿主选择器，
+              NAS Web 独立页经 `openURL` 打开系统授权页。非网关只展示目录数据。
             */}
-            {hasBridge ? (
+            {showsAuthorizedActions ? (
               <DshTooltip content={t('add')}>
                 <button
                   type="button"
@@ -589,19 +590,21 @@ export function AuthorizedDirectoriesCard({ t }: AuthorizedDirectoriesCardProps)
                 </button>
               </DshTooltip>
             ) : null}
-            <DshTooltip content={t('refresh')}>
-              <button
-                type="button"
-                className="dsh-fnos-icon-button"
-                aria-label={t('refresh')}
-                disabled={busy || refreshing}
-                /* 刷新中：图标转圈，列表保持原样。 */
-                data-spinning={refreshing}
-                onClick={() => { void refresh() }}
-              >
-                <IconifyIcon name="lucide:refresh-cw" />
-              </button>
-            </DshTooltip>
+            {showsAuthorizedActions ? (
+              <DshTooltip content={t('refresh')}>
+                <button
+                  type="button"
+                  className="dsh-fnos-icon-button"
+                  aria-label={t('refresh')}
+                  disabled={busy || refreshing}
+                  /* 刷新中：图标转圈，列表保持原样。 */
+                  data-spinning={refreshing}
+                  onClick={() => { void refresh() }}
+                >
+                  <IconifyIcon name="lucide:refresh-cw" />
+                </button>
+              </DshTooltip>
+            ) : null}
           </div>
           {/*
             加载态用**骨架屏**，不是一句「正在加载…」的文字。

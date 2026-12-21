@@ -1,0 +1,92 @@
+---
+id: FNOS-076
+title: FNOS-076 全 Web 刷新重启、授权与 Web 参数全环境可见测试用例
+description: 验证所有 DSH Web 环境刷新/重启与自定义菜单、授权目录和 Web 参数全环境展示与网关限定按钮、openURL 新标签授权、升级不再清理清单外插件、移动端气泡与选择器/TLS 细节；本轮仅执行包级单测与构建，真实环境验收等待统一部署。
+requirement: /requirements/FNOS-076-fnos-settings-all-web-and-web-actions
+plan: /plans/PLAN-FNOS-076-fnos-settings-all-web-and-web-actions
+status: in-progress
+owner: tnnevol
+targetVersion: 10.1.12
+lastVerified: 2026-12-21
+verifiedAt: 2026-12-21
+---
+
+# FNOS-076 全 Web 刷新重启、授权与 Web 参数全环境可见测试用例
+
+> 关联需求：[FNOS-076](/requirements/FNOS-076-fnos-settings-all-web-and-web-actions)；关联计划：[PLAN-FNOS-076](/plans/PLAN-FNOS-076-fnos-settings-all-web-and-web-actions)。
+
+## 测试范围与需求分析
+
+| 功能 | 覆盖点 | 关键风险 |
+| --- | --- | --- |
+| FNOS-076-01 | 网关重启接口去管理员标记、202 后台执行、会话重置；宿主重启路由默认鉴权、同源校验、网关套接字与独立自重启；客户端轮询新 PID 后重载、超时/失败可读 | 直接暴露网关接口给浏览器；同步等待导致断流；独立自重启杀旧进程前未拉起助手；Desktop 误显示 |
+| FNOS-076-02 | 所有 DSH Web 注册自定义菜单；宿主桥条目按环境显隐；移动端 Tooltip 禁用 | 非网关不显示菜单；非网关塞出必然失败的 fnOS 入口；移动端出现悬停气泡 |
+| FNOS-076-03 | 设置弹框全环境渲染授权目录与 Web 参数；宿主代理 GET/POST 转发、本地只读快照与 runtime 来源、只读提示与保存禁用 | 非网关仍显示环境缺省页；代理漏管理员标记或漏同源校验；本地保存假成功或写盘 |
+| FNOS-076-04 | 授权卡片/选择器按钮与右键菜单仅网关显示；独立页 `buildAppAuthUrl` + `openURL('_blank')` 打开系统授权页并按 `state` 回调 | 独立页无宿主桥隐藏添加入口；`noopener` 丢 opener；非网关仍可触发授权管理 |
+| FNOS-076-05 | 移除 `@tnnevol/*` 孤儿/悬空清理与子命令；保留清单新增/更新/内置归档覆盖；`file:` spec 在版本一致时按清单重装；第三方不动 | 升级删除用户自行安装插件；清单内插件不再更新；悬空 `file:` 残留 |
+| FNOS-076-06 | 移动端「更多操作」气泡禁用，点击与 `aria-label` 不变 | 桌面端气泡回归或移动端仍弹 |
+| FNOS-076-07 | 工作区选择器允许右键；嵌套 `hideShadow`/`hideHeader`；不可选条目禁用光标 | 右键被 mousedown 拦截；嵌套出现双层阴影与重复标题；不可选行仍显示可点击光标 |
+| FNOS-076-08 | TLS 证书/私钥不再显示「未选择」与红框提示；上传显示文件名、NAS 显示语义化路径并省略悬停 | 内部 `/vol` 路径暴露；布局被长路径撑破；提示误删沿用证书说明 |
+
+## 测试环境
+
+| 环境 | 用途 | 说明 |
+| --- | --- | --- |
+| 包级（Vitest，Node） | 宿主路由、客户端服务、静态契约、网关控制与安装回调 | 本轮实际执行：插件 74 文件 1113 条、网关 35 文件 257 条（`web-restart` 4 条、`bundled-plugin-install` 17 条）；`bash -n` 检查 `install_callback` |
+| 构建产物 | 插件 `lib/index.js`、`lib/client.js`、网关 `lib/index.js`、`apps/fn-deepseek-harness/app/{gateway-proxy.mjs,scripts/install-callback-helper.mjs}` | 本轮执行 `pnpm --filter @tnnevol/dsh-fnos build` 与 `pnpm --filter @tnnevol/fnos-gateway build:app`，确认新符号存在、被删除的清理符号不存在 |
+| 真实 fnOS NAS（未执行） | NAS iframe、NAS App、NAS Web 独立页、直连端口升级与重启/授权/Web 参数真实交互 | 用户要求本轮不测试、不部署，等待统一安排 |
+| DSH Desktop / 本地 `dsh web` / 真实浏览器（未执行） | Desktop 不显示 Web 刷新重启与自定义菜单；本地独立 `dsh web` 重启、只读快照与移动端气泡 | 本轮不执行浏览器或真机测试 |
+| 真实应用升级（未执行） | 从含用户自装 `@tnnevol/*` 插件的版本升级到 10.1.12 | 只做源码与 shell 函数级验证，未在真实 NAS 升级 |
+
+## 测试用例
+
+| 用例ID | 功能点 | 测试标题 | 前置条件 | 测试步骤 | 预期结果 | 优先级 | 状态 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| TC-076-01 | 01 | 网关重启接口不要求管理员标记并立即 202 | 网关 `web/restart` 测试夹具（假 WebProcess、上游桩） | 不带 `x-trim-isadmin` POST `web/restart`；观察响应与后台 `restart()` 调用 | 立即返回 202 `{accepted:true}`；后台执行 restart；成功后 `session.reset()` 并按新 Token `ensure()`；失败只记录错误 | P0 | 通过（包级 `web-restart.spec.ts`） |
+| TC-076-02 | 01 | 网关 `web/start` 与 `web/config` 仍保留管理员校验 | 同上 | 不带/错误管理员标记请求 start 与 config 保存；带正确标记再请求 | 缺失或错误标记返回 403 `administrator-required`；带 `x-requested-with: fetch` 与 `x-trim-isadmin: true` 才执行 | P0 | 通过（包级） |
+| TC-076-03 | 01 | 宿主重启路由默认鉴权、同源校验与方法限制 | 假宿主上下文或真实 WebServer；不可信 Origin | 检查注册参数；不可信 Origin、GET/PUT 请求；缺少登录态请求真实 WebServer | 注册 `exact` 且不显式设置 `auth`（默认 required）；不可信 Origin 403；非 POST 405；缺少登录态由 WebServer 返回 401 | P0 | 通过（包级 `web-actions-routes.spec.ts`） |
+| TC-076-04 | 01 | 网关托管：状态预检后 202，响应发出后经套接字请求重启 | 真实本机 Unix socket 网关桩 | POST 宿主重启路由；记录网关收到的请求 | 先 GET `.../status`，再 POST `.../restart`（均带应用前缀）；重启请求带 `x-requested-with: fetch`、不带管理员标记与 Cookie；宿主立即 202 | P0 | 通过（包级） |
+| TC-076-05 | 01 | 本地独立 `dsh web` 自重启规格与助手 | 独立启动 argv/监听端口/进程信息 | 调用 `local-web-restart.spec.ts` 与宿主路由的独立分支 | 识别独立形态；202 后先拉起助手再 `appExit(0)`；并发不重复拉起；非独立形态 409；缺退出接口/端口 503 可读错误 | P0 | 通过（包级 `local-web-restart.spec.ts`、`web-actions-routes.spec.ts`） |
+| TC-076-06 | 01 | 客户端重启：预取旧 PID → POST → 轮询新 PID → reload；失败/超时抛错 | stub fetch 与定时器 | 分别覆盖成功换 PID、POST 非 2xx、超时未换 PID、轮询中请求失败恢复 | 成功后才调用 reload；失败与超时抛可读错误且不 reload；桌面端 `getFnosWebActions`/Footer 不显示刷新重启 | P0 | 通过（包级 `web-actions.spec.ts`） |
+| TC-076-07 | 02 | 自定义「更多操作」菜单全 DSH Web 注册、宿主桥条目按环境显隐 | 读插件 `client/index.ts`、`FnosSessionLogHeaderAction.tsx` | 运行 `session-log-menu.spec.ts`、`package-contract.spec.ts` 相关断言 | 所有 Web 运行时注册菜单；仅 webRuntime 注册；宿主桥缺失时「在应用中打开」「导出到 NAS」不显示；复制/下载电脑/反馈保留 | P0 | 通过（包级） |
+| TC-076-08 | 02、06 | 移动端禁用 Tooltip 气泡，桌面保留且 aria-label 不变 | 静态契约与 `isMobileDevice` | 检查 `DshTooltip` 的 `condition={!isMobileDevice()}` | 移动端不弹气泡；按钮、点击与 `aria-label` 不变；桌面保留气泡 | P1 | 通过（包级） |
+| TC-076-09 | 03 | 宿主 Web 参数代理注册鉴权与同源 | 假上下文/真实 WebServer | 检查注册参数；不可信 Origin、PUT；真实 WebServer 无登录态与放行后 GET | 默认 required；不可信 Origin 403、PUT 405；未登录 401，放行后 200 `editable:false` 只读快照 | P0 | 通过（包级 `web-config-routes.spec.ts`） |
+| TC-076-10 | 03 | 有网关套接字：GET 转发、POST 补管理员标记、422 透传、404/连接失败降级 | 真实 Unix socket 网关桩与本地 config/env 夹具 | GET；POST 成功；POST 返回 422 字段/回退快照；网关 GET 返回 404；套接字不存在 | GET 带前缀无管理员标记；POST 原样转发 JSON 并补 `x-requested-with: fetch`、`x-trim-isadmin: true`；422 错误与回退快照透传；GET 失败降级本地只读快照 | P0 | 通过（包级） |
+| TC-076-11 | 03 | 无网关套接字：GET 实时运行值只读快照、POST 503 不写盘、超限 413 | 本地 config/env 与 `webServer {host,port}` | 读取快照；POST 保存；提交 >512KB 请求体 | 未固定的监听地址/端口取实时值并标 `runtime`；`editable:false`；保存 503 `web-config-readonly` 且配置文件字节不变；超限 413 | P0 | 通过（包级） |
+| TC-076-12 | 03 | 客户端按环境切换地址，WebRuntimeCard 只读提示与九语言 | stub `isFnosGatewayEnvironment` 与 fetch | 调用 `dshWebConfigRequestUrl(true/false)`；检查卡片、SCSS 与九语言文件 | 网关返回 `gatewayControlUrl(FNOS_DSH_WEB_CONFIG_ROUTE)`，非网关返回 `/plugins/dsh-fnos/web-config`；只读时渲染 `webConfigReadonlyHint`；新增两个文案键九语言齐备 | P0 | 通过（包级 `web-runtime-card.spec.ts`） |
+| TC-076-13 | 04 | 设置弹框全环境渲染授权目录/Web 参数，授权按钮仅网关显示 | 静态源码检查 | 运行 `config-dialog.spec.ts`、`web-runtime-card.spec.ts`、`input-picker-geometry.spec.ts` | 弹框不再按环境替换缺省页；卡片与选择器添加/刷新/删除/右键按 `isFnosGatewayEnvironment()`；非网关不渲染按钮；宿主桥只影响「打开」 | P0 | 通过（包级静态契约） |
+| TC-076-14 | 04 | 授权页地址用 `buildAppAuthUrl` 生成、`sdk.openURL(url, '_blank')` 打开并保留回调 | 假 SDK 记录调用 | 调用 `openFnosAppAuth`/`pickAuthorizedDirectory`（nas-web）；检查参数与返回状态 | 生成授权地址后传 `_blank` 给 `openURL`、不传 features；`redirectUri` 同源、`state` 校验；取消/错误分类不变；回调 `postMessage` 通知原页 | P0 | 通过（包级 `authorized-directory-picker.spec.ts`、`app-auth-callback.spec.ts` 与静态契约） |
+| TC-076-15 | 05 | 安装回调不再清理清单外插件，helper 无对应子命令 | `install_callback` 源码与构建产物 | 运行 `bundled-plugin-install.spec.ts`；`rg` 检查 `mjs` 产物 | 不含 `remove_unsatisfiable_own_plugins`、`orphan-own-plugins`、`dangling-bundled-own-plugins`、`orphanOwnPlugins`、`danglingBundledOwnPlugins`；`bash -n` 通过 | P0 | 通过（包级） |
+| TC-076-16 | 05 | 清单内插件新增/更新/同版本跳过/内置归档覆盖与 `file:` spec 收敛 | 抽取真实 shell 函数与 helper CLI | 运行 `bundled-plugin-install.spec.ts` 17 条 | 缺失时 add；版本不同时 add；registry 同版本跳过；归档存在时 force remove→add；`file:` spec 即便版本一致也按清单重装；第三方不处理 | P0 | 通过（包级） |
+| TC-076-17 | 07 | 工作区选择器允许右键（左键才 preventDefault） | 静态源码检查 | 检查 `onMouseDown` 与 `allowContextMenu: true` | `event.button !== 0` 先 return，再对左键 `preventDefault()`；工作区入口允许右键 | P1 | 通过（包级静态契约） |
+| TC-076-18 | 07 | 嵌套使用 `hideShadow`/`hideHeader`；不可选条目禁用光标 | 静态源码与 SCSS | 检查选择器 props 默认 false、WebRuntimeCard TLS 弹框传入；检查 `.semi-tree-option-disabled` 光标 | 仅嵌套时去阴影/透明底并隐藏标题栏；`cursor: not-allowed` 作用于不可选节点 | P1 | 通过（包级静态契约） |
+| TC-076-19 | 08 | TLS 证书/私钥不再显示「未选择」与提示，成功后显示文件名/语义化路径 | 静态源码与 SCSS | 检查 `SelectedFile.path`、`FILE_ROW_META`、NAS 分支 `entry.semanticPath`、上传分支 `file.name` | NAS 显示语义化路径、上传显示文件名；路径过长省略并悬停全称；NAS/上传行下无 PEM 说明与成对提示；沿用证书缺材料说明保留 | P1 | 通过（包级静态契约） |
+| TC-076-20 | 01–04 | 真实 NAS 全 Web 环境：刷新/重启、更多操作菜单、授权添加（NAS Web 独立页新标签打开系统授权页）、授权目录与 Web 参数展示 | 用户统一部署 10.1.12 后，fnOS 应用中心 iframe、NAS App、NAS Web 独立页、直连 DSH Web 端口分别打开 | 各环境执行刷新/重启；检查更多操作菜单及宿主桥条目；NAS Web 独立页点击添加授权观察新标签与回调；本地 `dsh web` 查看授权/Web 参数只读；Desktop 检查不显示刷新重启与自定义菜单；检查无整组「当前环境不支持」缺省页 | 全部符合需求；独立 `dsh web` 重启后按原参数恢复并自动刷新 | P0 | 待执行（等待用户统一部署） |
+| TC-076-21 | 05 | 真实 NAS 升级：用户自行安装的 `@tnnevol/*` 插件保留，内置清单插件更新 | 测试机 profile 装有清单外 `@tnnevol/dsh-opencode` 等与清单内 `@tnnevol/dsh-fnos`，升级到 10.1.12 | 应用中心升级；检查 profile `package.json` 与已安装插件；再安装/升级内置插件验证 | 清单外插件不再被卸载、仍可在插件列表看到；内置 `@tnnevol/dsh-fnos` 按新版本/归档更新；第三方插件保留 | P0 | 待执行（等待用户统一部署与升级验证） |
+
+> 边界说明：本轮用户明确要求「只完成任务，不要测试不要部署到 nas」。因此仅执行了包级单元测试/类型检查/构建静态验证，未做任何真机、浏览器、桌面或真实升级验证；以上为执行结果如实记录。
+
+## 测试执行结果
+
+| 范围 | 命令 | 结果 |
+| --- | --- | --- |
+| 插件单测 | `pnpm --filter @tnnevol/dsh-fnos test` | **74 文件 / 1113 条通过**（含新增 `web-config-routes.spec.ts` 9 条与 `web-actions`/`local-web-restart`/`web-actions-routes` 等；原有 1100 条更新为当前行为契约） |
+| 插件类型检查 | `pnpm --filter @tnnevol/dsh-fnos exec tsc -p tsconfig.json --noEmit` | 通过 |
+| 网关单测 | `pnpm --filter @tnnevol/fnos-gateway test` | **35 文件 / 257 条通过**（含 `web-restart.spec.ts` 4 条、`bundled-plugin-install.spec.ts` 17 条） |
+| 网关类型检查 | `pnpm --filter @tnnevol/fnos-gateway exec tsc -p tsconfig.json --noEmit` | 通过 |
+| 安装回调语法 | `bash -n apps/fn-deepseek-harness/cmd/install_callback` | 通过（输出 `SYNTAX_OK`） |
+| 插件构建 | `pnpm --filter @tnnevol/dsh-fnos build` | 通过；`lib/client.js` 约 5.36 MB、`lib/index.js` 约 349 KB，产物含 `web-config-routes`/`webConfigReadonlyHint`/`hideHeader`/`semi-tree-option-disabled` 等新实现 |
+| 网关应用构建 | `pnpm --filter @tnnevol/fnos-gateway build:app` | 通过；重新生成 `gateway-proxy.mjs` 与 `scripts/install-callback-helper.mjs`；产物不再含 `orphanOwnPlugins`/`danglingBundledOwnPlugins`/`remove_unsatisfiable_own_plugins` 等清理符号 |
+| 全仓检查 | `git diff --check` | 通过（无空白错误） |
+
+## Bug 记录
+
+| 编号 | 描述 | 状态 |
+| --- | --- | --- |
+| BUG-01 | 首版 `web-config-routes.ts` 在 `sources` 类型中直接写 `'runtime'` 与网关解析模型的来源枚举冲突，`tsc` 报 TS2322；改用插件契约的 `DshWebConfigSource` 记录运行时来源 | 已修复（类型检查通过） |
+| BUG-02 | 首版新增德语等语言包文案使用单引号且德国文案含 `fnOS` 子串，违反「非中文语言包统一用 Fygo」既有守卫；改为双引号与 `Fygo`/`DSH Web` 措辞 | 已修复（语言包守卫通过） |
+| BUG-03 | 旧静态测试断言 `hasBridge` 门控与网关直连地址，与新行为不符；已按新行为更新并补充只读/开放按钮/路径展示/嵌套/禁用光标用例 | 已修复（相关测试通过） |
+
+## 最终结论
+
+包级检查与本地构建全部通过，源码改动已按 FNOS-076 需求落地；**真实 NAS、真实浏览器与真实升级验收未执行**（用户要求本轮不测试、不部署），等待统一安排后补验并回填真机证据。任务状态保持 `in-review`，未推送到远端。

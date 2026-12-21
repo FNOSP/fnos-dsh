@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import { IconCopyOutlineRegular, IconDownloadOutlineRegular, IconEllipsisOutlineRegular, IconFolderOpenOutlineRegular, IconPaperPlaneOutlineRegular, IconRightUpOutlineRegular, Menu, writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconCopyOutlineRegular, IconDownloadOutlineRegular, IconEllipsisOutlineRegular, IconFolderOpenOutlineRegular, IconPaperPlaneOutlineRegular, IconRightUpOutlineRegular, Menu, isMobileDevice, writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
 import { DshEmpty, DshIconFolder, DshModal, DshToast, DshTooltip, DshTree } from '@tnnevol/dsh-semi-ui'
 import { FnosEmptyIllustration } from './FnosEmptyIllustration.tsx'
@@ -177,9 +177,9 @@ export function FnosSessionLogHeaderAction({ sessionId, exportToComputer, useSes
     结构也对齐官方：第一项是「下载 Session 日志」，本插件额外提供的两种落点
     （电脑 / NAS）挂在它的子菜单里，而不是平铺成两个同级项；第二项是反馈。
 
-    「导出到 NAS」需要宿主桥（走 `openFileManager` 让用户挑目录），NAS Web
-    独立页与非网关环境没有宿主桥，因此该子项按统一环境能力隐藏——菜单本身
-    与「下载到电脑」照常可用。
+    「导出到 NAS」需要 fnOS 宿主桥与授权目录（宿主的导出路由依赖 fnOS 路径
+    授权），NAS Web 独立页与非网关环境没有宿主桥，因此该子项按统一环境能力
+    隐藏——菜单本身与「下载到电脑」照常可用。
     刷新与重启已移到侧栏底部的「飞牛 OS」下拉菜单：它们是应用级动作，不该和
     当前会话绑在一起。
   */
@@ -224,7 +224,8 @@ export function FnosSessionLogHeaderAction({ sessionId, exportToComputer, useSes
 
       - 两者都有 fnOS 宿主桥，`openFileManager` 由宿主 API 执行；
       - NAS Web 独立页没有宿主桥，`openFileManager` 必然失败；
-      - 非网关环境不是 fnOS，不显示 fnOS 入口。
+      - 非网关环境（含直连 DSH Web 端口与本地 `dsh web`）没有 fnOS 宿主桥，
+        不显示 fnOS 入口；菜单本身与复制、下载到电脑仍显示（FNOS-076）。
     */
     /*
       「在应用中打开」单独成一个单元：上下各一条分割线。
@@ -313,8 +314,14 @@ export function FnosSessionLogHeaderAction({ sessionId, exportToComputer, useSes
             悬停提示与官方「更多操作」一致：官方那个触发器是
             `Tooltip(label, side=bottom, align=end, portal)` 包着的图标按钮。
             这里用共享半包层的 `DshTooltip` 达到同样效果。
+            移动端没有悬停态，按设备判定禁用气泡（`condition` 同时阻断
+            悬停与聚焦触发）；`aria-label` 仍提供可访问名称，按钮点击不变。
           */
-          <DshTooltip content={t('sessionLogMoreActions')} position="bottom">
+          <DshTooltip
+            content={t('sessionLogMoreActions')}
+            position="bottom"
+            condition={!isMobileDevice()}
+          >
             <button
               type="button"
               className="dsh-fnos-session-log-button"

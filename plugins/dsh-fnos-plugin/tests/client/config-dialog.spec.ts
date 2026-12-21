@@ -972,62 +972,51 @@ describe('插件卡片：没有自备图标时用官方默认图形', () => {
     expect(SCSS_ALL).toMatch(/\.dsh-fnos-card-logo--default \{[\s\S]{0,200}display: inline-flex/u)
   })
 
-  it('只有授权目录按环境给缺省页且仅限非网关托管的本地环境，其余分组照常渲染', () => {
+  it('授权目录与 Web 参数在所有环境都渲染真实数据，不再出现「当前环境不支持」缺省页', () => {
     /*
-      四个分组的实际依赖不同：
-
-      | 分组 | 数据来源 | 本地可用 |
-      | --- | --- | --- |
-      | 授权目录 | fnOS 网关下的 Host 路由（列表/取消授权）；宿主桥只影响授权与打开 | 仅网关托管时（独立 Web 可用，本地 dsh web 不可用） |
-      | 插件管理 | 插件自己的网关代理路由 | 是 |
-      | 运行 | 插件自己的 runtime-status 路由 | 是 |
-      | 日志 | 插件自己的 runtime-logs 路由 | 是 |
-
-      所以不能按环境整体屏蔽，也不能按宿主桥屏蔽授权目录整块：独立 Web
-      （网关托管、无宿主桥）下授权列表与取消授权仍由 Host 路由提供，卡片要照常
-      渲染，只有「添加授权」与「打开目录」这类必须宿主桥的入口由卡片按能力隐藏。
+      FNOS-076：非网关环境（直连 DSH Web 端口、本地 dsh web）也能读取授权目录数据与
+      Web 参数实时值；授权目录的管理按钮由卡片/选择器按网关判据隐藏，Web 参数在
+      无网关时显示只读提示。飞牛设置分组不再按环境把整组替换成缺省页。
     */
     const dialog = readFileSync(new URL('../../src/components/FnosConfigDialog.tsx', import.meta.url), 'utf8')
-    // 只有 directories 分支带环境判据（按网关判据，不要求宿主桥）。
-    expect(dialog).toContain('const showsAuthorizedDirectories = isFnosGatewayEnvironment()')
-    expect(dialog).toMatch(/section === 'directories' && !showsAuthorizedDirectories/u)
-    expect(dialog).toMatch(/section === 'directories' && showsAuthorizedDirectories/u)
-    expect(dialog).not.toContain('HAS_FNOS_HOST_BRIDGE')
-    expect(dialog).toContain("import { isFnosGatewayEnvironment } from '../client/services/environment.ts'")
-    for (const section of ['plugins', 'runtime', 'logs']) {
+    const dialogCode = dialog.replace(/\/\*[\s\S]*?\*\//gu, '')
+    expect(dialogCode).not.toContain('isFnosGatewayEnvironment')
+    expect(dialogCode).not.toContain('showsAuthorizedDirectories')
+    expect(dialogCode).not.toContain('DshEmpty')
+    expect(dialogCode).not.toContain('FnosEmptyIllustration')
+    expect(dialogCode).toContain("section === 'directories' ? <AuthorizedDirectoriesCard t={t} /> : null")
+    for (const section of ['plugins', 'web', 'runtime', 'logs']) {
       expect(dialog).toContain(`section === '${section}' ? <`)
-      // 这三个分组不得带任何环境判据。
-      expect(dialog).not.toMatch(new RegExp(`section === '${section}'[^?]*fnosHostBridgeAvailable`, 'u'))
+      // 这些分组不得带任何环境判据。
+      expect(dialog).not.toMatch(new RegExp(`section === '${section}'[^?]*isFnosGatewayEnvironment`, 'u'))
     }
-    // 缺省页用自绘插画，不用组件库自带。
-    expect(dialog).toContain('FnosEmptyIllustration')
-    expect(dialog).not.toContain('DshSemiIllustrations')
+    // 不再残留「当前环境不支持」之类的整组缺省页入口。
+    expect(dialogCode).not.toContain("t('configEmptyTitle')")
   })
 
-  it('独立 Web：授权卡片照常渲染，只隐藏不可操作的入口', () => {
+  it('授权管理按钮只在网关环境显示：卡片与选择器同口径，独立 Web 不依赖宿主桥', () => {
     /*
-      FNOS-072 真机反馈：独立 Web 下只是无法授权与打开 NAS 目录，授权列表渲染与
-      取消授权（走 Host 路由）是正常的。按宿主桥把整块换成缺省页属于过度屏蔽。
+      FNOS-076：所有授权目录的管理按钮（添加授权、刷新、取消授权、右键菜单）只在
+      网关环境显示；独立 Web 没有宿主桥但有网关 base，NAS Web 的添加授权改走
+      openURL 新标签页打开系统授权页。非网关只展示目录数据。
     */
     const dialog = readFileSync(new URL('../../src/components/FnosConfigDialog.tsx', import.meta.url), 'utf8')
-    expect(dialog).toContain("import { isFnosGatewayEnvironment } from '../client/services/environment.ts'")
     expect(dialog).not.toContain('HAS_FNOS_HOST_BRIDGE')
     const env = readFileSync(new URL('../../src/client/services/environment.ts', import.meta.url), 'utf8')
     expect(env).toContain("return environment === 'nas-iframe' || environment === 'nas-app'")
+    expect(env).toContain("export function showsFnosFileManagerEntry")
 
     const card = readFileSync(new URL('../../src/components/AuthorizedDirectoriesCard.tsx', import.meta.url), 'utf8')
-    // 「添加授权」只在宿主桥可用（NAS iframe 或 App）时出现，NAS Web 独立页隐藏。
-    expect(card).toContain('const hasBridge = hasFnosHostBridge(environment)')
-    expect(card).toMatch(/\{hasBridge \? \(\s*<DshTooltip content=\{t\('add'\)\}>/u)
-    // 取消授权与刷新不受宿主桥影响，仍照常渲染。
-    expect(card).toContain('onClick={() => { setPendingDeletePath(directory.path) }}')
-    expect(card).toContain('onClick={() => { void refresh() }}')
-    // 每行「打开」只在有宿主桥时显示（NAS Web 独立页不显示）。
+    expect(card).toContain('const showsAuthorizedActions = isFnosGatewayEnvironment()')
+    expect(card).not.toContain('const hasBridge = hasFnosHostBridge(environment)')
+    expect(card).toContain('{showsAuthorizedActions ? (')
+    // 每行「打开」只在有宿主桥时显示（NAS Web 独立页与非网关不显示）。
     expect(card).toContain('{showsFileManagerEntry && (')
 
     const picker = readFileSync(new URL('../../src/components/FnosAuthorizedPicker.tsx', import.meta.url), 'utf8')
-    expect(picker).toContain('const hasBridge = hasFnosHostBridge(environment)')
-    expect(picker).toContain('{showAuthorizeButton && hasBridge ? (')
+    expect(picker).not.toContain('const hasBridge = hasFnosHostBridge(environment)')
+    expect(picker).toContain('const allowsContextMenu = allowContextMenu && canManageDirectories')
+    expect(picker).toContain('{showAuthorizeButton && canManageDirectories ? (')
   })
 
   it('渲染阻塞用缺省页，交互失败用 Toast', () => {

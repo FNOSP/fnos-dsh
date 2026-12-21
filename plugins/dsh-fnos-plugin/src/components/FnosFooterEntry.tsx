@@ -42,6 +42,11 @@ export interface FnosFooterEntryProps {
   /** 侧栏是否为展开态（折叠时只显示图标）。 */
   readonly wide: boolean
   readonly t: Translate
+  /**
+   * 是否 DSH Web 运行时。刷新与重启只接管 Web 页面与 DSH Web 进程；DSH Desktop
+   * 由 Electron 壳管理自己的 Host，不在此处提供这两个动作。
+   */
+  readonly webRuntime?: boolean
 }
 
 /**
@@ -54,9 +59,10 @@ export interface FnosFooterEntryProps {
  * @param props - 组合后的 props。
  * @param props.wide - 侧栏是否展开。
  * @param props.t - 翻译函数。
+ * @param props.webRuntime - 是否 DSH Web 运行时（Desktop 不显示刷新/重启）。
  * @returns 入口按钮与其下拉菜单。
  */
-export function FnosFooterEntry({ wide, t }: FnosFooterEntryProps): React.ReactNode {
+export function FnosFooterEntry({ wide, t, webRuntime = true }: FnosFooterEntryProps): React.ReactNode {
   /*
     快捷键提示要显示用户真按得到的键：macOS 是 `⌘ ,`，其余是 `Ctrl ,`。
     写死其中一个，另一半用户照着按却没反应。
@@ -69,7 +75,7 @@ export function FnosFooterEntry({ wide, t }: FnosFooterEntryProps): React.ReactN
   const [restarting, setRestarting] = useState(false)
   const [restartFailed, setRestartFailed] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
-  const actions = getFnosWebActions()
+  const actions = webRuntime ? getFnosWebActions() : undefined
 
   const dismiss = useCallback(() => { setOpen(false) }, [])
 
@@ -80,7 +86,7 @@ export function FnosFooterEntry({ wide, t }: FnosFooterEntryProps): React.ReactN
   }, [dismiss])
 
   const restart = useCallback(async (): Promise<void> => {
-    if (actions.restart === undefined) return
+    if (actions === undefined) return
     setRestarting(true)
     setRestartFailed(false)
     dismiss()
@@ -144,23 +150,26 @@ export function FnosFooterEntry({ wide, t }: FnosFooterEntryProps): React.ReactN
       >
         {t('configDialogTitle')}
       </MenuItemButton>
-      {/* 刷新与重启只在应用网关下提供：本地开发既不经过网关，也没有可重启的进程。 */}
-      {actions.refresh !== undefined && (
-        <MenuItemButton
-          icon={<IconifyIcon name="lucide:refresh-cw" />}
-          onSelect={() => { dismiss(); actions.refresh?.() }}
-        >
-          {t('refresh')}
-        </MenuItemButton>
-      )}
-      {actions.restart !== undefined && (
-        <MenuItemButton
-          icon={<IconifyIcon name="lucide:power" />}
-          disabled={restarting}
-          onSelect={() => { void restart() }}
-        >
-          {restartLabel}
-        </MenuItemButton>
+      {/*
+        刷新与重启在所有 DSH Web 环境（网关托管与独立 dsh web）提供，菜单项
+        本身不再按环境判据增删；DSH Desktop 的 Host 由应用壳管理，不显示这两项。
+      */}
+      {actions !== undefined && (
+        <>
+          <MenuItemButton
+            icon={<IconifyIcon name="lucide:refresh-cw" />}
+            onSelect={() => { dismiss(); actions.refresh() }}
+          >
+            {t('refresh')}
+          </MenuItemButton>
+          <MenuItemButton
+            icon={<IconifyIcon name="lucide:power" />}
+            disabled={restarting}
+            onSelect={() => { void restart() }}
+          >
+            {restartLabel}
+          </MenuItemButton>
+        </>
       )}
     </Menu>
   )

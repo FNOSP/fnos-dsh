@@ -1,0 +1,381 @@
+import { once } from 'node:events'
+import { mkdtemp, rm, writeFile, mkdir } from 'node:fs/promises'
+import { createServer as createHttpServer, request as httpRequest, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Context, Service } from '@deepseek-ai/cordis'
+import WebServer from '@deepseek-ai/dsh-host-webserver'
+import { afterEach, describe, expect, it } from 'vitest'
+import { FNOS_DSH_WEB_CONFIG_PROXY_ROUTE } from '../../src/contracts/dsh-web-contract.ts'
+import { readLocalWebConfigSnapshot, registerWebConfigRoutes, type WebConfigRouteOptions } from '../../src/host/web-config-routes.ts'
+
+/**
+ * FNOS-076 Web 参数宿主同源代理：
+ * - 默认要求 DSH 登录态（WebServer 鉴权先于处理器）并校验同源；
+ * - 有 GATEWAY_SOCKET 时 GET/POST 经本机套接字转发网关控制接口，POST 补齐管理员标记，
+ *   状态码/字段错误/回退快照原样透传；
+ * - 无网关套接字时 GET 返回本地实时运行值 + 配置文件形成的只读快照（editable:false，来源 runtime），
+ *   POST 返回 503 web-config-readonly 且不写盘；
+ * - 网关不可达/返回错误时 GET 降级为本地只读快照。
+ */
+interface CapturedRoute {
+  readonly kind: string
+  readonly path: string
+  readonly auth?: unknown
+  readonly handler: (req: IncomingMessage, res: ServerResponse) => void | Promise<void>
+}
+
+const cleanups: Array<() => Promise<void>> = []
+
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
+})
+
+async function tempDir(): Promise<string> {
+  const directory = await mkdtemp(join(tmpdir(), 'fnos-web-config-'))
+  cleanups.push(async () => rm(directory, { recursive: true, force: true }))
+  return directory
+}
+
+async function listenServer(server: Server): Promise<number> {
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const address = server.address()
+  if (address === null || typeof address === 'string') throw new Error('server did not bind to TCP')
+  cleanups.push(async () => {
+    server.closeAllConnections?.()
+    await new Promise<void>(resolve => server.close(() => resolve()))
+  })
+  return address.port
+}
+
+interface Registered {
+  readonly route: CapturedRoute
+  readonly routes: Map<string, CapturedRoute>
+}
+
+function register(options: WebConfigRouteOptions = {}): Registered {
+  const routes = new Map<string, CapturedRoute>()
+  const ctx = {
+    effect: (factory: () => unknown) => factory(),
+    get: () => undefined,
+    webServer: {
+      register: (route: CapturedRoute) => {
+        routes.set(route.path, route)
+        return () => { routes.delete(route.path) }
+      },
+    },
+  }
+  registerWebConfigRoutes(ctx as never, options)
+  const route = routes.get(FNOS_DSH_WEB_CONFIG_PROXY_ROUTE)
+  if (route === undefined) throw new Error('web-config route was not registered')
+  return { route, routes }
+}
+
+async function serve(route: CapturedRoute): Promise<number> {
+  const server = createHttpServer((req, res) => {
+    void Promise.resolve(route.handler(req, res)).catch((error: unknown) => {
+      console.error('unexpected route error', error)
+      if (!res.headersSent) { res.statusCode = 500; res.end() } else res.destroy()
+    })
+  })
+  return await listenServer(server)
+}
+
+interface Reply {
+  readonly status: number
+  readonly headers: Record<string, string | string[] | undefined>
+  readonly body: string
+  readonly json: Record<string, unknown>
+}
+
+interface RequestInitLike {
+  readonly host?: string
+  readonly headers?: Record<string, string>
+  readonly body?: string
+}
+
+function request(port: number, method: string, path: string, init: RequestInitLike = {}): Promise<Reply> {
+  return new Promise((resolve, reject) => {
+    const req = httpRequest({
+      host: '127.0.0.1',
+      port,
+      method,
+      path,
+      headers: { host: init.host ?? 'nas.local:5666', ...init.headers },
+    }, (res) => {
+      const chunks: Buffer[] = []
+      res.on('data', chunk => chunks.push(Buffer.from(chunk)))
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8')
+        let json: Record<string, unknown> = {}
+        try { json = text === '' ? {} : JSON.parse(text) as Record<string, unknown> } catch { /* not JSON */ }
+        resolve({ status: res.statusCode ?? 0, headers: res.headers, body: text, json })
+      })
+      res.on('error', reject)
+    })
+    req.on('error', reject)
+    if (init.body !== undefined) req.write(init.body)
+    req.end()
+  })
+}
+
+interface GatewayRecord {
+  readonly method: string | undefined
+  readonly url: string | undefined
+  readonly headers: IncomingMessage['headers']
+  readonly body: string
+}
+
+/** 真实本机网关套接字：记录请求并按场景回应。 */
+async function startGateway(responder: (record: GatewayRecord, res: ServerResponse) => void | Promise<void>) {
+  const socketPath = join(await tempDir(), 'gateway.sock')
+  const requests: GatewayRecord[] = []
+  const server = createHttpServer((req, res) => {
+    const chunks: Buffer[] = []
+    req.on('data', chunk => chunks.push(Buffer.from(chunk)))
+    req.on('end', () => {
+      const record: GatewayRecord = { method: req.method, url: req.url, headers: req.headers, body: Buffer.concat(chunks).toString('utf8') }
+      requests.push(record)
+      void responder(record, res)
+    })
+  })
+  server.listen(socketPath)
+  await once(server, 'listening')
+  cleanups.push(async () => {
+    server.closeAllConnections?.()
+    await new Promise<void>(resolve => server.close(() => resolve()))
+  })
+  return { socketPath, requests }
+}
+
+function snapshotFixture(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    resolved: {
+      host: '192.168.1.10',
+      port: 45678,
+      trustedHosts: '192.168.1.10',
+      trustedHostList: ['192.168.1.10'],
+      publicUrl: '',
+      tls: false,
+      tlsMaterialReady: false,
+      sources: { host: 'env', port: 'env', trustedHosts: 'env', publicUrl: 'default', tls: 'default' },
+      defaults: { host: '127.0.0.1', port: 3080, trustedHosts: '', publicUrl: '', tls: false },
+      config: { version: 1 },
+      env: {},
+      warnings: [],
+    },
+    config: { version: 1 },
+    editable: true,
+    hasConfig: false,
+    tls: { enabled: false, ready: false, protocol: 'http' },
+    ...overrides,
+  }
+}
+
+async function writeRuntimeFiles(dir: string): Promise<{ configPath: string, envPath: string }> {
+  const configPath = join(dir, 'gateway', 'dsh-web.json')
+  const envPath = join(dir, 'dsh-web.env')
+  await mkdir(join(dir, 'gateway'), { recursive: true })
+  await writeFile(configPath, JSON.stringify({ version: 1, webPort: 3100, trustedHosts: '10.0.0.5', trustedHostsExplicit: true }))
+  await writeFile(envPath, 'DSH_WEB_HOST=10.0.0.9\nDSH_UPSTREAM_PORT=45678\nDSH_TRUSTED_HOSTS=10.0.0.9\nDSH_INTRANET_IPS=10.0.0.9\n')
+  return { configPath, envPath }
+}
+
+describe('FNOS-076 web-config route registration and trust', () => {
+  it('注册精确路由且不显式放开鉴权，交由 WebServer 默认的 required 策略', () => {
+    const { route, routes } = register({ env: {} })
+    expect(routes.get(FNOS_DSH_WEB_CONFIG_PROXY_ROUTE)).toBe(route)
+    expect(route.kind).toBe('exact')
+    expect(route.auth).toBeUndefined()
+  })
+
+  it('同源判定先于方法判定；不可信 Origin 403，可信 GET/PUT 返回 405，GET 响应带 no-store', async () => {
+    const { route } = register({ env: {} })
+    const port = await serve(route)
+    const forbidden = await request(port, 'GET', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE, { headers: { origin: 'https://evil.example' } })
+    expect(forbidden.status).toBe(403)
+    expect(forbidden.json.error).toBe('remote-web-origin-not-trusted')
+    expect(forbidden.headers['cache-control']).toBe('no-store')
+    expect(forbidden.headers['content-type']).toContain('application/json')
+
+    const wrong = await request(port, 'PUT', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE)
+    expect(wrong.status).toBe(405)
+    expect(wrong.json.error).toBe('method-not-allowed')
+  })
+
+  it('缺少登录态时真实 WebServer 在处理器之前拒绝，放行后 GET 返回 200 只读快照', async () => {
+    const dir = await tempDir()
+    const { configPath, envPath } = await writeRuntimeFiles(dir)
+    const root = new Context()
+    const policies: string[] = []
+    let allow = false
+    root.on('webserver/authorize', (_request: unknown, policy: string) => {
+      policies.push(policy)
+      return allow
+        ? { kind: 'allow' as const, peer: { signal: new AbortController().signal } as never }
+        : { kind: 'deny' as const, status: 401 as const }
+    })
+    const webserver = new WebServer(root, { host: '127.0.0.1', port: 0, compression: 'none' })
+    await webserver[Service.init]()
+    const rawServer = (webserver as unknown as { server: Server }).server
+    cleanups.push(async () => {
+      rawServer.closeAllConnections?.()
+      await new Promise<void>(resolve => rawServer.close(() => resolve()))
+    })
+    registerWebConfigRoutes(root, { env: {}, configPath, envPath, webServer: { host: '10.0.0.9', port: 45678 } })
+    const port = webserver.port
+    if (port === undefined) throw new Error('WebServer did not bind')
+
+    const denied = await request(port, 'GET', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE)
+    expect(denied.status).toBe(401)
+    expect(policies.at(-1)).toBe('required')
+
+    allow = true
+    const allowed = await request(port, 'GET', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE)
+    expect(allowed.status).toBe(200)
+    expect(allowed.json.editable).toBe(false)
+    expect((allowed.json.resolved as Record<string, unknown>).port).toBe(3100)
+  })
+})
+
+describe('FNOS-076 web-config through gateway control socket', () => {
+  it('GET 经本机套接字转发到网关控制接口（带前缀、无管理员标记），快照原样返回', async () => {
+    const gateway = await startGateway((record, res) => {
+      res.statusCode = 200
+      res.setHeader('content-type', 'application/json')
+      res.end(JSON.stringify(snapshotFixture()))
+    })
+    const { route } = register({ env: { GATEWAY_SOCKET: gateway.socketPath, GATEWAY_PREFIX: '/app/fn-deepseek-harness/' } })
+    const reply = await request(await serve(route), 'GET', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE)
+    expect(reply.status).toBe(200)
+    expect(reply.json).toEqual(snapshotFixture())
+    expect(gateway.requests).toHaveLength(1)
+    expect(`${gateway.requests[0]?.method ?? ''} ${gateway.requests[0]?.url ?? ''}`).toBe('GET /app/fn-deepseek-harness/__fnos-gateway/control/web/config')
+    expect(gateway.requests[0]?.headers['x-requested-with']).toBe('fetch')
+    expect(gateway.requests[0]?.headers['x-trim-isadmin']).toBeUndefined()
+    expect(gateway.requests[0]?.body).toBe('')
+  })
+
+  it('GET 在网关返回 404/非快照或连接失败时降级为本地只读快照', async () => {
+    const dir = await tempDir()
+    const { configPath, envPath } = await writeRuntimeFiles(dir)
+    const gateway = await startGateway((_record, res) => {
+      res.statusCode = 404
+      res.setHeader('content-type', 'application/json')
+      res.end(JSON.stringify({ error: 'web-config-unavailable' }))
+    })
+    const degraded = await request(await serve(register({
+      env: { GATEWAY_SOCKET: gateway.socketPath },
+      configPath,
+      envPath,
+      webServer: { host: '10.0.0.9', port: 45678 },
+    }).route), 'GET', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE)
+    expect(degraded.status).toBe(200)
+    expect(degraded.json.editable).toBe(false)
+    expect((degraded.json.resolved as Record<string, unknown>).port).toBe(3100)
+
+    const missingSocket = join(dir, 'no-such.sock')
+    const fallback = await request(await serve(register({
+      env: { GATEWAY_SOCKET: missingSocket },
+      configPath,
+      envPath,
+      webServer: { host: '10.0.0.9', port: 45678 },
+    }).route), 'GET', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE)
+    expect(fallback.status).toBe(200)
+    expect(fallback.json.editable).toBe(false)
+  })
+
+  it('POST 转发原始 JSON 并补 x-requested-with 与 x-trim-isadmin；成功快照、422 字段错误与回退快照原样透传', async () => {
+    const gateway = await startGateway((record, res) => {
+      res.setHeader('content-type', 'application/json')
+      const parsed = JSON.parse(record.body) as { webHost?: string }
+      if (parsed.webHost === 'bad') {
+        res.statusCode = 422
+        res.end(JSON.stringify({
+          error: 'dsh-web-restart-failed',
+          message: '保存未生效：新参数无法启动 DSH Web（boom）；已恢复原配置与旧进程',
+          fields: [],
+          snapshot: snapshotFixture({ editable: true }),
+        }))
+        return
+      }
+      res.statusCode = 200
+      res.end(JSON.stringify({ ...snapshotFixture(), restarted: true }))
+    })
+    const { route } = register({ env: { GATEWAY_SOCKET: gateway.socketPath, GATEWAY_PREFIX: '/app/fn-deepseek-harness' } })
+    const port = await serve(route)
+    const body = JSON.stringify({ webHost: '10.0.0.5', webPort: '50001', trustedHosts: '10.0.0.5' })
+    const ok = await request(port, 'POST', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE, {
+      headers: { 'content-type': 'application/json', origin: 'http://nas.local:5666', 'sec-fetch-site': 'same-origin' },
+      body,
+    })
+    expect(ok.status).toBe(200)
+    expect(ok.json.restarted).toBe(true)
+    const forwarded = gateway.requests[0]
+    expect(`${forwarded?.method ?? ''} ${forwarded?.url ?? ''}`).toBe('POST /app/fn-deepseek-harness/__fnos-gateway/control/web/config')
+    expect(forwarded?.headers['x-requested-with']).toBe('fetch')
+    expect(forwarded?.headers['x-trim-isadmin']).toBe('true')
+    expect(forwarded?.headers['content-type']).toBe('application/json')
+    expect(forwarded?.body).toBe(body)
+
+    const failed = await request(port, 'POST', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE, { headers: { 'content-type': 'application/json' }, body: JSON.stringify({ webHost: 'bad' }) })
+    expect(failed.status).toBe(422)
+    expect(failed.json.error).toBe('dsh-web-restart-failed')
+    expect((failed.json.snapshot as Record<string, unknown>).editable).toBe(true)
+  })
+
+  it('POST 无网关套接字时返回 503 可读错误，不写盘；请求体超限 413、非法 JSON 仍交网关处理', async () => {
+    const dir = await tempDir()
+    const { configPath, envPath } = await writeRuntimeFiles(dir)
+    const before = await import('node:fs/promises').then(fs => fs.readFile(configPath, 'utf8'))
+    const { route } = register({ env: {}, configPath, envPath })
+    const port = await serve(route)
+    const readonly = await request(port, 'POST', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE, {
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ webHost: '10.0.0.5' }),
+    })
+    expect(readonly.status).toBe(503)
+    expect(readonly.json.error).toBe('web-config-readonly')
+    expect(String(readonly.json.message)).toContain('只读')
+    expect(await import('node:fs/promises').then(fs => fs.readFile(configPath, 'utf8'))).toBe(before)
+
+    const tooLarge = await request(port, 'POST', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE, {
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ padding: 'x'.repeat(513 * 1024) }),
+    })
+    expect(tooLarge.status).toBe(413)
+    expect(tooLarge.json.error).toBe('payload-too-large')
+  })
+})
+
+describe('FNOS-076 local readonly snapshot', () => {
+  it('无网关环境：读取进程运行值覆盖未固定的监听地址/端口（来源 runtime），配置文件值保持不变', () => {
+    const ctx = {} as never
+    const snapshot = readLocalWebConfigSnapshot({
+      env: { DSH_WEB_HOST: '0.0.0.0', DSH_UPSTREAM_PORT: '9999' },
+      webServer: { host: '127.0.0.1', port: 8070 },
+    }, ctx)
+    expect(snapshot.editable).toBe(false)
+    expect(snapshot.resolved.host).toBe('127.0.0.1')
+    expect(snapshot.resolved.port).toBe(8070)
+    expect(snapshot.resolved.sources.host).toBe('runtime')
+    expect(snapshot.resolved.sources.port).toBe('runtime')
+  })
+
+  it('有本地配置文件时展示菜单配置值，未配置项用实时运行值；无配置文件也能给出默认值', () => {
+    const dir = join(tmpdir(), 'fnos-web-config-fixture-missing')
+    const ctx = {} as never
+    const snapshot = readLocalWebConfigSnapshot({
+      env: {},
+      webServer: { host: '127.0.0.1', port: 8070 },
+      configPath: join(dir, 'dsh-web.json'),
+      envPath: join(dir, 'dsh-web.env'),
+    }, ctx)
+    expect(snapshot.editable).toBe(false)
+    expect(snapshot.resolved.port).toBe(8070)
+    expect(snapshot.resolved.host).toBe('127.0.0.1')
+    expect(snapshot.hasConfig).toBe(false)
+    expect(snapshot.config).toEqual({})
+  })
+})

@@ -65,8 +65,11 @@ describe('FNOS-069 Web 参数菜单静态契约', () => {
     expect(CARD).toContain('notifyFailure')
     expect(CARD).toContain("requestAuthorizedFileRead")
     // FNOS-072：上传改用共享 DshUpload，不再有原生 file input。
-    expect(CARD).toContain("accept={TLS_CERT_ACCEPT}")
-    expect(CARD).toContain("accept={TLS_KEY_ACCEPT}")
+    // FNOS-076：证书/私钥两行共用 FILE_ROW_META，分别带各自的后缀 accept。
+    expect(CARD).toContain('FILE_ROW_META')
+    expect(CARD).toContain("accept: TLS_CERT_ACCEPT")
+    expect(CARD).toContain("accept: TLS_KEY_ACCEPT")
+    expect(CARD).toContain('accept={meta.accept}')
     expect(CARD).not.toContain('<input')
     expect(CARD).not.toContain('type="file"')
     // 证书/私钥选择 NAS 文件使用新选择器：仅文件、单选、无右键菜单。
@@ -152,7 +155,8 @@ describe('FNOS-069 Web 参数客户端调用', () => {
     expect(value.resolved.host).toBe('192.168.1.10')
     expect(value.resolved.sources.host).toBe('env')
     const [url, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit]
-    expect(url).toContain('/__fnos-gateway/control/web/config')
+    // FNOS-076：非网关页面走宿主同源代理；网关环境仍直连网关控制接口（见 dshWebConfigRequestUrl 用例）。
+    expect(url).toBe('/plugins/dsh-fnos/web-config')
     expect(init.method).toBe('GET')
     expect(init.credentials).toBe('same-origin')
   })
@@ -163,7 +167,7 @@ describe('FNOS-069 Web 参数客户端调用', () => {
     const saved = await saveDshWebConfig({ webHost: '10.0.0.5', webPort: '50001', trustedHosts: '10.0.0.5' })
     expect(saved.resolved.host).toBe('10.0.0.5')
     const [url, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit]
-    expect(url).toContain('/__fnos-gateway/control/web/config')
+    expect(url).toBe('/plugins/dsh-fnos/web-config')
     expect(init.method).toBe('POST')
     const headers = init.headers as Record<string, string>
     expect(headers['x-requested-with']).toBe('fetch')
@@ -310,13 +314,21 @@ describe('FNOS-072 选择器组件、工作区入口与 Docker 可信地址过�
     expect(PICKER).toContain('onSelect?.({ path: entry.path')
     expect(PICKER).toContain('applySelectable')
     expect(PICKER).toContain('isPickerEntrySelectable')
-    // 授权按钮默认显示：只有显式 showAuthorizeButton 且宿主桥可用（NAS Web 无桥）时才渲染。
-    expect(PICKER).toContain('{showAuthorizeButton && hasBridge ? (')
-    expect(PICKER).toContain('独立 Web 下隐藏不可操作的入口')
-    // 关闭右键时不传 onContextMenu 且不挂长按监听。
-    expect(PICKER).toContain('...(allowContextMenu ? { onContextMenu: handleContextMenu } : {})')
-    expect(PICKER).toContain('if (!allowContextMenu) return')
+    // FNOS-076：授权按钮只在网关环境（含无宿主桥的 NAS Web 独立页）显示，非网关隐藏。
+    expect(PICKER).toContain('const canManageDirectories = isFnosGatewayEnvironment()')
+    expect(PICKER).toContain('{showAuthorizeButton && canManageDirectories ? (')
+    // 关闭右键或非网关时不传 onContextMenu 且不挂长按监听。
+    expect(PICKER).toContain('const allowsContextMenu = allowContextMenu && canManageDirectories')
+    expect(PICKER).toContain('{...(allowsContextMenu ? { onContextMenu: handleContextMenu } : {})}')
+    expect(PICKER).toContain('if (!allowsContextMenu) return')
     expect(PICKER).toContain("if (environment !== 'nas-app') return")
+    // FNOS-076：嵌套使用 props 隐藏外层投影与标题栏。
+    expect(PICKER).toContain('hideShadow?: boolean')
+    expect(PICKER).toContain('hideHeader?: boolean')
+    expect(PICKER).toContain('hideShadow = false')
+    expect(PICKER).toContain('hideHeader = false')
+    expect(PICKER).toContain("hideShadow ? 'dsh-fnos-picker--flat' : undefined")
+    expect(PICKER).toContain('{hideHeader ? null : (')
   })
 
   it('选择类型与后缀的 disabled 规则：纯函数行为与规则完整', async () => {
@@ -408,5 +420,66 @@ describe('FNOS-072 选择器组件、工作区入口与 Docker 可信地址过�
       expect(content, suffix).toContain('webConfigTlsSourceOff:')
       expect(content, suffix).toContain('webConfigTlsSourceKeep:')
     }
+  })
+})
+
+describe('FNOS-076 Web 参数全环境读取与只读提示', () => {
+  it('请求地址按环境切换：网关直连控制接口，非网关走宿主代理', async () => {
+    const { dshWebConfigRequestUrl } = await import('../../src/client/services/web-config-client.ts')
+    expect(dshWebConfigRequestUrl(true)).toBe('/__fnos-gateway/control/web/config')
+    expect(dshWebConfigRequestUrl(false)).toBe('/plugins/dsh-fnos/web-config')
+  })
+
+  it('卡片在只读环境显示只读提示，来源含 runtime，保存/恢复/放弃仍按 editable 禁用', () => {
+    expect(CARD).toContain("runtime: 'webConfigSourceRuntime'")
+    expect(CARD).toContain("t('webConfigReadonlyHint')")
+    expect(CARD).toContain('editable ? null : (')
+    for (const key of ['webConfigReadonlyHint', 'webConfigSourceRuntime']) {
+      expect(EN, key).toContain(`${key}:`)
+    }
+    for (const suffix of ['de', 'es', 'fr', 'it', 'ja', 'ko', 'ru']) {
+      const content = readFileSync(new URL(`../../src/client/locales.${suffix}.ts`, import.meta.url), 'utf8')
+      for (const key of ['webConfigReadonlyHint', 'webConfigSourceRuntime']) {
+        expect(content, `${suffix}:${key}`).toContain(`${key}:`)
+      }
+    }
+    expect(EN).toContain('webConfigReadonlyHint: "只读预览')
+    expect(EN).toContain('webConfigSourceRuntime: "实时运行值"')
+  })
+
+  it('上传/选择后显示文件路径：NAS 用语义化路径，上传用文件名，不再显示「未选择」或多余提示', () => {
+    expect(CARD).toContain('entry.semanticPath || result.name')
+    expect(CARD).toContain('setCert({ path: shownPath, content: result.content })')
+    expect(CARD).toContain('setKey({ path: shownPath, content: result.content })')
+    expect(CARD).toContain('setCert({ path: file.name, content })')
+    expect(CARD).toContain('dsh-fnos-webconfig-file-path')
+    expect(CARD).toContain('selectedFile === undefined ? null : (')
+    expect(CARD).not.toContain("t('webConfigTlsNotSelected')")
+    // 红框区域的提示文案（PEM 说明与成对提示）不再渲染。
+    expect(CARD).not.toContain("t('webConfigTlsNeedPair')")
+    expect(CARD).not.toContain('webConfigTlsNeedPair')
+    // webConfigTlsHint 仍用于「沿用已安装证书」缺材料时的说明；红框区域（NAS/上传行下方）不再渲染它。
+    // 「沿用已安装证书」缺材料时仍用 webConfigTlsHint 说明；NAS/上传来源下不再出现提示。
+    const nasRows = CARD.slice(CARD.indexOf('className="dsh-fnos-webconfig-files"'), CARD.indexOf('dsh-fnos-webconfig-actions'))
+    expect(nasRows).not.toContain('webConfigTlsHint')
+    expect(nasRows).not.toContain('webConfigTlsNeedPair')
+    expect(nasRows).not.toContain('webConfigTlsNotSelected')
+    expect(CARD).not.toContain('dsh-fnos-webconfig-tls-warn')
+    for (const cls of ['dsh-fnos-webconfig-file-path', 'dsh-fnos-webconfig-readonly']) {
+      expect(SCSS, cls).toContain(`.${cls}`)
+    }
+    // 嵌套在弹框内的证据选择器去掉外层阴影与标题栏。
+    expect(CARD).toContain('hideShadow')
+    expect(CARD).toContain('hideHeader')
+    expect(SCSS).toContain('.dsh-fnos-picker--flat')
+  })
+
+  it('不可选节点有禁用光标；工作区入口右键（button=2）不被 preventDefault 拦住', () => {
+    expect(SCSS).toMatch(/\.semi-tree-option\.semi-tree-option-disabled\s*\{\s*cursor:\s*not-allowed;/u)
+    const workspace = readFileSync(new URL('../../src/client/shortcuts/workspace-authorized-shortcut.ts', import.meta.url), 'utf8')
+    expect(workspace).toContain('if (event.button !== 0) return')
+    const style = workspace.slice(workspace.indexOf('onMouseDown'), workspace.indexOf('onMouseDown') + 500)
+    expect(style.indexOf('event.button !== 0')).toBeLessThan(style.indexOf('event.preventDefault()'))
+    expect(workspace).toContain("allowContextMenu: true")
   })
 })

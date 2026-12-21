@@ -215,8 +215,14 @@ describe('dsh-fnos package contract', () => {
     expect(headerAction).not.toContain("id: 'restart'")
     expect(headerAction).not.toContain('__fnos-gateway/control/web/restart')
     const webActions = await readFile(new URL('../../src/client/services/web-actions.ts', import.meta.url), 'utf8')
-    expect(webActions).toContain('/__fnos-gateway/control/web/restart')
+    // FNOS-076：全环境动作不再从浏览器直打网关控制地址，统一走受登录态保护的宿主同源路由。
+    expect(webActions).not.toContain('__fnos-gateway/control/web/restart')
+    expect(webActions).toContain('FNOS_WEB_RESTART_ROUTE')
+    expect(webActions).toContain('restartFnosWeb')
     expect(webActions).toContain('location.reload()')
+    const contract = await readFile(new URL('../../src/contracts/web-actions-contract.ts', import.meta.url), 'utf8')
+    expect(contract).toContain("FNOS_WEB_RESTART_ROUTE = '/plugins/dsh-fnos/web-actions/restart'")
+    expect(contract).toContain('FnosWebRestartResponse')
     const refreshShortcut = await readFile(new URL('../../src/client/shortcuts/browser-refresh-shortcut.ts', import.meta.url), 'utf8')
     expect(refreshShortcut).toContain('DshHotKeys')
     expect(refreshShortcut).toContain('DshHotKeys.Keys.F5')
@@ -348,7 +354,7 @@ describe('dsh-fnos package contract', () => {
     // 文案与官方同款「更多操作」，不再自称 "Session log"——那个名字藏在菜单内容里
     // 看不出来，用户看到的是一个「…」，叫「更多操作」才与它的外观一致。
     expect(action).toContain("aria-label={t('sessionLogMoreActions')}")
-    expect(action).toContain("<DshTooltip content={t('sessionLogMoreActions')}")
+    expect(action).toMatch(/<DshTooltip\s+content=\{t\('sessionLogMoreActions'\)\}\s+position="bottom"\s+condition=\{!isMobileDevice\(\)\}\s*>/u)
     expect(action).not.toContain("{t('sessionLog')}</")
     // 28px 圆形纯图标按钮，数值取自官方 session-log-export 的 CSS module。
     expect(style).toMatch(/\.dsh-fnos-session-log-button \{[^}]*width: 28px;/u)

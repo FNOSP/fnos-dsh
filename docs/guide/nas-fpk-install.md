@@ -407,7 +407,7 @@ chown -R fn-deepseek-harness:fn-deepseek-harness "$DSH_HOME/profiles/web"
 | 现象 | 根因 | 处理 |
 | --- | --- | --- |
 | 「已安装相同或更高版本」 | 版本与 NAS 上相同或更旧 | `pnpm run version` 升版本后重新构建 |
-| 安装回调报 `ENOENT ... bundled-dsh-plugins/@tnnevol/xxx.tgz` | 旧 profile 里 `file:` 引用了本次不再提供的插件归档（本地内置版 → CI 瘦包） | 见 6.1 |
+| 安装回调报 `ENOENT ... bundled-dsh-plugins/@tnnevol/xxx.tgz` | 旧 profile 里 `file:` 引用了已不存在的插件归档（历史内置版残留；10.1.12 起升级不再自动移除任何清单外插件） | 见 6.1：在 DSH 插件管理页重装该插件或手动收敛 `file:` 引用 |
 | 失败升级后 `/vol1/@appcenter/<app>/` 缺 `manifest`、`cmd/` | 失败升级留下的半损坏状态，后续升级不会补回 | 应用可运行但目录不完整；介意就卸载后重装 |
 | 页面停在 fnOS 登录页 | NAS 会话掉线 | 重新登录（可能需要用户本人操作） |
 | 点了「手动安装」没反应 | DSH 应用窗口盖住了桌面图标 | 先关掉应用窗口 |
@@ -419,14 +419,13 @@ chown -R fn-deepseek-harness:fn-deepseek-harness "$DSH_HOME/profiles/web"
 | 报「既无『手动安装』也无『应用中心』入口」 | 页面刚被导航回目标地址、SPA 还没渲染完 | 轮询等待（§4.4 事实 2），不要一次性查找 |
 | 桥端口 `EADDRINUSE 126.0.0.1:3766` | 另一个会话/进程占着桥 | 先确认是谁的再决定是否接管；不要直接杀 |
 
-### 6.1 孤儿插件与悬空引用
+### 6.1 升级不再清理清单外插件
 
-安装回调在重建 Web profile 依赖前会先清理两类问题（实现见 `apps/fn-deepseek-harness/app/scripts/install-callback-helper.mjs`）：
+自 FNOS-076（10.1.12）起，安装/升级回调**不再扫描或删除任何清单外的 `@tnnevol/*` 插件**：`remove_unsatisfiable_own_plugins` 与 helper 的 `orphan-own-plugins`、`dangling-bundled-own-plugins` 子命令均已移除。用户自行安装的自有插件与第三方插件原样保留（实现见 `apps/fn-deepseek-harness/app/scripts/install-callback-helper.mjs` 的 `published-plugins` 与回调脚本的 `install_published_dsh_plugins`）。
 
-- `orphanOwnPlugins`：profile 里**已不在发布清单**的自有插件（`@tnnevol/*`）→ 移除；
-- `danglingBundledOwnPlugins`：插件**仍在清单里**、但 profile 的 `file:` 指向的 `.tgz` 在新包里**已不存在**（本地内置版 → CI 瘦包）→ 移除该 `file:` 引用。
-
-只处理 `@tnnevol/*`；第三方插件（如 dshmarket）的清单项语义是「确保存在」，动它会破坏用户环境。
+- 清单内插件仍按 `published-dsh-plugins.json` 新增、按版本更新；FPK 自带归档始终强制覆盖（先 `remove` 再 `add`，即使版本相同）。
+- 清单内插件若还保留历史 `file:` spec（旧包归档或已不存在的内置归档），即使版本号与清单一致，也会按清单精确版本重新安装，避免悬空 `file:` 引用残留。
+- 若仍遇到 `ENOENT ... bundled-dsh-plugins/@tnnevol/xxx.tgz`，说明是历史 `file:` 引用悬空：在 DSH 插件管理页重装该插件，或按 `dsh plugin --profile web add <包名>@<版本>` 手动收敛；应用升级不会再自动替用户移除插件。
 
 ---
 

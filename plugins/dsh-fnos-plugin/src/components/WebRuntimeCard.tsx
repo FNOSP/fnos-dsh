@@ -22,6 +22,7 @@ import {
   DshModal,
   DshSelect,
   DshTag,
+  DshTooltip,
   DshUpload,
 } from '@tnnevol/dsh-semi-ui'
 import type { FnosLocaleKey } from '../client/locales.ts'
@@ -49,7 +50,8 @@ export interface WebRuntimeCardProps {
 
 /** 从电脑选择或从 NAS 选择的证书/私钥文件；内容只保存在组件状态里，不回显。 */
 interface SelectedFile {
-  name: string
+  /** 选中文件的展示路径：NAS 文件用语义化路径（`存储空间 2/…`），上传文件用文件名。 */
+  path: string
   content: string
 }
 
@@ -65,10 +67,17 @@ const TLS_KEY_EXTENSIONS = ['.pem', '.key'] as const
 const TLS_CERT_ACCEPT = TLS_CERT_EXTENSIONS.join(',')
 const TLS_KEY_ACCEPT = TLS_KEY_EXTENSIONS.join(',')
 
+/** 证书/私钥两行的标题、选择按钮文案与可接受后缀；两行共用同一套渲染。 */
+const FILE_ROW_META: Record<PickerTarget, { labelKey: FnosLocaleKey, selectKey: FnosLocaleKey, accept: string }> = {
+  cert: { labelKey: 'webConfigTlsCertLabel', selectKey: 'webConfigTlsSelectCert', accept: TLS_CERT_ACCEPT },
+  key: { labelKey: 'webConfigTlsKeyLabel', selectKey: 'webConfigTlsSelectKey', accept: TLS_KEY_ACCEPT },
+}
+
 const SOURCE_LABEL_KEY: Record<DshWebConfigSource, FnosLocaleKey> = {
   config: 'webConfigSourceConfig',
   env: 'webConfigSourceEnv',
   default: 'webConfigSourceDefault',
+  runtime: 'webConfigSourceRuntime',
 }
 
 function fieldErrorText(t: Translate, error: DshWebConfigFieldError): string {
@@ -162,8 +171,10 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
     setPickerLoading(true)
     try {
       const result = await requestAuthorizedFileRead(entry.path)
-      if (target === 'cert') setCert({ name: result.name, content: result.content })
-      else setKey({ name: result.name, content: result.content })
+      // 展示 NAS 语义化路径（`存储空间 2/…`），而不是内部 `/vol…` 路径。
+      const shownPath = entry.semanticPath || result.name
+      if (target === 'cert') setCert({ path: shownPath, content: result.content })
+      else setKey({ path: shownPath, content: result.content })
       closePicker()
     } catch (cause) {
       const code = cause instanceof Error ? cause.message : ''
@@ -183,8 +194,8 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
     if (!allowed.some(extension => lower.endsWith(extension))) return false
     try {
       const content = await file.text()
-      if (target === 'cert') setCert({ name: file.name, content })
-      else setKey({ name: file.name, content })
+      if (target === 'cert') setCert({ path: file.name, content })
+      else setKey({ path: file.name, content })
       return true
     } catch {
       notifyFailure(t('webConfigTlsReadFailed'))
@@ -224,7 +235,6 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
   const resolved = snapshot?.resolved
   const hasExistingTls = snapshot !== undefined && snapshot.config.tls === true && resolved?.tlsMaterialReady === true
   const tlsEnabled = tlsSource !== 'off'
-  const replacingTls = cert !== undefined || key !== undefined
   // 需要文件时（上传/从 NAS 选择且未沿用已有托管证书）必须成对提供；沿用已托管证书则无需重选。
   const tlsIncomplete = tlsEnabled && (
     tlsSource === 'keep'
@@ -307,7 +317,7 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
   }
 
   const sourceTag = (source: DshWebConfigSource): React.ReactNode => (
-    <DshTag size="small" color={source === 'config' ? 'blue' : source === 'env' ? 'green' : 'grey'}>
+    <DshTag size="small" color={source === 'config' ? 'blue' : source === 'env' ? 'green' : source === 'runtime' ? 'cyan' : 'grey'}>
       {t(SOURCE_LABEL_KEY[source])}
     </DshTag>
   )
@@ -317,6 +327,10 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
   return (
     <section className="dsh-fnos-webconfig" aria-label={t('configSectionWeb')} onKeyDown={handleKeyDown}>
       <p className="dsh-fnos-webconfig-intro">{t('webConfigIntro')}</p>
+      {/* 非网关/本地环境没有网关写接口：展示真实运行值与配置，但明确只读。 */}
+      {editable ? null : (
+        <p className="dsh-fnos-webconfig-readonly" role="note">{t('webConfigReadonlyHint')}</p>
+      )}
 
       <div className="dsh-fnos-webconfig-field">
         <label className="dsh-fnos-webconfig-label" htmlFor="dsh-fnos-webconfig-host">
@@ -411,100 +425,61 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
                 ? t('webConfigTlsReady')
                 : t('webConfigTlsHint')}
             </p>
-          ) : tlsSource === 'upload' ? (
-            <div className="dsh-fnos-webconfig-files">
-              <div className="dsh-fnos-webconfig-file">
-                <span className="dsh-fnos-webconfig-file-label">{t('webConfigTlsCertLabel')}</span>
-                <span className="dsh-fnos-webconfig-file-name">{cert?.name ?? t('webConfigTlsNotSelected')}</span>
-                <DshUpload
-                  action="local"
-                  className="dsh-fnos-webconfig-upload"
-                  showUploadList={false}
-                  limit={1}
-                  accept={TLS_CERT_ACCEPT}
-                  disabled={busy || !editable}
-                  customRequest={({ fileInstance, onSuccess, onError }) => {
-                    void readUpload(fileInstance, 'cert').then((ok) => {
-                      if (ok) onSuccess('local')
-                      else onError({ status: 0 })
-                    }, () => { onError({ status: 0 }) })
-                  }}
-                >
-                  <DshButton
-                    theme="borderless"
-                    type="tertiary"
-                    size="small"
-                    disabled={busy || !editable}
-                  >
-                    {t('webConfigTlsSelectCert')}
-                  </DshButton>
-                </DshUpload>
-              </div>
-              <div className="dsh-fnos-webconfig-file">
-                <span className="dsh-fnos-webconfig-file-label">{t('webConfigTlsKeyLabel')}</span>
-                <span className="dsh-fnos-webconfig-file-name">{key?.name ?? t('webConfigTlsNotSelected')}</span>
-                <DshUpload
-                  action="local"
-                  className="dsh-fnos-webconfig-upload"
-                  showUploadList={false}
-                  limit={1}
-                  accept={TLS_KEY_ACCEPT}
-                  disabled={busy || !editable}
-                  customRequest={({ fileInstance, onSuccess, onError }) => {
-                    void readUpload(fileInstance, 'key').then((ok) => {
-                      if (ok) onSuccess('local')
-                      else onError({ status: 0 })
-                    }, () => { onError({ status: 0 }) })
-                  }}
-                >
-                  <DshButton
-                    theme="borderless"
-                    type="tertiary"
-                    size="small"
-                    disabled={busy || !editable}
-                  >
-                    {t('webConfigTlsSelectKey')}
-                  </DshButton>
-                </DshUpload>
-              </div>
-            </div>
           ) : (
             <div className="dsh-fnos-webconfig-files">
-              <div className="dsh-fnos-webconfig-file">
-                <span className="dsh-fnos-webconfig-file-label">{t('webConfigTlsCertLabel')}</span>
-                <span className="dsh-fnos-webconfig-file-name">{cert?.name ?? t('webConfigTlsNotSelected')}</span>
-                <DshButton
-                  theme="borderless"
-                  type="tertiary"
-                  size="small"
-                  disabled={busy || !editable}
-                  onClick={() => { setPickerTarget('cert') }}
-                >
-                  {t('webConfigTlsSelectCert')}
-                </DshButton>
-              </div>
-              <div className="dsh-fnos-webconfig-file">
-                <span className="dsh-fnos-webconfig-file-label">{t('webConfigTlsKeyLabel')}</span>
-                <span className="dsh-fnos-webconfig-file-name">{key?.name ?? t('webConfigTlsNotSelected')}</span>
-                <DshButton
-                  theme="borderless"
-                  type="tertiary"
-                  size="small"
-                  disabled={busy || !editable}
-                  onClick={() => { setPickerTarget('key') }}
-                >
-                  {t('webConfigTlsSelectKey')}
-                </DshButton>
-              </div>
+              {(Object.keys(FILE_ROW_META) as PickerTarget[]).map((target) => {
+                const meta = FILE_ROW_META[target]
+                const selectedFile = target === 'cert' ? cert : key
+                const asNas = tlsSource === 'nas'
+                return (
+                  <div key={target} className="dsh-fnos-webconfig-file">
+                    <span className="dsh-fnos-webconfig-file-label">{t(meta.labelKey)}</span>
+                    {asNas ? (
+                      <DshButton
+                        theme="borderless"
+                        type="tertiary"
+                        size="small"
+                        disabled={busy || !editable}
+                        onClick={() => { setPickerTarget(target) }}
+                      >
+                        {t(meta.selectKey)}
+                      </DshButton>
+                    ) : (
+                      <DshUpload
+                        action="local"
+                        className="dsh-fnos-webconfig-upload"
+                        showUploadList={false}
+                        limit={1}
+                        accept={meta.accept}
+                        disabled={busy || !editable}
+                        customRequest={({ fileInstance, onSuccess, onError }) => {
+                          void readUpload(fileInstance, target).then((ok) => {
+                            if (ok) onSuccess('local')
+                            else onError({ status: 0 })
+                          }, () => { onError({ status: 0 }) })
+                        }}
+                      >
+                        <DshButton
+                          theme="borderless"
+                          type="tertiary"
+                          size="small"
+                          disabled={busy || !editable}
+                        >
+                          {t(meta.selectKey)}
+                        </DshButton>
+                      </DshUpload>
+                    )}
+                    {/* 选择/上传后在按钮右侧显示文件路径；NAS 显示语义化路径，过长省略并悬停看全称。 */}
+                    {selectedFile === undefined ? null : (
+                      <DshTooltip content={selectedFile.path}>
+                        <span className="dsh-fnos-webconfig-file-path">{selectedFile.path}</span>
+                      </DshTooltip>
+                    )}
+                  </div>
+                )
+              })}
             </div>
-          )}
-          {tlsSource === 'keep' ? null : (
-            <p className="dsh-fnos-webconfig-hint">
-              {hasExistingTls && !replacingTls && tlsSource !== 'off' ? t('webConfigTlsReady') : t('webConfigTlsHint')}
-            </p>
-          )}
-          {tlsIncomplete ? <p className="dsh-fnos-webconfig-hint dsh-fnos-webconfig-tls-warn">{t('webConfigTlsNeedPair')}</p> : null}
-        </div>
+          )}        </div>
       </div>
 
       {snapshot.web?.error === undefined ? null : (
@@ -567,6 +542,9 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
             showAuthorizeButton={false}
             allowContextMenu={false}
             disabled={pickerLoading}
+            /* 嵌套在标题为「选择证书文件」的弹框内：去掉选择器自身投影与重复标题栏。 */
+            hideShadow
+            hideHeader
             width="100%"
             height={420}
             ariaLabel={t('webConfigTlsPickerTitle')}

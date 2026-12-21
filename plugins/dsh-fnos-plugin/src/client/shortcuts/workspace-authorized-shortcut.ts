@@ -209,6 +209,9 @@ function AuthorizedDirectoryPicker({ dialog, t }: AuthorizedDirectoryPickerProps
         // focus moving into the portal as cancellation. Modals rendered via
         // nested portals are excluded so their inputs can still receive focus.
         onMouseDown: (event: MouseEvent) => {
+          // 只为左键保持路径编辑焦点；右键（button=2）放行，避免阻止浏览器派发
+          // contextmenu，让「文件/文件夹」右键菜单在工作区选择器里照常弹出。
+          if (event.button !== 0) return
           if (event.target instanceof Element && event.target.closest('.dsh-fnos-create-dialog, .semi-modal-wrap, .dsh-fnos-path-context-menu') !== null) return
           event.preventDefault()
         },

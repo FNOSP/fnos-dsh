@@ -11,6 +11,8 @@ import { FnosSettingsSchema } from './contracts/theme-schema.ts'
 import { registerGatewayProxyRoutes } from './host/gateway-proxy-routes.ts'
 import { registerDependencyRepairRoutes } from './host/dependency-repair-routes.ts'
 import { registerRuntimeStatusRoutes } from './host/runtime-status-routes.ts'
+import { registerWebActionsRoutes } from './host/web-actions-routes.ts'
+import { registerWebConfigRoutes } from './host/web-config-routes.ts'
 import { registerAccountLoginRelay } from './host/account-login-relay.ts'
 import { registerLogCollector } from './host/runtime-logs.ts'
 import { registerStaticAssetRoute } from './host/static-assets.ts'
@@ -57,6 +59,8 @@ export function apply(ctx: Context, config?: FnosConfig): void {
   /* 传入 profile 目录，日志才能落盘到 `<profile>/gateway/`。 */
   registerLogCollector(ctx, undefined, resolveRepairEnvironment()?.profileDirectory)
   registerRuntimeStatusRoutes(ctx)
+  registerWebActionsRoutes(ctx)
+  registerWebConfigRoutes(ctx)
   registerAccountLoginRelay(ctx)
   registerStaticAssetRoute(ctx)
   registerPresentedPathRoute(ctx)

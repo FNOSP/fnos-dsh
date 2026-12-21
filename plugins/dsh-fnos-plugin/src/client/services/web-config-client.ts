@@ -1,9 +1,11 @@
 /**
  * 「Web 参数」菜单的客户端调用（FNOS-069）。
  *
- * 走应用网关控制路径 `/__fnos-gateway/control/web/config`：
- * - GET 读取当前生效值、每项来源与默认值；
- * - POST 保存并由网关重启 DSH Web，失败时带着字段错误与回退后的快照返回。
+ * 网关环境继续走应用网关控制路径 `/__fnos-gateway/control/web/config`；
+ * 非网关页面走插件宿主同源代理 `/plugins/dsh-fnos/web-config`：
+ * - GET 读取当前生效值、每项来源与默认值（网关不可达时为本地运行值只读快照）；
+ * - POST 在网关可达时由宿主转发保存并重启 DSH Web，失败时带着字段错误与
+ *   回退后的快照返回；无网关时为只读，返回可读错误而不写盘。
  *
  * 与「重启 Web 服务」一样从 `<base>` 解出真实地址，保证在网关环境（NAS iframe、
  * NAS App 与 NAS Web 独立页）中可达。
@@ -12,12 +14,14 @@
  */
 
 import {
+  FNOS_DSH_WEB_CONFIG_PROXY_ROUTE,
   FNOS_DSH_WEB_CONFIG_ROUTE,
   type DshWebConfigFieldError,
   type DshWebConfigSaveFailure,
   type DshWebConfigSaveInput,
   type DshWebConfigSnapshotResponse,
 } from '../../contracts/dsh-web-contract.ts'
+import { isFnosGatewayEnvironment } from './environment.ts'
 import { gatewayControlUrl } from './web-actions.ts'
 
 /** 保存失败时抛出的错误：带 HTTP 状态、错误码与字段级原因。 */
@@ -42,9 +46,14 @@ function requestHeaders(extra: Record<string, string> = {}): Record<string, stri
   return { accept: 'application/json', ...extra }
 }
 
+/** 当前页面读取/保存 Web 参数应使用的地址。 */
+export function dshWebConfigRequestUrl(gateway = isFnosGatewayEnvironment()): string {
+  return gateway ? gatewayControlUrl(FNOS_DSH_WEB_CONFIG_ROUTE) : FNOS_DSH_WEB_CONFIG_PROXY_ROUTE
+}
+
 /** 读取当前 DSH Web 运行参数。 */
 export async function fetchDshWebConfig(): Promise<DshWebConfigSnapshotResponse> {
-  const response = await fetch(gatewayControlUrl(FNOS_DSH_WEB_CONFIG_ROUTE), {
+  const response = await fetch(dshWebConfigRequestUrl(), {
     method: 'GET',
     headers: requestHeaders(),
     credentials: 'same-origin',
@@ -64,7 +73,7 @@ export async function fetchDshWebConfig(): Promise<DshWebConfigSnapshotResponse>
  * @returns 保存后的配置快照。
  */
 export async function saveDshWebConfig(input: DshWebConfigSaveInput): Promise<DshWebConfigSnapshotResponse> {
-  const response = await fetch(gatewayControlUrl(FNOS_DSH_WEB_CONFIG_ROUTE), {
+  const response = await fetch(dshWebConfigRequestUrl(), {
     method: 'POST',
     headers: requestHeaders({ 'content-type': 'application/json', 'x-requested-with': 'fetch' }),
     credentials: 'same-origin',

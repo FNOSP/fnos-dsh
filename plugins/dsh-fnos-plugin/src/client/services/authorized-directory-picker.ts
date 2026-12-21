@@ -73,11 +73,12 @@ export async function pickAuthorizedDirectory(
       const state = createAuthState()
       logPickerSdkEvent('created', { via: 'app-auth', isWeb: sdk.isWeb, isStandaloneWeb: sdk.isStandaloneWeb })
       /*
-        用箭头函数把泛型 `openAppAuth` 适配成 `OpenAppAuthFn`：真实方法把 method
-        与 params 绑在一个泛型里，直接传会因参数逆变而类型不兼容。
+        用箭头函数适配 SDK 泛型方法；授权页用 `openURL` 在新标签页打开，
+        `redirectUri` 回调仍通知原页面。
       */
       const url = await openFnosAppAuth(
-        (method, authParams, options) => sdk.openAppAuth(method, authParams, options),
+        (method, authParams) => sdk.buildAppAuthUrl(method, authParams),
+        (targetUrl, target) => sdk.openURL(targetUrl, target),
         state,
         environment,
       )

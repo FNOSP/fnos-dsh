@@ -18,9 +18,6 @@
 
 import { useState } from 'react'
 import type { UsedIconName } from './IconifyIcon.tsx'
-import { isFnosGatewayEnvironment } from '../client/services/environment.ts'
-import { DshEmpty } from '@tnnevol/dsh-semi-ui'
-import { FnosEmptyIllustration } from './FnosEmptyIllustration.tsx'
 import { DshModal } from '@tnnevol/dsh-semi-ui'
 import { IconifyIcon } from './IconifyIcon.tsx'
 import type { FnosLocaleKey } from '../client/locales.ts'
@@ -54,7 +51,6 @@ export interface FnosConfigDialogProps {
  */
 export function FnosConfigDialog({ visible, onClose, t }: FnosConfigDialogProps): React.ReactNode {
   const [section, setSection] = useState<SectionId>('directories')
-  const showsAuthorizedDirectories = isFnosGatewayEnvironment()
 
   // 每项配一个图标：纯文字分组在窄列里不易扫读，图标给一眼可辨的锚点。
   const sections: readonly { id: SectionId, label: string, icon: UsedIconName }[] = [
@@ -115,26 +111,18 @@ export function FnosConfigDialog({ visible, onClose, t }: FnosConfigDialogProps)
           {/*
             五个分组的实际依赖不同：
 
-            | 分组 | 数据来源 | 可用环境 |
-            | --- | --- | --- |
-            | 授权目录 | fnOS 网关下的 Host 路由（列表/取消授权）；宿主桥只用于授权与打开目录 | 仅网关环境（非网关显示缺省页） |
-            | 插件管理 | 插件自己的网关代理路由 | 是 |
-            | Web 参数 | 应用网关的 Web 控制接口 | 网关环境可用；直连 DSH Web 走插件宿主路由，网关不可达时只读 |
-            | 运行 | 插件自己的 runtime-status 路由 | 是 |
-            | 日志 | 插件自己的 runtime-logs 路由 | 是 |
+            | 分组 | 数据来源 |
+            | --- | --- |
+            | 授权目录 | 插件宿主路由（读取当前授权/持久化列表）；管理按钮只在网关环境显示 |
+            | 插件管理 | 插件自己的网关代理路由 |
+            | Web 参数 | 网关环境走网关控制接口；直连 DSH Web 走插件宿主代理/只读快照 |
+            | 运行 | 插件自己的 runtime-status 路由 |
+            | 日志 | 插件自己的 runtime-logs 路由 |
 
-            所以不能按环境整体屏蔽——那样会把几个本来能用的面板一起换成缺省页。
-            只有非网关环境（无应用网关注入）才给授权目录缺省页。
+            所有分组在所有环境都渲染：授权目录数据由宿主路由读取，Web 参数由宿主
+            代理读取本地运行值与配置文件，不再用整组缺省页代替数据。
           */}
-          {section === 'directories' && !showsAuthorizedDirectories ? (
-            <DshEmpty
-              className="dsh-fnos-config-empty"
-              image={<FnosEmptyIllustration size={140} />}
-              title={t('configEmptyTitle')}
-              description={t('configEmptyDescription')}
-            />
-          ) : null}
-          {section === 'directories' && showsAuthorizedDirectories ? <AuthorizedDirectoriesCard t={t} /> : null}
+          {section === 'directories' ? <AuthorizedDirectoriesCard t={t} /> : null}
           {section === 'plugins' ? <GatewayProxyCard t={t} /> : null}
           {section === 'web' ? <WebRuntimeCard t={t} /> : null}
           {section === 'runtime' ? <RuntimeStatusCard t={t} /> : null}

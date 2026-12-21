@@ -3,14 +3,12 @@
 import { Command, CommanderError } from 'commander'
 import {
   bundledPluginVersion,
-  danglingBundledOwnPlugins,
   findPackageDirectory,
   installSkillIfAbsent,
   packageField,
   persistPnpmStoreDir,
   profileDependencyVersion,
   profileStoreDir,
-  orphanOwnPlugins,
   publishedPlugins,
   removeLegacyPnpmStoreConfig,
   removeProfileBuildArtifacts,
@@ -175,20 +173,6 @@ export function createProgram(): Command {
     .description('Print published plugins as tab-separated name and version rows')
     .argument('<manifest-path>')
     .action(publishedPlugins)
-
-  program
-    .command('orphan-own-plugins')
-    .description('Print own plugins (@tnnevol/*) that the profile still depends on but the manifest no longer publishes')
-    .argument('<profile-package-json-path>')
-    .argument('<manifest-path>')
-    .action(orphanOwnPlugins)
-
-  program
-    .command('dangling-bundled-own-plugins')
-    .description('Print own plugins (@tnnevol/*) the profile pins to a bundled archive this release does not ship')
-    .argument('<profile-package-json-path>')
-    .argument('<manifest-path>')
-    .action(danglingBundledOwnPlugins)
 
   program
     .command('bundled-plugin-version')

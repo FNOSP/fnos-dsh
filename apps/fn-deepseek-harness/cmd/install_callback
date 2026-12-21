@@ -257,63 +257,6 @@ install_dsh_plugin() {
     "${DSH_BIN}" plugin --profile web "${action}" "$@"
 }
 
-# Remove whatever own-plugin pin this release cannot satisfy — **in one call**.
-#
-# Two shapes of unsatisfiable pin, both leaving the profile with a
-# `file:…/bundled-dsh-plugins/<plugin>.tgz` spec that no longer resolves, and
-# both making the dependency rebuild die with the same ENOENT:
-#
-#   - the plugin left the manifest (measured: 5.7.1 → 5.7.2, removed dsh-midscene);
-#   - the plugin is still in the manifest but this build ships no archive
-#     (measured: 5.7.3 → 5.7.4). Whether archives are bundled is a *build* switch
-#     with opposite defaults: the local interactive prompt bundles them
-#     (`askBundleDshPlugins`, initialValue true), while CI always passes
-#     `--skip-bundle-dsh-plugins`. So a locally built release upgraded by a CI
-#     built one always lands here.
-#
-# **One `dsh plugin remove` for all of them, never one per name.** `dsh plugin`
-# forwards its arguments straight to pnpm (`runPluginCommand(context, args, …)`,
-# dsh/lib/plugin-*.js), and pnpm's usage is `remove <pkg>[@<version>]...` — so a
-# single call removes them all and resolves the graph once, when nothing is
-# dangling any more. Removing them one at a time makes each call resolve the
-# whole graph while the *other* stale refs are still present, and the first call
-# dies on one of those:
-#
-#   Removing own plugins this release no longer ships as bundled archives:
-#     removing stale bundled ref @tnnevol/dsh-codebuddy
-#   [ENOENT] … bundled-dsh-plugins/@tnnevol/dsh-failover-search.tgz
-#
-# (measured: 5.7.3 → 5.7.5 on a NAS). Removing them first lets
-# `install_published_dsh_plugins` re-add every manifest plugin from the registry,
-# where those versions are published.
-#
-# Only own plugins (`@tnnevol/*`) are considered. Third-party plugins such as
-# dshmarket are managed by the DSH CLI and the marketplace, and a manifest entry
-# for them means "ensure present", not "only these" — removing a user's
-# third-party plugin would damage their environment.
-#
-# Must run **before** `install_published_dsh_plugins`: that step resolves the same
-# refs from the live profile manifest.
-remove_unsatisfiable_own_plugins() {
-    local helper_output stale=()
-    for helper_command in orphan-own-plugins dangling-bundled-own-plugins; do
-        helper_output="$(run_install_callback_helper "${helper_command}" \
-            "${DSH_PROFILE_DIRECTORY}/package.json" \
-            "${DSH_PUBLISHED_PLUGIN_MANIFEST}" 2>/dev/null || true)"
-        [ -n "${helper_output}" ] || continue
-        while IFS= read -r plugin_name; do
-            [ -n "${plugin_name}" ] || continue
-            validate_plugin_spec "${plugin_name}"
-            stale+=("${plugin_name}")
-        done <<<"${helper_output}"
-    done
-    [ "${#stale[@]}" -gt 0 ] || return 0
-    log_info "Removing own plugins this release cannot satisfy (one call, so the graph resolves once):"
-    log_info "  ${stale[*]}"
-    install_dsh_plugin remove "${stale[@]}" ||
-        fail_install "Unable to remove unsatisfiable own plugin pins: ${stale[*]}"
-}
-
 install_published_dsh_plugins() {
     # The helper prints `name<TAB>version[<TAB>thirdparty]`. The third column is
     # still read even though the install path no longer branches on it: leaving
@@ -342,45 +285,9 @@ install_published_dsh_plugins() {
         if [ -z "${current_version}" ]; then
             install_dsh_plugin add "${plugin_name}@${plugin_version}" ||
                 fail_install "Unable to install ${plugin_name}@${plugin_version} with the dsh CLI"
-        elif [ "${current_version}" != "${plugin_version}" ] || [[ "${current_spec}" == link:* ]]; then
-            log_info "Updating ${plugin_name} from ${current_version} to ${plugin_version} with the dsh CLI."
-            install_dsh_plugin add "${plugin_name}@${plugin_version}" ||
-                fail_install "Unable to update ${plugin_name} to ${plugin_version} with the dsh CLI"
-        else
-            log_info "Keeping installed ${plugin_name}@${current_version}; exact version already matches."
-        fi
-    done < <(run_install_callback_helper published-plugins "${DSH_PUBLISHED_PLUGIN_MANIFEST}")
-}
-
-install_published_dsh_plugins() {
-    # The helper prints `name<TAB>version[<TAB>thirdparty]`. The third column is
-    # still read even though the install path no longer branches on it: leaving
-    # it out would append a trailing tab to the version for dshmarket.
-    local plugin_name plugin_version plugin_source current_version current_spec bundled_plugin
-    while IFS=$'\t' read -r plugin_name plugin_version plugin_source; do
-        [ -n "${plugin_name}" ] || continue
-        validate_plugin_spec "${plugin_name}"
-        validate_plugin_spec "${plugin_version}"
-        current_version="$(installed_plugin_version "${plugin_name}")"
-        current_spec="$(profile_dependency_version "${plugin_name}")"
-
-        # pnpm must install from a package archive, not link the FPK directory:
-        # linked packages cannot resolve their own runtime dependencies here.
-        #
-        # A bundled plugin is always taken from the FPK archive, even when the
-        # installed version matches: the spec path is identical across FPK
-        # builds, so pnpm would otherwise treat a rebuilt archive as "already up
-        # to date" and keep stale code. See `force_install_bundled_plugin`.
-        bundled_plugin="${DSH_BUNDLED_PLUGIN_DIRECTORY}/${plugin_name}.tgz"
-        if [ -f "${bundled_plugin}" ]; then
-            force_install_bundled_plugin "${plugin_name}" "${plugin_version}" "${bundled_plugin}" "${current_version}"
-            continue
-        fi
-
-        if [ -z "${current_version}" ]; then
-            install_dsh_plugin add "${plugin_name}@${plugin_version}" ||
-                fail_install "Unable to install ${plugin_name}@${plugin_version} with the dsh CLI"
-        elif [ "${current_version}" != "${plugin_version}" ] || [[ "${current_spec}" == link:* ]]; then
+        elif [ "${current_version}" != "${plugin_version}" ] || [[ "${current_spec}" == link:* ]] || [[ "${current_spec}" == file:* ]]; then
+            # FNOS-076：清单内插件的历史 file: 引用（旧包内归档或已不存在的内置归档）
+            # 即使版本号与清单一致，也按清单精确版本重新安装，避免悬空 file: 引用残留。
             log_info "Updating ${plugin_name} from ${current_version} to ${plugin_version} with the dsh CLI."
             install_dsh_plugin add "${plugin_name}@${plugin_version}" ||
                 fail_install "Unable to update ${plugin_name} to ${plugin_version} with the dsh CLI"
@@ -593,11 +500,6 @@ main() {
         fail_install "dsh --version reported ${DSH_REPORTED_VERSION:-unknown}; expected ${DSH_VERSION}"
 
     log_info "dsh ${DSH_PACKAGE}@${DSH_VERSION} installation verified at ${DSH_BIN}."
-    # Every unsatisfiable own-plugin pin must go before `install_published_dsh_plugins`:
-    # that step installs from the live profile manifest and dies with ENOENT on any
-    # dependency whose archive this release does not ship. It re-adds whatever the
-    # manifest lists, from the registry when no archive is bundled.
-    remove_unsatisfiable_own_plugins
     # 不再代装 fnos-cli / trim-cli：skill 与 CLI 都不再由应用写入。
     #
     # `~/.agents/skills` 属于用户的 agent 环境。老用户机器上已有的目录**也不在

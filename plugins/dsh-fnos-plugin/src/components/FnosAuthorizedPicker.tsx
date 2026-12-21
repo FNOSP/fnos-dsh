@@ -40,7 +40,7 @@ import {
 } from '../client/services/authorized-directories-client.ts'
 import { listenFnosAppAuthResult } from '../client/services/app-auth.ts'
 import { pickAuthorizedDirectory } from '../client/services/authorized-directory-picker.ts'
-import { hasFnosHostBridge, isFnosGatewayEnvironment, showsFnosFileManagerEntry } from '../client/services/environment.ts'
+import { isFnosGatewayEnvironment, showsFnosFileManagerEntry } from '../client/services/environment.ts'
 import { useFnosEnvironment } from '../client/services/use-fnos-environment.ts'
 import { openFnosEntry } from '../client/services/file-opener.ts'
 import { createTrimApp } from '../client/services/sdk.ts'
@@ -115,6 +115,13 @@ export interface FnosAuthorizedPickerProps {
   disabled?: boolean
   /** 只渲染内容，不包根节点（供外层已有定位容器与磨砂层的会话面板复用）。 */
   panelOnly?: boolean
+  /**
+   * 嵌套在其它弹层/卡片里使用时去掉自身投影与独立背景，避免与外层容器叠出两层阴影。
+   * 仅嵌套场景传入；默认 false 保持独立浮层外观。
+   */
+  hideShadow?: boolean
+  /** 嵌套使用时隐藏自身标题栏（外层弹框标题已说明用途），默认 false 保持标题栏。 */
+  hideHeader?: boolean
 }
 
 /** 把右键菜单落点夹进视口。 */
@@ -270,10 +277,14 @@ export function FnosAuthorizedPicker({
   onEntryRemoved,
   disabled = false,
   panelOnly = false,
+  hideShadow = false,
+  hideHeader = false,
 }: FnosAuthorizedPickerProps): React.ReactNode {
   const environment = useFnosEnvironment()
-  const hasBridge = hasFnosHostBridge(environment)
   const showsFileManagerEntry = showsFnosFileManagerEntry(environment)
+  /** 授权目录的管理动作（新增授权、右键操作）只在网关环境出现。 */
+  const canManageDirectories = isFnosGatewayEnvironment()
+  const allowsContextMenu = allowContextMenu && canManageDirectories
 
   const panelRef = useRef<HTMLDivElement>(null)
   const [treeData, setTreeData] = useState<PickerTreeNode[]>([])
@@ -460,7 +471,7 @@ export function FnosAuthorizedPicker({
    * 菜单自己画并经 Portal 挂到 body，避免面板的 backdrop-filter 成为包含块。
    */
   const handleContextMenu = useCallback((event: { preventDefault: () => void, clientX?: number, clientY?: number }, node: unknown) => {
-    if (!allowContextMenu) return
+    if (!allowsContextMenu) return
     const key = typeof node === 'object' && node !== null && 'key' in node && typeof node.key === 'string'
       ? node.key
       : undefined
@@ -471,13 +482,13 @@ export function FnosAuthorizedPicker({
     const position = clampMenuPosition(event.clientX ?? 0, event.clientY ?? 0, 132, 240)
     deleteTargetRef.current = { path: entry.path, semanticPath: entry.semanticPath }
     setContextMenu({ path: entry.path, semanticPath: entry.semanticPath, kind: entry.kind, removable: entry.removable !== false, x: position.x, y: position.y })
-  }, [allowContextMenu])
+  }, [allowsContextMenu])
 
   /*
     **App 端长按唤出同一个菜单。** 仅在允许右键菜单时挂载。
   */
   useEffect(() => {
-    if (!allowContextMenu) return
+    if (!allowsContextMenu) return
     if (environment !== 'nas-app') return
     const root = treeRef.current
     if (root === null) return
@@ -531,7 +542,7 @@ export function FnosAuthorizedPicker({
       root.removeEventListener('touchmove', onTouchMove)
       root.removeEventListener('touchend', onTouchEnd)
     }
-  }, [allowContextMenu, environment])
+  }, [allowsContextMenu, environment])
 
   /*
     **菜单渲染后再按实测尺寸校正一次位置。**
@@ -715,7 +726,9 @@ export function FnosAuthorizedPicker({
   return (
     <div
       ref={panelRef}
-      className={panelOnly ? undefined : (className === undefined ? 'dsh-fnos-picker' : `dsh-fnos-picker ${className}`)}
+      className={panelOnly
+        ? undefined
+        : ['dsh-fnos-picker', hideShadow ? 'dsh-fnos-picker--flat' : undefined, className].filter(Boolean).join(' ')}
       style={panelOnly
         ? { display: 'contents' }
         : { ...(width === undefined ? {} : { width }), ...(height === undefined ? {} : { maxHeight: height, height }), ...style }}
@@ -723,10 +736,14 @@ export function FnosAuthorizedPicker({
       aria-label={typeof title === 'string' ? title : (ariaLabel ?? t('inputPickerTitle'))}
     >
       {panelOnly ? null : <div aria-hidden="true" className="dsh-fnos-path-panel-material" />}
+      {hideHeader ? null : (
       <div className="dsh-fnos-path-panel-header">
         <span className="dsh-fnos-path-panel-title">{title ?? t('inputPickerTitle')}</span>
-        {/* 「新增授权」需要 fnOS 宿主桥，独立 Web 下隐藏不可操作的入口。 */}
-        {showAuthorizeButton && hasBridge ? (
+        {/*
+          「新增授权」只在网关环境显示：NAS iframe/App 直调宿主选择器，
+          NAS Web 独立页用 `openURL` 在新标签页打开系统授权页；非网关隐藏。
+        */}
+        {showAuthorizeButton && canManageDirectories ? (
           <Tooltip content={t('authorizeNewDirectory')}>
             <button
               type="button"
@@ -750,11 +767,12 @@ export function FnosAuthorizedPicker({
           </button>
         )}
       </div>
+      )}
       <div
         ref={treeRef}
         className="dsh-fnos-path-panel-tree-host"
         // 显式关闭自定义右键菜单时，同时拦掉浏览器原生菜单，避免在树区域弹出「另存为/检查」等无关项。
-        {...(allowContextMenu ? {} : { onContextMenu: (event: { preventDefault: () => void }) => { event.preventDefault() } })}
+        {...(allowsContextMenu ? {} : { onContextMenu: (event: { preventDefault: () => void }) => { event.preventDefault() } })}
       >
         {loadingRoots ? (
           <div className="dsh-fnos-path-panel-loading" aria-busy="true" aria-live="polite">
@@ -773,7 +791,7 @@ export function FnosAuthorizedPicker({
             loadData={loadData}
             onChange={handleTreeChange}
             onSelect={handleNodeSelect}
-            {...(allowContextMenu ? { onContextMenu: handleContextMenu } : {})}
+            {...(allowsContextMenu ? { onContextMenu: handleContextMenu } : {})}
             disabled={disabled}
             showLine={false}
             className="dsh-fnos-path-panel-tree"
@@ -787,7 +805,7 @@ export function FnosAuthorizedPicker({
           />
         )}
       </div>
-      {allowContextMenu && contextMenu !== undefined ? createPortal(
+      {allowsContextMenu && contextMenu !== undefined ? createPortal(
         <div
           ref={menuRef}
           className="dsh-fnos-path-context-menu"

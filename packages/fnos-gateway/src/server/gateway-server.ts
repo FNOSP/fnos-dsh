@@ -86,12 +86,39 @@ function webControl(options: GatewayOptions, session: UpstreamSession): connect.
       })
       return
     }
-    if ((path === WEB_CONTROL_START_PATH || path === WEB_CONTROL_RESTART_PATH) && req.method === 'POST') {
+    if (path === WEB_CONTROL_RESTART_PATH && req.method === 'POST') {
+      /*
+        重启控制不经网关管理员标记鉴权（FNOS-076）：浏览器只能通过 DSH Web 自身
+        受登录态保护的同源插件路由进入；宿主进程验证用户已登录后，才经本机套接字
+        请求这里。网关套接字不暴露给浏览器。
+
+        重启在后台执行并立即回 202：DSH Web 随即被停止，同步等待完成再回包
+        会断在正在关闭的连接上。调用方靠 DSH Web 的新 PID 判断是否恢复。
+      */
+      const webProcess = options.webProcess
+      res.statusCode = 202
+      res.end(JSON.stringify({ accepted: true }))
+      setImmediate(() => {
+        void webProcess.restart().then(value => {
+          if (value.state === 'running') {
+            // 新实例换了启动 Token；丢弃旧会话，按新 Token 重新换取。
+            session.reset()
+            void session.ensure().catch(() => undefined)
+          } else {
+            console.error('[fnos-gateway] web restart failed', value.error ?? value.state)
+          }
+        }).catch((error: unknown) => {
+          console.error('[fnos-gateway] web restart failed', error)
+        })
+      })
+      return
+    }
+    if (path === WEB_CONTROL_START_PATH && req.method === 'POST') {
+      // FNOS-069：启动控制仍要求管理员标记，与 Web 参数保存共用网关侧鉴权。
       const administrator = req.headers['x-requested-with'] === 'fetch' && String(req.headers['x-trim-isadmin'] ?? '').toLowerCase() === 'true'
       if (!administrator) { res.statusCode = 403; res.end(JSON.stringify({ error: 'administrator-required' })); return }
-      const operation = path === WEB_CONTROL_RESTART_PATH ? options.webProcess.restart() : options.webProcess.start()
-      void operation.then(value => {
-        // 启动或重启后预热会话，页面的首个 WebSocket 升级才能带上它
+      void options.webProcess.start().then(value => {
+        // 启动后预热会话，页面的首个 WebSocket 升级才能带上它
         if (value.state === 'running') void session.ensure().catch(() => undefined)
         res.statusCode = value.state === 'error' ? 503 : 200
         res.end(JSON.stringify(value))

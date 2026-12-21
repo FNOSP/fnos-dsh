@@ -1,0 +1,323 @@
+/**
+ * 「Web 参数」菜单的宿主同源代理路由（FNOS-076）。
+ *
+ * 网关环境下浏览器仍直接访问 `/__fnos-gateway/control/web/config`；非网关页面
+ * （直连 NAS 的 DSH Web 端口、本地 `dsh web`）不能访问该路径，改由本路由提供：
+ *
+ * 1. 进程继承了 `GATEWAY_SOCKET` 时，经本机 Unix 套接字转发到网关控制接口：
+ *    GET 读取快照；POST 读取请求体后补上网关要求的 `x-requested-with: fetch` 与
+ *    `x-trim-isadmin: true`（保存与启动控制仍要求管理员标记）。网关返回的状态码、
+ *    字段错误与回退快照原样透传。
+ * 2. 没有网关套接字（本地独立 `dsh web`）或套接字连接失败时，GET 从本机配置文件
+ *    与环境解析只读快照：`editable: false`，并用当前 DSH Web 监听器的真实地址
+ *    与端口覆盖未被菜单配置固定的监听地址/端口（来源标记为 `runtime`）。POST 返回
+ *    503 `web-config-readonly`，不写盘、不假成功。
+ *
+ * 路由默认要求 DSH 登录态（WebServer 鉴权先于处理器），处理器内再校验同源。
+ *
+ * @module dsh-fnos/host/web-config-routes
+ */
+
+import { request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http'
+import { join } from 'node:path'
+import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-host-webserver'
+import { isTrustedPluginRequest } from '@tnnevol/dsh-plugin-kit'
+import {
+  FNOS_DSH_WEB_CONFIG_PROXY_ROUTE,
+  FNOS_DSH_WEB_CONFIG_ROUTE,
+  type DshWebConfigDocumentView,
+  type DshWebConfigSaveFailure,
+  type DshWebConfigSnapshotResponse,
+  type DshWebConfigSource,
+} from '../contracts/dsh-web-contract.ts'
+import {
+  resolveDshWebConfigFromFilesSync,
+  systemHostAddresses,
+  type DshWebFilePaths,
+} from '../../../../packages/fnos-gateway/src/config/dsh-web-files.ts'
+import type { DshWebConfigDocument } from '../../../../packages/fnos-gateway/src/config/dsh-web-config.ts'
+
+const DEFAULT_GATEWAY_PREFIX = '/app/fn-deepseek-harness'
+/** 网关 GET 转发超时：控制接口只读快照，应很快返回。 */
+const DEFAULT_GET_TIMEOUT_MS = 5000
+/** 网关 POST 转发超时：保存会重启 DSH Web，网关自身健康检查上限 120 秒。 */
+const DEFAULT_SAVE_TIMEOUT_MS = 150_000
+/** 保存请求体上限：与网关一致，容纳最多两份 128 KiB PEM 的 JSON 转义。 */
+const MAX_BODY_BYTES = 512 * 1024
+/** 转发响应体上限：快照与失败快照都远小于该值。 */
+const MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+
+/** 宿主路由可注入的依赖（测试用）。 */
+export interface WebConfigRouteOptions {
+  readonly env?: NodeJS.ProcessEnv
+  /** 覆盖网关转发超时（毫秒）。 */
+  readonly getTimeoutMs?: number
+  readonly saveTimeoutMs?: number
+  /** 覆盖网关套接字路径；传空字符串强制走本地只读快照。 */
+  readonly gatewaySocket?: string
+  /** 覆盖网关前缀。 */
+  readonly gatewayPrefix?: string
+  /** 覆盖本地解析的配置文件路径。 */
+  readonly configPath?: string
+  readonly envPath?: string
+  /** 覆盖当前 DSH Web 监听器事实（测试用）。 */
+  readonly webServer?: { readonly host?: string | undefined, readonly port?: number | undefined }
+  /** 覆盖“本机网卡地址”集合（测试用）。 */
+  readonly availableHosts?: ReadonlySet<string>
+}
+
+function sendJson(res: ServerResponse, status: number, body: unknown): void {
+  res.statusCode = status
+  res.setHeader('content-type', 'application/json; charset=utf-8')
+  res.setHeader('cache-control', 'no-store')
+  res.end(JSON.stringify(body))
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+/** 与网关 CLI 的 `normalizePrefix` 口径一致：空或 `/` 表示无前缀。 */
+function normalizeGatewayPrefix(value: string | undefined): string {
+  const trimmed = (value ?? '').trim()
+  if (trimmed === '' || trimmed === '/') return ''
+  return '/' + trimmed.replace(/^\/+|\/+$/gu, '')
+}
+
+function gatewayPath(prefix: string, path: string): string {
+  return prefix === '' ? path : `${prefix}${path}`
+}
+
+/** 读取宿主请求体（带大小上限）。超过上限时错误码为 `body-too-large`。 */
+export async function readWebConfigBody(req: IncomingMessage, limit = MAX_BODY_BYTES): Promise<Buffer> {
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of req) {
+    const buffer = Buffer.from(chunk as Buffer)
+    size += buffer.length
+    if (size > limit) throw new Error('body-too-large')
+    chunks.push(buffer)
+  }
+  return Buffer.concat(chunks)
+}
+
+interface GatewayReply {
+  readonly status: number
+  readonly body: string
+}
+
+/** 经本机网关套接字转发一次 Web 参数请求。 */
+function forwardToGateway(
+  socketPath: string,
+  path: string,
+  method: 'GET' | 'POST',
+  body: Buffer | undefined,
+  timeoutMs: number,
+): Promise<GatewayReply> {
+  return new Promise((resolve, reject) => {
+    const headers: Record<string, string> = {
+      accept: 'application/json',
+      'x-requested-with': 'fetch',
+    }
+    // 保存与启动控制仍要求管理员标记；DSH Web 宿主已完成自身登录态校验。
+    if (method === 'POST') {
+      headers['content-type'] = 'application/json'
+      headers['x-trim-isadmin'] = 'true'
+    }
+    if (body !== undefined) headers['content-length'] = String(body.length)
+    const request = httpRequest({ socketPath, path, method, headers }, (response) => {
+      const chunks: Buffer[] = []
+      let size = 0
+      response.on('data', (chunk: Buffer) => {
+        size += chunk.length
+        if (size > MAX_RESPONSE_BYTES) {
+          request.destroy()
+          reject(new Error('gateway-response-too-large'))
+          return
+        }
+        chunks.push(chunk)
+      })
+      response.on('error', reject)
+      response.on('end', () => {
+        resolve({ status: response.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') })
+      })
+    })
+    request.setTimeout(timeoutMs, () => {
+      request.destroy(new Error('gateway-control-timeout'))
+    })
+    request.on('error', reject)
+    if (body !== undefined) request.write(body)
+    request.end()
+  })
+}
+
+/** 只挑选界面会用到的文档字段，避免把未知字段透给客户端。 */
+function toDocumentView(document: DshWebConfigDocument): DshWebConfigDocumentView {
+  return {
+    ...(document.webHost === undefined ? {} : { webHost: document.webHost }),
+    ...(document.webPort === undefined ? {} : { webPort: document.webPort }),
+    ...(document.trustedHosts === undefined ? {} : { trustedHosts: document.trustedHosts }),
+    ...(document.trustedHostsExplicit === true ? { trustedHostsExplicit: true } : {}),
+    ...(document.publicUrl === undefined ? {} : { publicUrl: document.publicUrl }),
+    ...(document.tls === true ? { tls: true } : {}),
+  }
+}
+
+/** 当前 DSH Web 监听器事实：取 WebServer 暴露的 host/port（未监听时缺省）。 */
+function listenerFacts(options: WebConfigRouteOptions, ctx: Context): { host?: string, port?: number } {
+  const source = options.webServer ?? (ctx.webServer as unknown as { host?: string, port?: number } | undefined)
+  const host = typeof source?.host === 'string' && source.host.length > 0 ? source.host : undefined
+  const port = typeof source?.port === 'number' && Number.isInteger(source.port) && source.port > 0 ? source.port : undefined
+  return {
+    ...(host === undefined ? {} : { host }),
+    ...(port === undefined ? {} : { port }),
+  }
+}
+
+/** 解析本地只读快照。 */
+export function readLocalWebConfigSnapshot(options: WebConfigRouteOptions, ctx: Context): DshWebConfigSnapshotResponse {
+  const env = options.env ?? process.env
+  const runtimeDir = env.TRIM_PKGVAR?.trim() ?? ''
+  const paths: DshWebFilePaths = {
+    configPath: options.configPath ?? (env.GATEWAY_DSH_WEB_CONFIG?.trim() || (runtimeDir === '' ? '' : join(runtimeDir, 'gateway', 'dsh-web.json'))),
+    envPath: options.envPath ?? (env.GATEWAY_DSH_WEB_ENV?.trim() || (runtimeDir === '' ? '' : join(runtimeDir, 'dsh-web.env'))),
+  }
+  const files = resolveDshWebConfigFromFilesSync({
+    ...(paths.configPath === '' ? {} : { configPath: paths.configPath }),
+    ...(paths.envPath === '' ? {} : { envPath: paths.envPath }),
+    processEnv: env,
+    availableHosts: options.availableHosts ?? systemHostAddresses(),
+  })
+  const resolved = { ...files.resolved }
+  // 网关解析模型的来源枚举不含 runtime；回退快照的实时运行值用插件契约的扩展枚举表达。
+  const sources: Record<keyof typeof resolved.sources, DshWebConfigSource> = { ...resolved.sources }
+  const listener = listenerFacts(options, ctx)
+  // 菜单配置未固定监听地址/端口时，以当前实际监听的 DSH Web 为准（本地独立 dsh web 的启动参数才是真相）。
+  if (sources.host !== 'config' && listener.host !== undefined) {
+    resolved.host = listener.host
+    sources.host = 'runtime'
+  }
+  if (sources.port !== 'config' && listener.port !== undefined) {
+    resolved.port = listener.port
+    sources.port = 'runtime'
+  }
+  return {
+    resolved: { ...resolved, sources },
+    config: toDocumentView(files.resolved.config),
+    editable: false,
+    hasConfig: Object.keys(files.resolved.config).some(key => key !== 'version'),
+    tls: {
+      enabled: resolved.tls,
+      ready: resolved.tlsMaterialReady,
+      protocol: resolved.tls && resolved.tlsMaterialReady ? 'https' : 'http',
+    },
+  }
+}
+
+/**
+ * 注册 Web 参数宿主代理路由（默认要求 DSH 登录态）。
+ * @param ctx - 宿主上下文，需要 webServer。
+ * @param options - 测试注入。
+ */
+export function registerWebConfigRoutes(ctx: Context, options: WebConfigRouteOptions = {}): void {
+  const env = options.env ?? process.env
+  const getTimeoutMs = options.getTimeoutMs ?? DEFAULT_GET_TIMEOUT_MS
+  const saveTimeoutMs = options.saveTimeoutMs ?? DEFAULT_SAVE_TIMEOUT_MS
+  const gatewaySocket = (options.gatewaySocket ?? env.GATEWAY_SOCKET)?.trim() ?? ''
+  const prefix = normalizeGatewayPrefix(options.gatewayPrefix ?? env.GATEWAY_PREFIX ?? DEFAULT_GATEWAY_PREFIX)
+  const gatewayConfigPath = gatewayPath(prefix, FNOS_DSH_WEB_CONFIG_ROUTE)
+
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact',
+    path: FNOS_DSH_WEB_CONFIG_PROXY_ROUTE,
+    handler: async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+      if (!isTrustedPluginRequest(req)) {
+        sendJson(res, 403, { error: 'remote-web-origin-not-trusted' })
+        return
+      }
+      const method = req.method
+      if (method !== 'GET' && method !== 'POST') {
+        sendJson(res, 405, { error: 'method-not-allowed' })
+        return
+      }
+
+      if (method === 'POST') {
+        let body: Buffer
+        try {
+          body = await readWebConfigBody(req)
+        } catch (error) {
+          sendJson(res, errorMessage(error) === 'body-too-large' ? 413 : 400, errorMessage(error) === 'body-too-large'
+            ? { error: 'payload-too-large', message: '请求体过大，证书与私钥单份不能超过 128 KB' }
+            : { error: 'invalid-request-body' })
+          return
+        }
+        if (gatewaySocket === '') {
+          sendJson(res, 503, {
+            error: 'web-config-readonly',
+            message: '当前目录的 DSH Web 不在 fnOS 应用网关管理下，Web 参数仅供只读查看；请在网关托管的 DSH Web 中保存。',
+          } satisfies DshWebConfigSaveFailure)
+          return
+        }
+        try {
+          const reply = await forwardToGateway(gatewaySocket, gatewayConfigPath, 'POST', body, saveTimeoutMs)
+          sendGatewayReply(res, reply)
+        } catch (error) {
+          sendJson(res, 503, {
+            error: 'web-config-unavailable',
+            message: `fnOS 网关控制接口不可用：${errorMessage(error)}`,
+          } satisfies DshWebConfigSaveFailure)
+        }
+        return
+      }
+
+      // GET：有网关套接字时优先读网关快照（与网关环境行为一致）；连接失败、超时或
+      // 网关返回非 2xx/非快照时降级为本地只读快照，页面始终能展示当前运行值。
+      if (gatewaySocket !== '') {
+        try {
+          const reply = await forwardToGateway(gatewaySocket, gatewayConfigPath, 'GET', undefined, getTimeoutMs)
+          if (reply.status === 200) {
+            let parsed: unknown
+            try { parsed = JSON.parse(reply.body) as unknown } catch { parsed = undefined }
+            if (isGatewaySnapshot(parsed)) {
+              sendJson(res, 200, parsed)
+              return
+            }
+          }
+        } catch {
+          // 降级读取本地快照。
+        }
+      }
+      try {
+        sendJson(res, 200, readLocalWebConfigSnapshot(options, ctx))
+      } catch (error) {
+        sendJson(res, 500, { error: 'web-config-read-failed', message: errorMessage(error) })
+      }
+    },
+  }), 'dsh-fnos: web config proxy')
+}
+
+/** 判断网关返回的是否为 Web 参数快照（至少有 resolved 对象）。 */
+function isGatewaySnapshot(value: unknown): boolean {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    && typeof (value as { resolved?: unknown }).resolved === 'object' && (value as { resolved?: unknown }).resolved !== null
+}
+
+/** 转发网关响应：JSON 原样透传；非 JSON 包装成可读错误，不把 HTML 丢给客户端。 */
+function sendGatewayReply(res: ServerResponse, reply: GatewayReply): void {
+  let parsed: unknown
+  try {
+    parsed = reply.body === '' ? undefined : JSON.parse(reply.body) as unknown
+  } catch {
+    parsed = undefined
+  }
+  if (parsed !== undefined && typeof parsed === 'object' && parsed !== null) {
+    sendJson(res, reply.status, parsed)
+    return
+  }
+  if (reply.status >= 200 && reply.status < 300) {
+    sendJson(res, 502, { error: 'web-config-invalid-response', message: 'fnOS 网关返回了无法解析的 Web 参数响应' })
+    return
+  }
+  sendJson(res, reply.status, { error: 'web-config-failed', message: `fnOS 网关返回 HTTP ${String(reply.status)}` })
+}

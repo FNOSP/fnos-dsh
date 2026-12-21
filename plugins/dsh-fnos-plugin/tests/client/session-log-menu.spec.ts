@@ -111,6 +111,15 @@ describe('FNOS-042 Session 日志菜单结构', () => {
     expect(ACTION).toContain("else if (id === 'feedback') openFeedbackPage()")
   })
 
+  it('移动端禁用「更多操作」气泡提示，桌面端保留', () => {
+    // Semi Tooltip 的 `condition` 在悬停、聚焦与点击触发前都会检查；移动端
+    // 没有悬停态，设为 false 后不弹出气泡，同时按钮的 aria-label 与点击菜单不变。
+    expect(ACTION).toContain('isMobileDevice')
+    expect(ACTION).toMatch(
+      /<DshTooltip\s+content=\{t\('sessionLogMoreActions'\)\}\s+position="bottom"\s+condition=\{!isMobileDevice\(\)\}\s*>/u,
+    )
+  })
+
   it('文案键中英文都存在', () => {
     expect(LOCALES.match(/sessionLogDownload: /gu)?.length ?? 0).toBe(2)
     expect(LOCALES.match(/sessionLogFeedback: /gu)?.length ?? 0).toBe(2)

@@ -511,6 +511,10 @@ const requirementsSidebar = [
       {
         text: 'FNOS-075 全 Web 环境拦截飞牛设置快捷键',
         link: '/requirements/FNOS-075-fnos-settings-shortcut-all-environments'
+      },
+      {
+        text: 'FNOS-076 全 Web 刷新重启、授权与 Web 参数全环境可见',
+        link: '/requirements/FNOS-076-fnos-settings-all-web-and-web-actions'
       }
     ]
   }
@@ -784,6 +788,10 @@ const plansSidebar = [
       {
         text: 'PLAN-FNOS-075 全 Web 环境拦截飞牛设置快捷键',
         link: '/plans/PLAN-FNOS-075-fnos-settings-shortcut-all-environments'
+      },
+      {
+        text: 'PLAN-FNOS-076 全 Web 刷新重启、授权与 Web 参数全环境可见',
+        link: '/plans/PLAN-FNOS-076-fnos-settings-all-web-and-web-actions'
       }
     ]
   }
@@ -1022,6 +1030,10 @@ const testsSidebar = [
       {
         text: 'FNOS-075 全 Web 环境拦截飞牛设置快捷键',
         link: '/tests/FNOS-075-fnos-settings-shortcut-all-environments'
+      },
+      {
+        text: 'FNOS-076 全 Web 刷新重启、授权与 Web 参数全环境可见',
+        link: '/tests/FNOS-076-fnos-settings-all-web-and-web-actions'
       }
     ]
   }

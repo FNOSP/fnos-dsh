@@ -228,152 +228,38 @@ describe('bundled plugin install', () => {
 })
 
 /**
- * Unsatisfiable own-plugin pins: the plugin left the manifest, or it is still in
- * the manifest but this release ships no bundled archive.
- *
- * Both leave the profile holding a `file:…/bundled-dsh-plugins/<plugin>.tgz`
- * spec that cannot resolve, and both make the dependency rebuild die with the
- * same ENOENT. Measured on a NAS: 5.7.1 → 5.7.2 died on a removed dsh-midscene;
- * 5.7.3 → 5.7.4 (local build → CI build, which never bundles) died on four
- * dangling archives at once.
- *
- * These tests run the real shell function and forward to the real helper CLI,
- * so both the detection and the removal are exercised.
+ * FNOS-076：升级/安装不再清理任何 @tnnevol/* 插件。发布清单内的插件仍按清单
+ * 新增、更新与覆盖；清单内插件遗留的 file: 引用即使版本号一致，也改为按清单
+ * 精确版本重新安装，避免悬空 file: 引用残留；清单外插件不再被读取或删除。
  */
-async function runUnsatisfiableRemoval(
-  root: string,
-  dependencies: Record<string, string>,
-  publishedNames: string[],
-  archives: string[] = [],
-): Promise<string> {
-  await mkdir(join(root, 'profile'), { recursive: true })
-  await mkdir(join(root, 'bundled', '@tnnevol'), { recursive: true })
-  await writeFile(join(root, 'profile', 'package.json'), JSON.stringify({
-    name: 'web-profile',
-    dependencies,
-  }))
-  for (const archive of archives) await writeFile(join(root, archive), 'tgz')
-  const manifest = join(root, 'published-dsh-plugins.json')
-  await writeFile(manifest, JSON.stringify({
-    version: 1,
-    plugins: publishedNames.map(name => ({ name, version: '0.0.1' })),
-    bundled: [],
-  }))
-  const harness = join(root, 'unsatisfiable-harness.sh')
-  const prelude = [
-    '#!/bin/bash',
-    `DSH_PROFILE_DIRECTORY=${JSON.stringify(join(root, 'profile'))}`,
-    `DSH_PUBLISHED_PLUGIN_MANIFEST=${JSON.stringify(manifest)}`,
-    'fail_install() { printf "FAIL:%s\\n" "$1"; exit 99; }',
-    'log_info() { :; }',
-    'validate_plugin_spec() { :; }',
-    // 记录调用次数，用来断言「一次调用移除全部」——这正是本轮修复的核心。
-    'install_dsh_plugin() { printf "CALL:%s:%s\\n" "$1" "$*"; }',
-    // Forward to the real helper CLI so the detection is exercised too.
-    `run_install_callback_helper() { node ${JSON.stringify(new URL('../../../apps/fn-deepseek-harness/app/scripts/install-callback-helper.mjs', import.meta.url).pathname)} "$@"; }`,
-    await functionSource('remove_unsatisfiable_own_plugins'),
-    'remove_unsatisfiable_own_plugins',
-  ].join('\n')
-  await writeFile(harness, prelude)
-  return execFileSync('/bin/bash', [harness], { encoding: 'utf8' })
-}
-
-describe('remove_unsatisfiable_own_plugins', () => {
-  it('removes an own plugin the release no longer publishes', async () => {
+describe('FNOS-076 安装/升级不再清理清单外 @tnnevol/* 插件', () => {
+  it('清单内插件版本一致但 spec 为 file: 时按清单版本重新安装', async () => {
     const root = await makeProfile()
-    const output = await runUnsatisfiableRemoval(
-      root,
-      {
-        '@tnnevol/dsh-fnos': `file:${join(root, 'bundled/@tnnevol/dsh-fnos.tgz')}`,
-        '@tnnevol/dsh-midscene': `file:${join(root, 'bundled/@tnnevol/dsh-midscene.tgz')}`,
-      },
-      ['@tnnevol/dsh-fnos'],
-    )
-    const calls = output.split('\n').filter(line => line.startsWith('CALL:'))
-    expect(calls).toHaveLength(1)
-    expect(calls[0]).toContain('@tnnevol/dsh-midscene')
+    const output = await runPublishedPluginInstall(root, '1.0.0', 'file:/old/bundled-dsh-plugins/@tnnevol/dsh-fnos.tgz', { name: '@tnnevol/dsh-fnos', version: '1.0.0' })
+    expect(output).toContain('add:@tnnevol/dsh-fnos@1.0.0:release-age-0')
+    expect(output).not.toContain('Keeping installed')
   })
 
-  it('removes own plugins pinned to a bundled archive the release does not ship', async () => {
-    const root = await makeProfile()
-    const output = await runUnsatisfiableRemoval(
-      root,
-      {
-        '@tnnevol/dsh-codebuddy': `file:${join(root, 'bundled/@tnnevol/dsh-codebuddy.tgz')}`,
-        '@tnnevol/dsh-codex-auth': `file:${join(root, 'bundled/@tnnevol/dsh-codex-auth.tgz')}`,
-      },
-      ['@tnnevol/dsh-codebuddy', '@tnnevol/dsh-codex-auth'],
-    )
-    expect(output).toContain('@tnnevol/dsh-codebuddy')
-    expect(output).toContain('@tnnevol/dsh-codex-auth')
+  it('清单内插件版本一致且为 registry 版本时继续跳过', async () => {
+    const output = await runPublishedPluginInstall(await makeProfile(), '1.0.0', '1.0.0', { name: '@tnnevol/dsh-fnos', version: '1.0.0' })
+    expect(output).toBe('')
   })
 
-  it('removes every unsatisfiable pin in ONE call so the graph resolves once', async () => {
-    // 逐个移除会让每次调用都解析整图，而其余悬空引用仍在 —— 实测第一次就 ENOENT。
-    const root = await makeProfile()
-    const output = await runUnsatisfiableRemoval(
-      root,
-      {
-        '@tnnevol/dsh-codebuddy': `file:${join(root, 'bundled/@tnnevol/dsh-codebuddy.tgz')}`,
-        '@tnnevol/dsh-codex-auth': `file:${join(root, 'bundled/@tnnevol/dsh-codex-auth.tgz')}`,
-        '@tnnevol/dsh-fnos': `file:${join(root, 'bundled/@tnnevol/dsh-fnos.tgz')}`,
-        '@tnnevol/dsh-failover-search': `file:${join(root, 'bundled/@tnnevol/dsh-failover-search.tgz')}`,
-        '@tnnevol/dsh-midscene': `file:${join(root, 'bundled/@tnnevol/dsh-midscene.tgz')}`,
-      },
-      ['@tnnevol/dsh-codebuddy', '@tnnevol/dsh-codex-auth', '@tnnevol/dsh-fnos', '@tnnevol/dsh-failover-search'],
-    )
-    const calls = output.split('\n').filter(line => line.startsWith('CALL:'))
-    expect(calls).toHaveLength(1)
-    for (const name of ['dsh-codebuddy', 'dsh-codex-auth', 'dsh-fnos', 'dsh-failover-search', 'dsh-midscene']) {
-      expect(calls[0]).toContain(`@tnnevol/${name}`)
-    }
-  })
-
-  it('keeps own plugins whose bundled archive is actually present', async () => {
-    const root = await makeProfile()
-    const archive = 'bundled/@tnnevol/dsh-fnos.tgz'
-    const output = await runUnsatisfiableRemoval(
-      root,
-      { '@tnnevol/dsh-fnos': `file:${join(root, archive)}` },
-      ['@tnnevol/dsh-fnos'],
-      [archive],
-    )
-    expect(output.trim()).toBe('')
-  })
-
-  it('keeps registry-pinned dependencies (nothing to dangle)', async () => {
-    const root = await makeProfile()
-    const output = await runUnsatisfiableRemoval(
-      root,
-      { '@tnnevol/dsh-codebuddy': '0.2.0-rc.2.4' },
-      ['@tnnevol/dsh-codebuddy'],
-    )
-    expect(output.trim()).toBe('')
-  })
-
-  it('never removes third-party plugins', async () => {
-    // 第三方清单项语义是「确保存在」而非「只能是这些」，动它会破坏用户环境。
-    const root = await makeProfile()
-    const output = await runUnsatisfiableRemoval(
-      root,
-      {
-        dshmarket: `file:${join(root, 'bundled/dshmarket-1.66.27.tgz')}`,
-        'some-user-plugin': '^1.0.0',
-      },
-      ['dshmarket'],
-    )
-    expect(output.trim()).toBe('')
-  })
-
-  it('does nothing when every own plugin is satisfiable', async () => {
-    const root = await makeProfile()
-    const archive = 'bundled/@tnnevol/dsh-fnos.tgz'
-    const output = await runUnsatisfiableRemoval(
-      root,
-      { '@tnnevol/dsh-fnos': `file:${join(root, archive)}` },
-      ['@tnnevol/dsh-fnos'],
-      [archive],
-    )
-    expect(output.trim()).toBe('')
+  it('安装回调不再包含孤儿清理函数、helper 子命令或清理调用', async () => {
+    const source = await readFile(scriptPath, 'utf8')
+    expect(source).not.toContain('remove_unsatisfiable_own_plugins')
+    expect(source).not.toContain('orphan-own-plugins')
+    expect(source).not.toContain('dangling-bundled-own-plugins')
+    // 保留清单安装与内置归档强制覆盖。
+    expect(source).toContain('force_install_bundled_plugin')
+    expect(source).toContain('install_published_dsh_plugins')
+    const helper = await readFile(new URL('../../../packages/fnos-gateway/src/install-callback-helper/common.ts', import.meta.url), 'utf8')
+    expect(helper).not.toContain('orphanOwnPlugins')
+    expect(helper).not.toContain('danglingBundledOwnPlugins')
+    expect(helper).toContain('publishedPlugins')
+    const cli = await readFile(new URL('../../../packages/fnos-gateway/src/install-callback-helper/index.ts', import.meta.url), 'utf8')
+    expect(cli).not.toContain('orphan-own-plugins')
+    expect(cli).not.toContain('dangling-bundled-own-plugins')
+    expect(cli).toContain('published-plugins')
   })
 })

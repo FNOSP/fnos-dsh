@@ -82,5 +82,6 @@ description: fnOS DSH 需求测试用例、执行结果与最终测试结论的�
 | FNOS-073 | [统一 fnOS 运行环境判定](/tests/FNOS-073-unified-fnos-environment) | [PLAN-FNOS-073](/plans/PLAN-FNOS-073-unified-fnos-environment) | 部分通过（包级） | 包级 typecheck 与 65 文件 1038 条测试通过：宏观网关判据、三态分类、异步快照与订阅、服务/组件入口静态契约；全仓 check --all 通过，10.1.9 已构建含插件的 x86 FPK；真实 NAS 的 NAS iframe、NAS App、NAS Web 独立页与非网关回归 4 条待安装后验收 |
 | FNOS-074 | [运行页接口拆分与日志、实时信息 SSE 化](/tests/FNOS-074-runtime-sse-split) | [PLAN-FNOS-074](/plans/PLAN-FNOS-074-runtime-sse-split) | 待部署验收 | 包级用例 20 条通过，2 条真实 NAS 项等待用户统一部署后复核 |
 | FNOS-075 | [全 Web 环境拦截飞牛设置快捷键](/tests/FNOS-075-fnos-settings-shortcut-all-environments) | [PLAN-FNOS-075](/plans/PLAN-FNOS-075-fnos-settings-shortcut-all-environments) | 部分通过（包级与本地浏览器） | 9 条包级与 4 条本地浏览器/平台模拟用例通过；4 条真实 NAS、Linux/Windows 与 Desktop 用例等待统一部署后验收 |
+| FNOS-076 | [全 Web 刷新重启、授权与 Web 参数全环境可见](/tests/FNOS-076-fnos-settings-all-web-and-web-actions) | [PLAN-FNOS-076](/plans/PLAN-FNOS-076-fnos-settings-all-web-and-web-actions) | 部分通过（包级与构建） | 21 条用例：19 条包级/静态与构建验证通过，2 条真实 NAS 全 Web 验收与升级验证待统一部署后执行 |
 新增测试用例文档先登记在本页，并在 `docs/.vitepress/config.mts` 的测试用例 sidebar 加入条目。
 | FNOS-056 | [DSH 0.2.2-rc.4 插件适配与基线升级](/tests/FNOS-056-dsh-022-rc4-adaptation) | 部分通过 | 28 条用例：26 条通过 / 2 条未执行。四处基线承载处一致（含变异验证）、七插件锚定、真实 NAS 安装升级、iframe 与独立 DSH Web 双入口均通过；本轮补验更新检测、运行页真实指标、主题跟随与授权目录按设计降级均通过；`/fn` 引用、日志导出到 NAS 与 Desktop 完整走查未执行 |
