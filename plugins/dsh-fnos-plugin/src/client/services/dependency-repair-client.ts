@@ -7,6 +7,7 @@
  * @module dsh-fnos/client/dependency-repair-client
  */
 
+import { createParser } from 'eventsource-parser'
 import {
   FNOS_DEPENDENCY_REPAIR_DIAGNOSE_ROUTE,
   FNOS_DEPENDENCY_REPAIR_RUN_ROUTE,
@@ -62,13 +63,13 @@ export function runDependencyRepair(): Promise<DependencyRepairResult> {
   return request<DependencyRepairResult>(FNOS_DEPENDENCY_REPAIR_RUN_ROUTE, 'POST')
 }
 
-
 /**
  * 执行修复，**边跑边把日志交给回调**。
  *
  * 路由返回的是 SSE 流：`log` 事件逐行推送宿主日志，最后的 `result` 事件带
  * 结构化结论。不用 `EventSource`——它只能发 GET，而这条路由是 POST（要求同源
- * 且带 content-type），因此手工解析 `ReadableStream`。
+ * 且带 content-type），因此读取 `ReadableStream` 并交给 `eventsource-parser`
+ * 做规范解析（跨块帧、CRLF、注释、id/retry 与多行 data 都由库处理）。
  *
  * @param onLog - 每收到一行日志调用一次。
  * @returns 最终修复结果。
@@ -98,47 +99,43 @@ export async function runDependencyRepairStreaming(
   if (reader === undefined) throw new DependencyRepairRequestError('no-stream', 200)
 
   const decoder = new TextDecoder()
-  let buffer = ''
   let result: DependencyRepairResult | undefined
   let failure: string | undefined
 
-  /** 解析一个完整的 SSE 帧（以空行分隔）。 */
-  const consume = (frame: string): void => {
-    let event = 'message'
-    const data: string[] = []
-    for (const line of frame.split('\n')) {
-      if (line.startsWith('event:')) event = line.slice(6).trim()
-      else if (line.startsWith('data:')) data.push(line.slice(5).trim())
-    }
-    if (data.length === 0) return
-    const payload: unknown = JSON.parse(data.join('\n'))
-    if (event === 'log') {
-      const line = typeof payload === 'object' && payload !== null && 'line' in payload && typeof payload.line === 'string'
-        ? payload.line
-        : ''
-      if (line.length > 0) onLog(line)
-    } else if (event === 'result') {
-      result = payload as DependencyRepairResult
-    } else if (event === 'error') {
-      failure = typeof payload === 'object' && payload !== null && 'message' in payload && typeof payload.message === 'string'
-        ? payload.message
-        : 'stream-error'
-    }
-  }
+  const parser = createParser({
+    maxBufferSize: 4 * 1024 * 1024,
+    onEvent(event) {
+      try {
+        const payload: unknown = JSON.parse(event.data)
+        if (event.event === 'log') {
+          const line = typeof payload === 'object' && payload !== null && 'line' in payload && typeof payload.line === 'string'
+            ? payload.line
+            : ''
+          if (line.length > 0) onLog(line)
+        } else if (event.event === 'result') {
+          result = payload as DependencyRepairResult
+        } else if (event.event === 'error') {
+          failure = typeof payload === 'object' && payload !== null && 'message' in payload && typeof payload.message === 'string'
+            ? payload.message
+            : 'stream-error'
+        }
+      } catch {
+        // 不符合事件契约的负载：跳过，最终缺少 result 时统一报 no-result。
+      }
+    },
+  })
 
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    buffer += decoder.decode(value, { stream: true })
-    // SSE 帧以空行结束；`\r\n\r\n` 也一并兼容。
+  try {
     for (;;) {
-      const match = /\r?\n\r?\n/u.exec(buffer)
-      if (match === null) break
-      consume(buffer.slice(0, match.index))
-      buffer = buffer.slice(match.index + match[0].length)
+      const { done, value } = await reader.read()
+      if (done) break
+      parser.feed(decoder.decode(value, { stream: true }))
     }
+    const tail = decoder.decode()
+    if (tail.length > 0) parser.feed(tail)
+  } finally {
+    reader.releaseLock()
   }
-  if (buffer.trim().length > 0) consume(buffer)
   if (failure !== undefined) throw new DependencyRepairRequestError(failure, 200)
   if (result === undefined) throw new DependencyRepairRequestError('no-result', 200)
   return result

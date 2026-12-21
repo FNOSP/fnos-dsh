@@ -1,8 +1,14 @@
 /**
- * 「运行」状态的只读路由。
+ * 「运行 / 日志」分组路由。
  *
- * 与其它路由一致要求同源：指标虽不敏感，但把宿主进程的 pid、内存与端口暴露给
- * 任意来源的页面没有正当用途。GET 即可，因为它不改变任何状态。
+ * FNOS-074：接口按数据种类拆分，读路径彼此独立：
+ * - `runtime/info`：一次性运行信息（端口、平台、pid）；
+ * - `runtime/metrics/stream`：指标 SSE（`metrics` 事件）；
+ * - `runtime/processes/stream`：进程列表 SSE（`processes` 事件）；
+ * - `runtime/logs/stream`：日志 SSE（首帧 `snapshot`，随后 `entry` 实时增量）；
+ * - `runtime/kill` 与 `runtime/task-log` 保持独立。
+ *
+ * 所有流都要求同源可信请求；SSE 会话、帧与保活由 `better-sse` 统一生成。
  *
  * @module dsh-fnos/runtime-status-routes
  */
@@ -11,12 +17,39 @@ import { isTrustedPluginRequest } from '@tnnevol/dsh-plugin-kit'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-host-webserver'
-import { FNOS_RUNTIME_KILL_ROUTE, FNOS_RUNTIME_LOGS_ROUTE, FNOS_RUNTIME_STATUS_ROUTE, FNOS_RUNTIME_TASK_LOG_ROUTE } from '../contracts/runtime-status-contract.ts'
-import type { RuntimeLogLevel } from '../contracts/runtime-status-contract.ts'
-import { readLogsWithScope } from './runtime-logs.ts'
-import { readRuntimeStatus } from './runtime-status.ts'
+import {
+  FNOS_RUNTIME_INFO_ROUTE,
+  FNOS_RUNTIME_KILL_ROUTE,
+  FNOS_RUNTIME_LOGS_STREAM_ROUTE,
+  FNOS_RUNTIME_METRICS_STREAM_ROUTE,
+  FNOS_RUNTIME_PROCESSES_STREAM_ROUTE,
+  FNOS_RUNTIME_TASK_LOG_ROUTE,
+  RUNTIME_METRICS_INTERVAL_MS,
+  RUNTIME_PROCESSES_INTERVAL_MS,
+  type RuntimeLogEntry,
+  type RuntimeLogLevel,
+  type RuntimeProcessesSnapshot,
+} from '../contracts/runtime-status-contract.ts'
+import {
+  matchesRuntimeLogFilter,
+  readLogsWithScope,
+  subscribeRuntimeLogs,
+} from './runtime-logs.ts'
+import {
+  createMetricsSampler,
+  readRuntimeInfo,
+  readRuntimeProcesses,
+} from './runtime-status.ts'
 import { resolveDshWebConfigFromFilesSync } from '../../../../packages/fnos-gateway/src/config/dsh-web-files.ts'
 import { ALLOWED_SIGNALS, killProcess, type KillSignal } from './runtime-processes.ts'
+import { openFnosSse } from './sse.ts'
+
+/** 测试可覆盖的推送与保活间隔（毫秒；保活传 `null` 关闭）。 */
+export interface RuntimeStatusRouteOptions {
+  readonly metricsIntervalMs?: number
+  readonly processesIntervalMs?: number
+  readonly sseKeepAliveMs?: number | null
+}
 
 function send(res: ServerResponse, status: number, value: unknown): void {
   // 指标每秒都在变，必须禁止缓存，否则轮询拿到的是同一份旧快照。
@@ -31,41 +64,210 @@ function send(res: ServerResponse, status: number, value: unknown): void {
  */
 function trusted(req: IncomingMessage): boolean { return isTrustedPluginRequest(req) }
 
+function sseOptions(options: RuntimeStatusRouteOptions): { keepAlive?: number | null } {
+  return options.sseKeepAliveMs === undefined ? {} : { keepAlive: options.sseKeepAliveMs }
+}
+
 /**
- * 注册运行状态路由。
+ * 注册运行与日志路由。
  * @param ctx - 宿主上下文（需已注入 `webServer`）。
+ * @param options - 测试用间隔覆盖。
  */
-export function registerRuntimeStatusRoutes(ctx: Context): void {
+export function registerRuntimeStatusRoutes(ctx: Context, options: RuntimeStatusRouteOptions = {}): void {
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
-    path: FNOS_RUNTIME_STATUS_ROUTE,
-    handler: async (req, res) => {
+    path: FNOS_RUNTIME_INFO_ROUTE,
+    handler: (req, res) => {
       if (!trusted(req)) return send(res, 403, { error: 'remote-web-origin-not-trusted' })
-      // 请求本身带 host，可据此补出 DSH 端口——它比环境变量更贴近「用户实际访问的端口」。
-      const env = { ...process.env }
-      // FNOS-069：DSH Web 端口以统一配置（菜单配置 > 安装/升级探测的环境变量 > 默认）为准。
-      const configPath = env.GATEWAY_DSH_WEB_CONFIG
-      const envPath = env.GATEWAY_DSH_WEB_ENV
-      if (typeof configPath === 'string' && configPath !== '') {
-        const resolved = resolveDshWebConfigFromFilesSync({
-          configPath,
-          ...(typeof envPath === 'string' && envPath !== '' ? { envPath } : {}),
-          processEnv: env,
-        }).resolved
-        env.DSH_UPSTREAM_PORT = String(resolved.port)
-      }
-      const host = req.headers.host
-      if (typeof host === 'string' && env.DSH_UPSTREAM_PORT === undefined) {
-        const port = /:(\d+)$/.exec(host)?.[1]
-        if (port !== undefined) env.DSH_UPSTREAM_PORT = port
+      if (req.method !== undefined && req.method !== 'GET' && req.method !== 'HEAD') {
+        return send(res, 405, { error: 'method-not-allowed' })
       }
       try {
-        send(res, 200, await readRuntimeStatus(env))
+        // 请求本身带 host，可据此补出 DSH 端口——它比环境变量更贴近「用户实际访问的端口」。
+        const env = { ...process.env }
+        // FNOS-069：DSH Web 端口以统一配置（菜单配置 > 安装/升级探测的环境变量 > 默认）为准。
+        const configPath = env.GATEWAY_DSH_WEB_CONFIG
+        const envPath = env.GATEWAY_DSH_WEB_ENV
+        if (typeof configPath === 'string' && configPath !== '') {
+          const resolved = resolveDshWebConfigFromFilesSync({
+            configPath,
+            ...(typeof envPath === 'string' && envPath !== '' ? { envPath } : {}),
+            processEnv: env,
+          }).resolved
+          env.DSH_UPSTREAM_PORT = String(resolved.port)
+        }
+        const host = req.headers.host
+        if (typeof host === 'string' && env.DSH_UPSTREAM_PORT === undefined) {
+          const port = /:(\d+)$/.exec(host)?.[1]
+          if (port !== undefined) env.DSH_UPSTREAM_PORT = port
+        }
+        send(res, 200, readRuntimeInfo(env))
       } catch (error) {
-        send(res, 500, { error: 'runtime-status-failed', message: error instanceof Error ? error.message : String(error) })
+        send(res, 500, { error: 'runtime-info-failed', message: error instanceof Error ? error.message : String(error) })
       }
     },
-  }), 'dsh-fnos: runtime status')
+  }), 'dsh-fnos: runtime info')
+
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact',
+    path: FNOS_RUNTIME_METRICS_STREAM_ROUTE,
+    handler: async (req, res) => {
+      if (!trusted(req)) return send(res, 403, { error: 'remote-web-origin-not-trusted' })
+      if (req.method !== 'GET') return send(res, 405, { error: 'method-not-allowed' })
+      try {
+        const connection = await openFnosSse(req, res, sseOptions(options))
+        const sampler = createMetricsSampler()
+        const interval = options.metricsIntervalMs ?? RUNTIME_METRICS_INTERVAL_MS
+        let stopped = false
+        let sampling = false
+        const cleanup = (): void => {
+          if (stopped) return
+          stopped = true
+          clearInterval(timer)
+          res.removeListener('close', cleanup)
+        }
+        const sample = async (): Promise<void> => {
+          if (stopped || sampling) return
+          sampling = true
+          try {
+            const frame = await sampler()
+            if (!stopped) connection.push('metrics', frame)
+          } catch (error) {
+            ctx.logger.warn('[dsh-fnos] runtime metrics sample failed', error)
+          } finally {
+            sampling = false
+          }
+        }
+        const timer = setInterval(() => { void sample() }, interval)
+        res.once('close', cleanup)
+        connection.session.once('disconnected', cleanup)
+        await sample()
+      } catch (error) {
+        ctx.logger.warn('[dsh-fnos] unable to open runtime metrics stream', error)
+        if (!res.headersSent) send(res, 500, { error: 'runtime-metrics-stream-failed' })
+      }
+    },
+  }), 'dsh-fnos: runtime metrics stream')
+
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact',
+    path: FNOS_RUNTIME_PROCESSES_STREAM_ROUTE,
+    handler: async (req, res) => {
+      if (!trusted(req)) return send(res, 403, { error: 'remote-web-origin-not-trusted' })
+      if (req.method !== 'GET') return send(res, 405, { error: 'method-not-allowed' })
+      try {
+        const connection = await openFnosSse(req, res, sseOptions(options))
+        const interval = options.processesIntervalMs ?? RUNTIME_PROCESSES_INTERVAL_MS
+        let stopped = false
+        let reading = false
+        const cleanup = (): void => {
+          if (stopped) return
+          stopped = true
+          clearInterval(timer)
+          res.removeListener('close', cleanup)
+        }
+        const snapshot = async (): Promise<void> => {
+          if (stopped || reading) return
+          reading = true
+          try {
+            const frame: RuntimeProcessesSnapshot = await readRuntimeProcesses()
+            if (!stopped) connection.push('processes', frame)
+          } catch (error) {
+            ctx.logger.warn('[dsh-fnos] runtime processes sample failed', error)
+          } finally {
+            reading = false
+          }
+        }
+        const timer = setInterval(() => { void snapshot() }, interval)
+        res.once('close', cleanup)
+        connection.session.once('disconnected', cleanup)
+        await snapshot()
+      } catch (error) {
+        ctx.logger.warn('[dsh-fnos] unable to open runtime processes stream', error)
+        if (!res.headersSent) send(res, 500, { error: 'runtime-processes-stream-failed' })
+      }
+    },
+  }), 'dsh-fnos: runtime processes stream')
+
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact',
+    path: FNOS_RUNTIME_LOGS_STREAM_ROUTE,
+    handler: async (req, res) => {
+      if (!trusted(req)) return send(res, 403, { error: 'remote-web-origin-not-trusted' })
+      if (req.method !== 'GET') return send(res, 405, { error: 'method-not-allowed' })
+      const url = new URL(req.url ?? '/', 'http://localhost')
+      const rawLimit = url.searchParams.get('limit')
+      const rawLevel = url.searchParams.get('level')
+      const query = url.searchParams.get('q') ?? undefined
+      /* `scope=files` 时连磁盘上按大小轮转的历史一起查。 */
+      const scope = url.searchParams.get('scope') === 'files' ? 'files' as const : undefined
+      const levels: readonly RuntimeLogLevel[] = ['error', 'warn', 'info', 'debug']
+      // 非法级别当作「不过滤」而不是报错：这是只读面板，宽容一点更有用。
+      const level = rawLevel !== null && (levels as readonly string[]).includes(rawLevel)
+        ? rawLevel as RuntimeLogLevel
+        : undefined
+      const limit = rawLimit === null ? undefined : Number(rawLimit)
+      try {
+        const connection = await openFnosSse(req, res, sseOptions(options))
+        const filter = {
+          ...(level === undefined ? {} : { level }),
+          ...(query === undefined ? {} : { query }),
+        }
+        /*
+          先订阅再读快照：快照读取期间（尤其含磁盘历史文件时）新产生的日志先暂存，
+          快照发出后再补发，既不丢也不重复（以 `seq` 去重）。
+        */
+        const pending: RuntimeLogEntry[] = []
+        const maxPending = 5000
+        let snapshotSent = false
+        let closed = false
+        const deliver = (entry: RuntimeLogEntry): void => {
+          if (closed || !matchesRuntimeLogFilter(entry, filter)) return
+          if (!snapshotSent) {
+            pending.push(entry)
+            if (pending.length > maxPending) pending.shift()
+            return
+          }
+          connection.push('entry', entry)
+        }
+        const unsubscribe = subscribeRuntimeLogs(deliver)
+        const cleanup = (): void => {
+          if (closed) return
+          closed = true
+          unsubscribe()
+          res.removeListener('close', cleanup)
+        }
+        res.once('close', cleanup)
+        connection.session.once('disconnected', cleanup)
+        try {
+          const snapshot = await readLogsWithScope({
+            ...(limit === undefined || !Number.isFinite(limit) ? {} : { limit }),
+            ...(level === undefined ? {} : { level }),
+            ...(query === undefined ? {} : { query }),
+            ...(scope === undefined ? {} : { scope }),
+          })
+          if (closed) return
+          const seen = new Set(snapshot.entries.map(entry => entry.seq))
+          connection.push('snapshot', snapshot)
+          snapshotSent = true
+          for (const entry of pending) {
+            if (!closed && !seen.has(entry.seq)) {
+              seen.add(entry.seq)
+              connection.push('entry', entry)
+            }
+          }
+          pending.length = 0
+        } catch (error) {
+          ctx.logger.warn('[dsh-fnos] unable to read runtime logs snapshot', error)
+          cleanup()
+          connection.close()
+        }
+      } catch (error) {
+        ctx.logger.warn('[dsh-fnos] unable to open runtime logs stream', error)
+        if (!res.headersSent) send(res, 500, { error: 'runtime-logs-stream-failed' })
+      }
+    },
+  }), 'dsh-fnos: runtime logs stream')
 
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
@@ -95,31 +297,6 @@ export function registerRuntimeStatusRoutes(ctx: Context): void {
     },
   }), 'dsh-fnos: runtime kill')
 
-  ctx.effect(() => ctx.webServer.register({
-    kind: 'exact',
-    path: FNOS_RUNTIME_LOGS_ROUTE,
-    handler: async (req, res) => {
-      if (!trusted(req)) return send(res, 403, { error: 'remote-web-origin-not-trusted' })
-      const url = new URL(req.url ?? '/', 'http://localhost')
-      const rawLimit = url.searchParams.get('limit')
-      const rawLevel = url.searchParams.get('level')
-      const query = url.searchParams.get('q') ?? undefined
-      /* `scope=files` 时连磁盘上按大小轮转的历史一起查。 */
-      const scope = url.searchParams.get('scope') === 'files' ? 'files' as const : undefined
-      const levels: readonly RuntimeLogLevel[] = ['error', 'warn', 'info', 'debug']
-      // 非法级别当作「不过滤」而不是报错：这是只读面板，宽容一点更有用。
-      const level = rawLevel !== null && (levels as readonly string[]).includes(rawLevel)
-        ? rawLevel as RuntimeLogLevel
-        : undefined
-      send(res, 200, await readLogsWithScope({
-        ...(rawLimit === null ? {} : { limit: Number(rawLimit) }),
-        ...(level === undefined ? {} : { level }),
-        ...(query === undefined ? {} : { query }),
-        ...(scope === undefined ? {} : { scope }),
-      }))
-    },
-  }), 'dsh-fnos: runtime logs')
-
   /*
     任务日志转交：浏览器侧的功能执行链经这里把日志交给宿主日志服务。
 
@@ -130,13 +307,12 @@ export function registerRuntimeStatusRoutes(ctx: Context): void {
 
     ## 为什么用 GET 而不是 POST
 
-    DSH 的 webServer 以资源语义提供路由：读用 GET、写用 POST 的区分在这里不成立
-    ——**非 GET/HEAD 会在匹配前统一回 405**（实测 `POST` 拿到 405 且空 body）。因此
-    这里沿用插件内其它路由的形态，用 GET 携带查询参数。
+    DSH 的 webServer 以资源语义提供路由：非 GET/HEAD 会在匹配前统一回 405。
+    因此这里沿用查询参数形态，与插件内其它写日志调用一致。
 
     ## 安全性
 
-    同源校验与长度上限都在：`trusted(req)` 拒绝跨站，`text` 截断到 1KB 单行，
+    同源校验与长度上限都在：`trusted(req)` 拒绝跨站，`text` 截断到 8KB 单行，
     级别限定三个枚举值。它只能写日志，不能改配置或执行命令。
   */
   ctx.effect(() => ctx.webServer.register({

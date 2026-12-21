@@ -503,6 +503,10 @@ const requirementsSidebar = [
       {
         text: 'FNOS-073 统一 fnOS 运行环境判定',
         link: '/requirements/FNOS-073-unified-fnos-environment'
+      },
+      {
+        text: 'FNOS-074 运行页接口拆分与日志、实时信息 SSE 化',
+        link: '/requirements/FNOS-074-runtime-sse-split'
       }
     ]
   }
@@ -768,6 +772,10 @@ const plansSidebar = [
       {
         text: 'PLAN-FNOS-073 统一 fnOS 运行环境判定',
         link: '/plans/PLAN-FNOS-073-unified-fnos-environment'
+      },
+      {
+        text: 'PLAN-FNOS-074 运行页接口拆分与日志、实时信息 SSE 化',
+        link: '/plans/PLAN-FNOS-074-runtime-sse-split'
       }
     ]
   }
@@ -998,6 +1006,10 @@ const testsSidebar = [
       {
         text: 'FNOS-073 统一 fnOS 运行环境判定',
         link: '/tests/FNOS-073-unified-fnos-environment'
+      },
+      {
+        text: 'FNOS-074 运行页接口拆分与日志、实时信息 SSE 化',
+        link: '/tests/FNOS-074-runtime-sse-split'
       }
     ]
   }

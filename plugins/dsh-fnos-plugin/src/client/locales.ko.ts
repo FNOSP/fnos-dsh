@@ -233,7 +233,6 @@ export const ko: { [Key in FnosLocaleKey]: string } = {
   runtimeLogOpenDirectory: "로그 보기",
   runtimeLogScopeMemory: "메모리",
   runtimeLogScopeFiles: "파일 포함",
-  runtimeLogRefreshOff: "안 함",
   shortcutOpenFnosSettings: "Fygo 설정 열기",
   shortcutReloadPage: "이 페이지 새로고침",
   runtimeLogEmpty: "아직 로그가 없습니다.",

@@ -91,8 +91,10 @@
   "dependencies": {
     "@deepseek-ai/schemastery": "catalog:",
     "@types/react-window": "catalog:",
+    "better-sse": "catalog:",
     "dayjs": "catalog:",
     "echarts": "catalog:",
+    "eventsource-parser": "catalog:",
     "react-virtuoso": "catalog:",
     "react-window": "catalog:",
     "rotating-file-stream": "catalog:",

@@ -225,7 +225,6 @@ export const de: { [Key in FnosLocaleKey]: string } = {
   runtimeLogOpenDirectory: "Protokolle anzeigen",
   runtimeLogScopeMemory: "Speicher",
   runtimeLogScopeFiles: "Mit Dateien",
-  runtimeLogRefreshOff: "Aus",
   shortcutOpenFnosSettings: "Fygo-Einstellungen öffnen",
   shortcutReloadPage: "Diese Seite neu laden",
   runtimeLogEmpty: "Noch keine Protokolle.",

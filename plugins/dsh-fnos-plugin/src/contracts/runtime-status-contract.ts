@@ -1,9 +1,16 @@
 /**
- * 「运行」分组的契约：端口信息与进程指标。
+ * 「运行」分组的契约：运行信息、实时指标、进程列表与日志流。
  *
  * 这一组数据只读、只用于展示，不参与任何控制流。契约放在这里是因为宿主与
  * 浏览器必须对「哪个数是从哪来的」用同一套说法——两边各写一份字段名，界面上
  * 就会出现「显示 CPU 0% 但进程在跑」这类无声漂移。
+ *
+ * FNOS-074：原先一次返回全部数据的聚合快照已拆成独立接口：
+ * - `runtime/info`：进程号、平台、端口与用户信息（一次性 JSON）；
+ * - `runtime/metrics/stream`：SSE 事件 `metrics`，每帧 `RuntimeMetrics`；
+ * - `runtime/processes/stream`：SSE 事件 `processes`，每帧 `RuntimeProcessesSnapshot`；
+ * - `runtime/logs/stream`：SSE 事件 `snapshot`（`RuntimeLogSnapshot`）后跟 `entry`（`RuntimeLogEntry`）。
+ * 三条流都由宿主侧 `better-sse` 会话推送，前端不再轮询快照。
  *
  * ## 为什么区分 `source`
  *
@@ -20,8 +27,59 @@
  * @module dsh-fnos/runtime-status-contract
  */
 
-/** 运行状态的只读快照。 */
-export const FNOS_RUNTIME_STATUS_ROUTE = '/plugins/dsh-fnos/runtime/status'
+/** 运行信息（只读一次；不含实时指标与进程列表）。 */
+export const FNOS_RUNTIME_INFO_ROUTE = '/plugins/dsh-fnos/runtime/info'
+
+/** 实时指标 SSE 流；事件名 `metrics`，数据为 `RuntimeMetrics`。 */
+export const FNOS_RUNTIME_METRICS_STREAM_ROUTE = '/plugins/dsh-fnos/runtime/metrics/stream'
+
+/** 进程列表 SSE 流；事件名 `processes`，数据为 `RuntimeProcessesSnapshot`。 */
+export const FNOS_RUNTIME_PROCESSES_STREAM_ROUTE = '/plugins/dsh-fnos/runtime/processes/stream'
+
+/** 日志 SSE 流：首帧 `snapshot` 为 `RuntimeLogSnapshot`，增量事件 `entry` 为 `RuntimeLogEntry`。 */
+export const FNOS_RUNTIME_LOGS_STREAM_ROUTE = '/plugins/dsh-fnos/runtime/logs/stream'
+
+/** 实时指标推送间隔（毫秒）。 */
+export const RUNTIME_METRICS_INTERVAL_MS = 1000
+
+/** 进程列表推送间隔（毫秒）。 */
+export const RUNTIME_PROCESSES_INTERVAL_MS = 2000
+
+/** `runtime/info` 的响应。 */
+export interface RuntimeInfo {
+  /** 进程 pid。 */
+  readonly pid: number
+  /** 运行环境标识（如 `fnos` / `local`）。 */
+  readonly platform: string
+  readonly ports: RuntimePorts
+  /** 进程枚举口径；与进程流一致。 */
+  readonly processScope: 'tree' | 'user'
+  /** 运行用户（uid）；读不到时缺省。 */
+  readonly uid?: number
+}
+
+/** `runtime/processes/stream` 事件体。 */
+export interface RuntimeProcessesSnapshot {
+  /**
+   * 本应用进程树；非 Linux 上为空数组（读不到 /proc）。
+   *
+   * 空数组表示「这个环境拿不到」，与「当前没有子进程」是两件事，
+   * 界面需要结合 `processTreeAvailable` 区分。
+   */
+  readonly processes: readonly RuntimeProcess[]
+  /** 是否能枚举进程树（Linux 上有 /proc 为 true）。 */
+  readonly processTreeAvailable: boolean
+  /**
+   * 枚举口径。
+   *
+   * - `user`：同一应用用户（uid）下的全部进程——**包含网关进程**，它们由框架拉起、
+   *   ppid 为 1，用进程树永远爬不到；
+   * - `tree`：仅本进程的子进程树。
+   */
+  readonly processScope: 'tree' | 'user'
+  /** 运行用户（uid）；读不到时缺省。 */
+  readonly uid?: number
+}
 
 /**
  * 端口信息。
@@ -89,8 +147,6 @@ export interface RuntimeProcess {
   readonly canKill: boolean
 }
 
-/** 日志查询路由（只读）。 */
-export const FNOS_RUNTIME_LOGS_ROUTE = '/plugins/dsh-fnos/runtime/logs'
 
 /**
  * 任务日志转交路由。
@@ -160,33 +216,4 @@ export interface RuntimeLogSnapshot {
    * - `files`：连磁盘上按大小轮转的历史 `.log` 一起查了。
    */
   readonly scope?: 'memory' | 'files'
-}
-
-/** 运行状态响应。 */
-export interface RuntimeStatus {
-  /** 进程 pid。 */
-  readonly pid: number
-  /** 运行环境标识（如 `fnos` / `local`）。 */
-  readonly platform: string
-  readonly ports: RuntimePorts
-  readonly metrics: RuntimeMetrics
-  /**
-   * 本应用进程树；非 Linux 上为空数组（读不到 /proc）。
-   *
-   * 空数组表示「这个环境拿不到」，与「当前没有子进程」是两件事，
-   * 界面需要结合 `processTreeAvailable` 区分。
-   */
-  readonly processes: readonly RuntimeProcess[]
-  /** 是否能枚举进程树（Linux 上有 /proc 为 true）。 */
-  readonly processTreeAvailable: boolean
-  /**
-   * 枚举口径。
-   *
-   * - `user`：同一应用用户（uid）下的全部进程——**包含网关进程**，它们由框架拉起、
-   *   ppid 为 1，用进程树永远爬不到；
-   * - `tree`：仅本进程的子进程树。
-   */
-  readonly processScope: 'tree' | 'user'
-  /** 运行用户（uid）；读不到时缺省。 */
-  readonly uid?: number
 }

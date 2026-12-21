@@ -10,8 +10,11 @@
  * ## CPU 百分比为什么要「上一次采样」
  *
  * `process.cpuUsage()` 给的是**累计** CPU 时间，单次读取算不出百分比，必须用两次
- * 读数之差除以墙钟差。因此模块内保留上一次采样；第一次调用返回 `undefined`，
- * 客户端轮询两次后曲线才有值。这不是缺陷，是百分比的固有定义。
+ * 读数之差除以墙钟差。因此**每个 SSE 连接各自**创建指标采样器保留上一次读数；
+ * 首帧返回 `undefined`（不是 0），第二帧起曲线才有值。
+ *
+ * FNOS-074：聚合快照已拆为 `readRuntimeInfo`（一次性运行信息）、独立指标采样器
+ * （SSE 每帧）与 `readRuntimeProcesses`（SSE 进程列表）。
  *
  * @module dsh-fnos/runtime-status
  */
@@ -19,9 +22,10 @@
 import { readFile } from 'node:fs/promises'
 import { availableParallelism } from 'node:os'
 import type {
+  RuntimeInfo,
   RuntimeMetrics,
   RuntimePorts,
-  RuntimeStatus,
+  RuntimeProcessesSnapshot,
 } from '../contracts/runtime-status-contract.ts'
 import { listProcessTree } from './runtime-processes.ts'
 
@@ -30,8 +34,6 @@ interface CpuSample {
   readonly cpuMicros: number
   readonly at: number
 }
-
-let lastCpu: CpuSample | undefined
 
 /** 累计 CPU 时间（微秒）。 */
 function cpuMicros(): number {
@@ -122,68 +124,81 @@ export function resolveRuntimePorts(env: NodeJS.ProcessEnv = process.env): Runti
 }
 
 /**
- * 采集一次进程指标。
+ * 创建独立指标采样器。
  *
- * @param now - 采样时刻，默认 Date.now()；测试可注入以得到确定的时间差。
- * @returns 本次指标。
+ * 每个 SSE 连接拥有自己的「上一帧」；若共用模块级状态，多个页面交错采样会把
+ * 彼此的 CPU 时间差算到一起，首帧判断也会互相干扰。
+ *
+ * @returns 采样函数：首帧无 `cpuPercent`，随后按调用间隔求差。
  */
-export async function collectMetrics(now: number = Date.now()): Promise<RuntimeMetrics> {
-  const memory = process.memoryUsage()
-  const cpu = cpuMicros()
-  const previous = lastCpu
-  lastCpu = { cpuMicros: cpu, at: now }
+export function createMetricsSampler(): (now?: number) => Promise<RuntimeMetrics> {
+  let previous: CpuSample | undefined
+  return async (now: number = Date.now()): Promise<RuntimeMetrics> => {
+    const memory = process.memoryUsage()
+    const cpu = cpuMicros()
+    const last = previous
+    previous = { cpuMicros: cpu, at: now }
 
-  // 第一次没有上一次采样可减，百分比留空而不是给一个想象中的数。
-  let cpuPercent: number | undefined
-  if (previous !== undefined) {
-    const elapsedMs = now - previous.at
-    if (elapsedMs > 0) {
-      const usedMs = (cpu - previous.cpuMicros) / 1000
-      // 按逻辑核数归一：8 核跑满一个核是 12.5%，与系统监视器口径一致。
-      const cores = Math.max(availableParallelism(), 1)
-      cpuPercent = Math.min(100, Math.max(0, (usedMs / elapsedMs / cores) * 100))
+    // 第一次没有上一次采样可减，百分比留空而不是给一个想象中的数。
+    let cpuPercent: number | undefined
+    if (last !== undefined) {
+      const elapsedMs = now - last.at
+      if (elapsedMs > 0) {
+        const usedMs = (cpu - last.cpuMicros) / 1000
+        // 按逻辑核数归一：8 核跑满一个核是 12.5%，与系统监视器口径一致。
+        const cores = Math.max(availableParallelism(), 1)
+        cpuPercent = Math.min(100, Math.max(0, (usedMs / elapsedMs / cores) * 100))
+      }
     }
-  }
 
-  const io = await readDiskIo()
-  const net = await readNetworkIo()
-  return {
-    uptimeMs: Math.round(process.uptime() * 1000),
-    ...(cpuPercent === undefined ? {} : { cpuPercent }),
-    rssBytes: memory.rss,
-    heapUsedBytes: memory.heapUsed,
-    heapTotalBytes: memory.heapTotal,
-    diskReadBytes: io === null ? null : io.read,
-    diskWriteBytes: io === null ? null : io.write,
-    netRxBytes: net === null ? null : net.rx,
-    netTxBytes: net === null ? null : net.tx,
-    at: now,
+    const io = await readDiskIo()
+    const net = await readNetworkIo()
+    return {
+      uptimeMs: Math.round(process.uptime() * 1000),
+      ...(cpuPercent === undefined ? {} : { cpuPercent }),
+      rssBytes: memory.rss,
+      heapUsedBytes: memory.heapUsed,
+      heapTotalBytes: memory.heapTotal,
+      diskReadBytes: io === null ? null : io.read,
+      diskWriteBytes: io === null ? null : io.write,
+      netRxBytes: net === null ? null : net.rx,
+      netTxBytes: net === null ? null : net.tx,
+      at: now,
+    }
   }
 }
 
 /**
- * 组装一份运行状态快照。
+ * 读取运行信息（不含指标与进程列表）。
+ *
+ * 供 `runtime/info` 一次性返回；与实时 SSE 流解耦，进程或磁盘读取慢不会拖住它。
  *
  * @param env - 环境变量，便于测试注入。
- * @returns 运行状态。
+ * @returns 运行信息。
  */
-export async function readRuntimeStatus(env: NodeJS.ProcessEnv = process.env): Promise<RuntimeStatus> {
-  // 默认按 uid 枚举：比进程树完整（网关进程的 ppid 是 1，树里到不了）。
-  const processes = await listProcessTree(process.pid, 'user')
+export function readRuntimeInfo(env: NodeJS.ProcessEnv = process.env): RuntimeInfo {
   return {
     pid: process.pid,
     platform: env.DSH_HOME === undefined || env.DSH_HOME.length === 0 ? 'local' : 'fnos',
     ports: resolveRuntimePorts(env),
-    metrics: await collectMetrics(),
+    processScope: 'user',
+    ...(typeof process.getuid === 'function' ? { uid: process.getuid() } : {}),
+  }
+}
+
+/**
+ * 采集一份进程列表快照（SSE 每帧）。
+ *
+ * @returns 进程列表与可枚举标志。
+ */
+export async function readRuntimeProcesses(): Promise<RuntimeProcessesSnapshot> {
+  // 默认按 uid 枚举：比进程树完整（网关进程的 ppid 是 1，树里到不了）。
+  const processes = await listProcessTree(process.pid, 'user')
+  return {
     processes,
     // 只有根进程在列表里才说明真的读到了 /proc；空数组可能是「读不到」。
     processTreeAvailable: processes.some(item => item.isRoot),
     processScope: 'user',
     ...(typeof process.getuid === 'function' ? { uid: process.getuid() } : {}),
   }
-}
-
-/** 仅供测试：清掉上一次采样，让下一次重新当作首帧。 */
-export function resetCpuSamplingForTest(): void {
-  lastCpu = undefined
 }

@@ -16,11 +16,11 @@
  * @module dsh-fnos/components/RuntimeProcessList
  */
 
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { DshButton, DshModal, DshTypography } from '@tnnevol/dsh-semi-ui'
 import type { FnosLocaleKey } from '../client/locales.ts'
-import { killRuntimeProcess } from '../client/services/runtime-status-client.ts'
-import type { RuntimeProcess } from '../contracts/runtime-status-contract.ts'
+import { killRuntimeProcess, subscribeRuntimeProcesses } from '../client/services/runtime-status-client.ts'
+import type { RuntimeProcess, RuntimeProcessesSnapshot } from '../contracts/runtime-status-contract.ts'
 
 type Translate = (key: FnosLocaleKey) => string
 
@@ -35,9 +35,6 @@ const DshTypographyText = DshTypography.Text
 /** 组件参数。 */
 export interface RuntimeProcessListProps {
   readonly t: Translate
-  readonly processes: readonly RuntimeProcess[]
-  /** 当前环境是否能枚举进程树；false 时给一句可读原因。 */
-  readonly available: boolean
 }
 
 /** 把字节压成 MB 文本。 */
@@ -50,13 +47,25 @@ function mib(bytes: number | undefined): string {
  * 进程列表。
  * @param props - 组合后的 props。
  * @param props.t - 翻译函数。
- * @param props.processes - 当前进程树。
- * @param props.available - 当前环境是否能枚举进程树。
  * @returns 列表元素。
  */
-export function RuntimeProcessList({ t, processes, available }: RuntimeProcessListProps): React.ReactNode {
+export function RuntimeProcessList({ t }: RuntimeProcessListProps): React.ReactNode {
   const [pending, setPending] = useState<number>()
   const [error, setError] = useState<string>()
+  const [snapshot, setSnapshot] = useState<RuntimeProcessesSnapshot>()
+  const [streamError, setStreamError] = useState<string>()
+  const processes = snapshot?.processes ?? []
+  const available = snapshot?.processTreeAvailable ?? false
+
+  /* FNOS-074：本组件独立订阅进程 SSE，不依赖指标或运行信息的请求。 */
+  useEffect(() => {
+    const stream = subscribeRuntimeProcesses({
+      onProcesses: (next) => { setSnapshot(next); setStreamError(undefined) },
+      onOpen: () => { setStreamError(undefined) },
+      onError: message => { setStreamError(message) },
+    })
+    return () => { stream.close() }
+  }, [])
   /*
     待确认的操作。
 
@@ -85,10 +94,24 @@ export function RuntimeProcessList({ t, processes, available }: RuntimeProcessLi
     </div>
   )
 
+  if (snapshot === undefined) {
+    return (
+      <section className="dsh-fnos-runtime-proc">
+        {header}
+        {streamError === undefined ? null : (
+          <p className="dsh-fnos-repair-error" role="alert">{`${t('runtimeFailed')}${streamError}`}</p>
+        )}
+      </section>
+    )
+  }
+
   if (!available) {
     return (
       <section className="dsh-fnos-runtime-proc">
         {header}
+        {streamError === undefined ? null : (
+          <p className="dsh-fnos-repair-error" role="alert">{`${t('runtimeFailed')}${streamError}`}</p>
+        )}
         <p className="dsh-fnos-repair-muted">{t('runtimeProcessUnavailable')}</p>
       </section>
     )
@@ -97,6 +120,9 @@ export function RuntimeProcessList({ t, processes, available }: RuntimeProcessLi
   return (
     <section className="dsh-fnos-runtime-proc">
       {header}
+      {streamError === undefined ? null : (
+        <p className="dsh-fnos-repair-error" role="alert">{`${t('runtimeFailed')}${streamError}`}</p>
+      )}
       {error === undefined ? null : (
         <p className="dsh-fnos-repair-error" role="alert">{`${t('runtimeKillFailed')}${error}`}</p>
       )}

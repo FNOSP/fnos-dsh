@@ -253,11 +253,14 @@ describe('已安装插件：流式查更新', () => {
   })
 
   it('SSE 先推本地清单再推更新批次', () => {
-    // 先出清单，卡片立刻能渲染；更新结果随后逐批补。
+    // 先出清单，卡片立刻能渲染；更新结果随后逐批补。FNOS-074：统一走 better-sse 封装。
     const ROUTES = readFileSync(new URL('../../src/host/gateway-proxy-routes.ts', import.meta.url), 'utf8')
-    expect(ROUTES).toContain("emit('snapshot'")
-    expect(ROUTES).toContain("emit('updates'")
-    expect(ROUTES).toContain("emit('done'")
+    expect(ROUTES).toContain('openFnosSse')
+    expect(ROUTES).toContain("connection.push('snapshot'")
+    expect(ROUTES).toContain("connection.push('updates'")
+    expect(ROUTES).toContain("connection.push('done'")
+    expect(ROUTES).toContain('connection.close()')
+    expect(ROUTES).not.toContain('text/event-stream')
     expect(CONTRACT2).toContain("FNOS_INSTALLED_PLUGINS_UPDATES_STREAM_ROUTE = '/plugins/dsh-fnos/plugins/installed-updates-stream'")
   })
 

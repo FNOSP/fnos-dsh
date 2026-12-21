@@ -13,5 +13,5 @@ export default {
   // that browser artifact available for bridgeSourcePlugin and app builds.
   clean: false,
   plugins: [bridgeSourcePlugin()],
-  noExternal: ['connect', 'http-proxy-middleware'],
+  noExternal: ['connect', 'http-proxy-middleware', 'better-sse'],
 } satisfies UserConfig

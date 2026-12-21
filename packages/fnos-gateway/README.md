@@ -24,7 +24,6 @@ packages/fnos-gateway/
 │       ├── path-rewrite.ts   # 路径前缀剥离
 │       ├── request-headers.ts # loopback 头注入
 │       ├── response-headers.ts # hop-by-hop 剥离
-│       ├── sse-keepalive.ts  # SSE 心跳
 │       └── content-rewrite.ts # HTML/CSS/JS 改写
 │   ├── server/
 │   │   ├── bridge-script.ts   # 客户端 bridge 注入脚本

@@ -225,7 +225,6 @@ export const fr: { [Key in FnosLocaleKey]: string } = {
   runtimeLogOpenDirectory: "Voir les journaux",
   runtimeLogScopeMemory: "Mémoire",
   runtimeLogScopeFiles: "Avec fichiers",
-  runtimeLogRefreshOff: "Jamais",
   shortcutOpenFnosSettings: "Ouvrir les réglages Fygo",
   shortcutReloadPage: "Recharger cette page",
   runtimeLogEmpty: "Aucun journal pour le moment.",

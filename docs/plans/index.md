@@ -118,5 +118,6 @@ flowchart TD
 | PLAN-FNOS-071 | [修改监听地址/端口后官方账号登录回调仍可用](/plans/PLAN-FNOS-071-account-login-relay-non-loopback) | 已完成（包级 + 真实 NAS 10.1.6 验证；完整真实账号授权闭环待用户确认） |
 | PLAN-FNOS-072 | [授权目录选择组件与 Web 参数交互优化](/plans/PLAN-FNOS-072-web-params-and-authorized-picker) | 已完成（10.1.7 与 10.1.8 包级与真实 NAS 验证；遗留补验项见验收记录） |
 | PLAN-FNOS-073 | [统一 fnOS 运行环境判定](/plans/PLAN-FNOS-073-unified-fnos-environment) | 实施中（统一分类、异步快照与组件接入已完成；包级 typecheck 与 1038 条测试、全仓 check --all、10.1.9 版本与含插件的 x86 FPK 已通过；真实 NAS 验收待执行） |
+| PLAN-FNOS-074 | [运行页接口拆分与日志、实时信息 SSE 化](/plans/PLAN-FNOS-074-runtime-sse-split) | 实施完成待部署（运行信息/指标/进程/日志接口拆分与 SSE、专业库替换、网关反代 SSE 加固与包级测试；10.1.10；真机验收等用户统一部署） |
 
 只有进入当前实施阶段的需求功能才应在本页建立计划。未排期的 P2、后续计划和待确认功能保留在需求清单中。

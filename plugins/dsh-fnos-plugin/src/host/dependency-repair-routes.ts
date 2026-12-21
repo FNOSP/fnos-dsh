@@ -22,6 +22,7 @@ import {
   setRepairHostLogger,
   setRepairLogSink,
 } from './dependency-repair.ts'
+import { openFnosSse } from './sse.ts'
 
 function send(res: ServerResponse, status: number, value: unknown): void {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' })
@@ -89,19 +90,10 @@ export function registerDependencyRepairRoutes(ctx: Context): void {
           日志里明明三步全 ok。协议不能按分支切换，否则每个分支都要记住客户端
           解析哪一套。
 
-          因此响应头先发，所有出口都走 `emit('result', …)`；提前返回只是少推
-          日志行，事件形态完全一致。
+          FNOS-074：响应头、帧格式、保活与断连识别全部交给 better-sse 会话；
+          所有出口统一通过 `connection.push(...)` 推事件，提前返回也走 `result`。
         */
-        res.writeHead(200, {
-          'content-type': 'text/event-stream; charset=utf-8',
-          // 关掉各级代理的缓冲，否则日志仍会被攒到最后一起出现。
-          'cache-control': 'no-cache, no-transform',
-          connection: 'keep-alive',
-          'x-accel-buffering': 'no',
-        })
-        const emit = (event: string, data: unknown): void => {
-          res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
-        }
+        const connection = await openFnosSse(req, res)
 
         /*
           **边走边发，不等结束。**
@@ -111,23 +103,28 @@ export function registerDependencyRepairRoutes(ctx: Context): void {
           它是在跑还是卡住了。SSE 让每条日志立刻推给浏览器，前端像看终端一样
           逐行显示。
         */
-        const release = setRepairLogSink(line => { emit('log', { line }) })
+        const release = setRepairLogSink(line => { connection.push('log', { line }) })
         try {
-          const result = await runDependencyRepair(environment)
-          console.log(`[dsh-fnos][dependency-repair] 修复结束 ok=${String(result.ok)} 步骤=${result.steps.map(step => `${step.id}:${step.status}`).join(',') || '无'}`)
-          emit('result', result)
+          try {
+            const result = await runDependencyRepair(environment)
+            console.log(`[dsh-fnos][dependency-repair] 修复结束 ok=${String(result.ok)} 步骤=${result.steps.map(step => `${step.id}:${step.status}`).join(',') || '无'}`)
+            connection.push('result', result)
+          } catch (error) {
+            console.warn('[dsh-fnos][dependency-repair] 修复失败', error)
+            // 响应头已由 SSE 会话发出，不能再写 JSON：推 error 事件让前端显示。
+            connection.push('error', { message: describe(error) })
+          }
         } finally {
           release()
-          res.end()
+          connection.close()
         }
       } catch (error) {
-        console.warn('[dsh-fnos][dependency-repair] 修复失败', error)
-        // 响应头已经发出去时不能再写 JSON，改为推一个 error 事件让前端显示。
-        if (res.headersSent) {
-          res.write(`event: error\ndata: ${JSON.stringify({ message: describe(error) })}\n\n`)
-          res.end()
-        } else {
+        console.warn('[dsh-fnos][dependency-repair] 修复请求处理失败', error)
+        // 走到这里说明 SSE 会话尚未建立（openFnosSse 失败）：响应头未发才写 JSON。
+        if (!res.headersSent) {
           send(res, 500, { error: 'fnos-dependency-repair-failed', message: describe(error) })
+        } else if (!res.writableEnded && !res.destroyed) {
+          res.end()
         }
       }
     },

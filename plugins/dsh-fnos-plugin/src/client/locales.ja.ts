@@ -233,7 +233,6 @@ export const ja: { [Key in FnosLocaleKey]: string } = {
   runtimeLogOpenDirectory: "ログを表示",
   runtimeLogScopeMemory: "メモリ",
   runtimeLogScopeFiles: "ファイル含む",
-  runtimeLogRefreshOff: "なし",
   shortcutOpenFnosSettings: "Fygo設定を開く",
   shortcutReloadPage: "このページを再読み込み",
   runtimeLogEmpty: "ログはまだありません。",

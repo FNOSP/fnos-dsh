@@ -1,9 +1,8 @@
-import { describe, expect, it, beforeEach } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import {
-  collectMetrics,
-  readRuntimeStatus,
-  resetCpuSamplingForTest,
+  createMetricsSampler,
+  readRuntimeInfo,
   resolveRuntimePorts,
 } from '../../src/host/runtime-status.ts'
 
@@ -20,7 +19,6 @@ const SCSS = readFileSync(new URL('../../src/styles/index.scss', import.meta.url
 const LOCALES = readFileSync(new URL('../../src/client/locales.ts', import.meta.url), 'utf8')
 const ROUTES = readFileSync(new URL('../../src/host/runtime-status-routes.ts', import.meta.url), 'utf8')
 
-beforeEach(() => { resetCpuSamplingForTest() })
 
 describe('运行状态：端口解析', () => {
   it('只取 DSH Web 端口，忽略 fnOS 遗留的 wizard_port 且不产生 gateway 字段', () => {
@@ -50,21 +48,23 @@ describe('运行状态：端口解析', () => {
 
 describe('运行状态：指标采集', () => {
   it('首帧没有 CPU 百分比（百分比需要两次采样求差）', async () => {
-    const first = await collectMetrics(1_000)
+    const sample = createMetricsSampler()
+    const first = await sample(1_000)
     expect(first.cpuPercent).toBeUndefined()
     expect(first.rssBytes).toBeGreaterThan(0)
     expect(first.heapUsedBytes).toBeGreaterThan(0)
   })
 
   it('第二帧起给出 0–100 之间的 CPU 百分比', async () => {
-    await collectMetrics(1_000)
-    const second = await collectMetrics(2_000)
+    const sample = createMetricsSampler()
+    await sample(1_000)
+    const second = await sample(2_000)
     expect(second.cpuPercent).toBeGreaterThanOrEqual(0)
     expect(second.cpuPercent).toBeLessThanOrEqual(100)
   })
 
   it('磁盘读写读不到时为 null，而不是 0', async () => {
-    const metrics = await collectMetrics(1_000)
+    const metrics = await createMetricsSampler()(1_000)
     // 非 Linux 上两者都是 null；Linux 上应是数字。都允许，但**不允许** null 变 0。
     for (const value of [metrics.diskReadBytes, metrics.diskWriteBytes]) {
       expect(value === null || typeof value === 'number').toBe(true)
@@ -72,19 +72,31 @@ describe('运行状态：指标采集', () => {
     expect(typeof metrics.diskReadBytes === 'number' && metrics.diskReadBytes === 0 ? 'number-zero' : 'ok').toBe('ok')
   })
 
-  it('快照里 platform 依 DSH_HOME 判定', async () => {
-    expect((await readRuntimeStatus({ DSH_HOME: '/x' })).platform).toBe('fnos')
-    expect((await readRuntimeStatus({})).platform).toBe('local')
+  it('运行信息里 platform 依 DSH_HOME 判定', () => {
+    expect(readRuntimeInfo({ DSH_HOME: '/x' }).platform).toBe('fnos')
+    expect(readRuntimeInfo({}).platform).toBe('local')
   })
 
-  it('pid 是当前进程', async () => {
-    expect((await readRuntimeStatus({})).pid).toBe(process.pid)
+  it('运行信息里 pid 是当前进程', () => {
+    expect(readRuntimeInfo({}).pid).toBe(process.pid)
+  })
+
+  it('每个指标采样器首帧都不带 cpuPercent，彼此独立', async () => {
+    const a = createMetricsSampler()
+    const b = createMetricsSampler()
+    const firstA = await a(1_000)
+    const firstB = await b(1_000)
+    expect(firstA.cpuPercent).toBeUndefined()
+    expect(firstB.cpuPercent).toBeUndefined()
+    const secondA = await a(2_000)
+    expect(secondA.cpuPercent).toBeGreaterThanOrEqual(0)
+    expect(secondA.cpuPercent).toBeLessThanOrEqual(100)
   })
 })
 
 describe('运行状态：网络与四宫格', () => {
   it('网络字节读不到时为 null，不填 0', async () => {
-    const m = await collectMetrics(1_000)
+    const m = await createMetricsSampler()(1_000)
     for (const v of [m.netRxBytes, m.netTxBytes]) {
       expect(v === null || typeof v === 'number').toBe(true)
     }
@@ -244,9 +256,10 @@ describe('运行状态：日志面板', () => {
     expect(LOGS).toContain('MAX_LOG_LIMIT')
   })
 
-  it('日志接口是只读 GET，支持 limit/level/q', () => {
-    expect(ROUTES).toContain('FNOS_RUNTIME_LOGS_ROUTE')
-    expect(CONTRACT).toContain("FNOS_RUNTIME_LOGS_ROUTE = '/plugins/dsh-fnos/runtime/logs'")
+  it('日志接口是只读 GET SSE，支持 limit/level/q', () => {
+    expect(ROUTES).toContain('FNOS_RUNTIME_LOGS_STREAM_ROUTE')
+    expect(CONTRACT).toContain("FNOS_RUNTIME_LOGS_STREAM_ROUTE = '/plugins/dsh-fnos/runtime/logs/stream'")
+    expect(CONTRACT).not.toContain("FNOS_RUNTIME_LOGS_ROUTE =")
   })
 
   it('面板有级别筛选、搜索、条数自定义，且占满剩余高度', () => {
@@ -295,18 +308,18 @@ describe('运行状态：日志换行与整行同色', () => {
     }
   })
 
-  it('运行页轮询固定 5 秒，日志页可配', () => {
-    // 运行页指标是「实时看一眼」，固定间隔即可。
-    expect(CARD).toContain('INTERVAL_MS = 5000')
-
-    /*
-      日志页改成可选间隔：看历史日志时页面不该自己跳，否则用户刚滚到的位置会被
-      新内容顶走。`0` 表示不刷新。
-    */
+  it('运行页与日志页都不再轮询：指标/进程/日志均由 SSE 推送', () => {
+    // FNOS-074：固定轮询与刷新间隔被 SSE 替代。
+    expect(CARD).not.toContain('INTERVAL_MS')
+    expect(CARD).toContain('subscribeRuntimeMetrics')
     const LOGS = readFileSync(new URL('../../src/components/RuntimeLogPanel.tsx', import.meta.url), 'utf8')
-    expect(LOGS).toContain('REFRESH_OPTIONS: readonly number[] = [0, 5, 10, 30, 60]')
-    expect(LOGS).toContain('refreshSeconds * 1000')
-    expect(LOGS).not.toContain('INTERVAL_MS')
+    expect(LOGS).not.toContain('REFRESH_OPTIONS')
+    expect(LOGS).not.toContain('refreshSeconds')
+    expect(LOGS).not.toContain('setInterval')
+    expect(LOGS).toContain('subscribeRuntimeLogs')
+    const LIST = readFileSync(new URL('../../src/components/RuntimeProcessList.tsx', import.meta.url), 'utf8')
+    expect(LIST).toContain('subscribeRuntimeProcesses')
+    expect(LIST).not.toContain('setInterval')
   })
 
   it('运行页字号统一 14px', () => {
@@ -421,11 +434,16 @@ describe('运行状态：按 uid 枚举（覆盖网关进程）', () => {
     if (byTree.length > 0) expect(byTree.some(p => p.isRoot)).toBe(true)
   })
 
-  it('快照声明口径为 user 并给出 uid', async () => {
-    const { readRuntimeStatus } = await import('../../src/host/runtime-status.ts')
-    const status = await readRuntimeStatus({})
-    expect(status.processScope).toBe('user')
-    if (typeof process.getuid === 'function') expect(status.uid).toBe(process.getuid())
+  it('运行信息与进程快照声明口径为 user 并给出 uid', async () => {
+    const { readRuntimeInfo, readRuntimeProcesses } = await import('../../src/host/runtime-status.ts')
+    const info = readRuntimeInfo({})
+    const snapshot = await readRuntimeProcesses()
+    expect(info.processScope).toBe('user')
+    expect(snapshot.processScope).toBe('user')
+    if (typeof process.getuid === 'function') {
+      expect(info.uid).toBe(process.getuid())
+      expect(snapshot.uid).toBe(process.getuid())
+    }
   })
 
   it('按 uid 枚举能抓到 ppid=1 的兄弟进程（这正是它优于进程树的地方）', () => {
@@ -458,9 +476,13 @@ describe('运行状态：与左侧菜单对齐', () => {
 })
 
 describe('运行状态：路由与契约', () => {
-  it('路由只读且禁止缓存（指标每秒变，缓存会让轮询拿到同一份）', () => {
+  it('运行信息禁止缓存，SSE 流使用专业库会话', () => {
     expect(ROUTES).toContain("'cache-control': 'no-store'")
-    expect(CONTRACT).toContain("FNOS_RUNTIME_STATUS_ROUTE = '/plugins/dsh-fnos/runtime/status'")
+    expect(CONTRACT).toContain("FNOS_RUNTIME_INFO_ROUTE = '/plugins/dsh-fnos/runtime/info'")
+    expect(CONTRACT).not.toContain('FNOS_RUNTIME_STATUS_ROUTE')
+    expect(ROUTES).toContain('openFnosSse')
+    expect(ROUTES).not.toContain('text/event-stream')
+    expect(ROUTES).not.toContain("res.write(`event:")
   })
 
   it('路由要求同源', () => {

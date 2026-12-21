@@ -1,6 +1,9 @@
 /**
  * 日志面板：级别筛选 + 搜索 + 级别配色，占满弹框剩余高度。
  *
+ * FNOS-074：日志由 SSE 实时推送（首帧 `snapshot`，随后 `entry` 增量），
+ * 不再按秒轮询，也不再提供刷新间隔选择。筛选或条数改变时重建连接。
+ *
  * ## 为什么不用现成的日志组件
  *
  * 查过本仓库的 Semi 封装（`@tnnevol/dsh-semi-ui`）：有 `DshTable`、`DshList`、
@@ -20,7 +23,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { DshButton, DshIconFolder, DshInput, DshInputNumber, DshSelect } from '@tnnevol/dsh-semi-ui'
 import type { FnosLocaleKey } from '../client/locales.ts'
-import { fetchRuntimeLogs } from '../client/services/runtime-status-client.ts'
+import { subscribeRuntimeLogs } from '../client/services/runtime-status-client.ts'
 import { notifyFailure } from '../client/notify.ts'
 import { openFnosFileManager } from '../client/services/file-manager.ts'
 import { showsFnosFileManagerEntry } from '../client/services/environment.ts'
@@ -40,14 +43,6 @@ export interface RuntimeLogPanelProps {
 
 /** 默认条数；用户可用输入框改。上限与服务端共用同一个契约常量。 */
 const DEFAULT_LIMIT = RUNTIME_LOG_DEFAULT_LIMIT
-
-/**
- * 可选的刷新间隔（秒）。
- *
- * `0` 表示不刷新——看历史日志时页面不该自己跳，否则用户刚滚到的位置会被新内容
- * 顶走。默认 5 秒：够「接近实时」，又不至于每秒打一次宿主。
- */
-const REFRESH_OPTIONS: readonly number[] = [0, 5, 10, 30, 60]
 
 /** 级别选项与配色。 */
 const LEVELS: readonly { value: 'all' | RuntimeLogLevel, labelKey: FnosLocaleKey }[] = [
@@ -93,36 +88,13 @@ export function RuntimeLogPanel({ t }: RuntimeLogPanelProps): React.ReactNode {
     没有搜索词时不读文件：全量读 5 份 ≤10 MiB 的日志没有意义，首屏也不该等它。
   */
   const hasQuery = query.trim().length > 0
-  /** 自动刷新间隔（秒）；`0` 表示关闭。 */
-  const [refreshSeconds, setRefreshSeconds] = useState(5)
   const [limit, setLimit] = useState(DEFAULT_LIMIT)
   /** 日志落盘目录；宿主未接上时为空，按钮不渲染。 */
   const [logDirectory, setLogDirectory] = useState<string>()
   const listRef = useRef<HTMLDivElement>(null)
   /** 用户是否停在顶部：只在「看最新」时自动跟随，避免打断向上翻阅。 */
   const followRef = useRef(true)
-
-  /** 拉一次日志。 */
-  const load = useCallback(async () => {
-    try {
-      const snapshot = await fetchRuntimeLogs({
-        limit, level, query,
-        /* 有搜索词就连磁盘历史一起查。 */
-        scope: hasQuery ? 'files' : 'memory',
-      })
-      setEntries(snapshot.entries)
-      setLogDirectory(snapshot.logDirectory)
-    } catch (cause) {
-      /*
-        **异常走 toast，不在内容区画一行红字。**
-
-        那行红字会把日志列表往下顶、打断滚动位置；而轮询是 5 秒一次，网络抖一下
-        就闪一行红字再消失，反而像页面坏了。日志中心本身就是「读不到时看哪里」的
-        地方，不该自己也变成一片报错。
-      */
-      notifyFailure(`${t('runtimeLogFailed')}${cause instanceof Error ? cause.message : String(cause)}`)
-    }
-  }, [limit, level, query, hasQuery, t])
+  const errorNotifiedRef = useRef(false)
 
   /**
    * 打开日志目录（fnOS 文件管理器）。
@@ -143,16 +115,48 @@ export function RuntimeLogPanel({ t }: RuntimeLogPanelProps): React.ReactNode {
     }
   }, [logDirectory])
 
+  /*
+    **筛选或条数改变时重建 SSE 连接。**
+
+    服务端按查询参数决定快照与增量过滤；连接建立后先收到当前快照（有搜索词时
+    连同历史文件），随后每条新匹配日志以 `entry` 事实推送。不做轮询，也没有
+    「刷新间隔」开关——用户看历史时不会因定时重载被顶走。
+  */
   useEffect(() => {
-    void load()
-    /*
-      间隔变化时重建定时器。`refreshSeconds === 0` 时只加载一次、不排后续——
-      「不刷新」是明确的选择，不该留着空转的定时器。
-    */
-    if (refreshSeconds === 0) return undefined
-    const timer = setInterval(() => { void load() }, refreshSeconds * 1000)
-    return () => { clearInterval(timer) }
-  }, [load, refreshSeconds])
+    errorNotifiedRef.current = false
+    const notifyError = (message: string): void => {
+      /*
+        一次断流只提示一次：EventSource 自带重连，重连期间会反复触发 error；
+        每几秒弹一次 toast 会把正常内容盖住。
+      */
+      if (errorNotifiedRef.current) return
+      errorNotifiedRef.current = true
+      notifyFailure(`${t('runtimeLogFailed')}${message}`)
+    }
+    const stream = subscribeRuntimeLogs({
+      limit,
+      level,
+      query,
+      /* 有搜索词就连磁盘历史一起查。 */
+      scope: hasQuery ? 'files' : 'memory',
+    }, {
+      onOpen: () => { errorNotifiedRef.current = false },
+      onSnapshot: (snapshot) => {
+        errorNotifiedRef.current = false
+        setEntries(snapshot.entries)
+        setLogDirectory(snapshot.logDirectory)
+      },
+      onEntry: (entry) => {
+        errorNotifiedRef.current = false
+        setEntries(previous => {
+          if (previous.some(item => item.seq === entry.seq)) return previous
+          return [entry, ...previous].slice(0, limit)
+        })
+      },
+      onError: notifyError,
+    })
+    return () => { stream.close() }
+  }, [limit, level, query, hasQuery, t])
 
   /*
     **用 `Virtuoso`，不用 `react-window`。**
@@ -231,21 +235,6 @@ export function RuntimeLogPanel({ t }: RuntimeLogPanelProps): React.ReactNode {
             这里靠背景高亮 + 主色文字表达选中，不需要勾。
           */
           optionList={LEVELS.map(item => ({ value: item.value, label: t(item.labelKey), showTick: false }))}
-        />
-        {/*
-          刷新间隔。`0` = 不刷新——看历史日志时页面不该自己跳，否则用户刚滚到的
-          位置会被新内容顶走。
-        */}
-        <DshSelect
-          className="dsh-fnos-logs-refresh"
-          size="small"
-          value={String(refreshSeconds)}
-          onChange={(value) => { setRefreshSeconds(Number(value ?? 0)) }}
-          optionList={REFRESH_OPTIONS.map(seconds => ({
-            value: String(seconds),
-            label: seconds === 0 ? t('runtimeLogRefreshOff') : `${String(seconds)}s`,
-            showTick: false,
-          }))}
         />
         <DshInput
           className="dsh-fnos-logs-search"

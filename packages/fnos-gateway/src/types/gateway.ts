@@ -42,7 +42,12 @@ export interface GatewayOptions {
   gatewayPrefix: string
   upstreamHost: string
   upstreamPort: number
-  sseKeepaliveInterval?: number
+  /**
+   * 网关自身 allowlist 事件流的 better-sse 保活间隔（毫秒）；`null` 关闭心跳。
+   * 默认 `DEFAULT_SSE_KEEPALIVE_INTERVAL`（15 秒）。代理中的上游 SSE 不再由网关
+   * 注入心跳，由生产者自行保活。
+   */
+  sseKeepaliveInterval?: number | null
   pathAllowlist?: PathAllowlistStore
   webProcess?: WebProcessController
   /** 动态上游（FNOS-069）：提供时替代 `upstreamHost/upstreamPort`。 */

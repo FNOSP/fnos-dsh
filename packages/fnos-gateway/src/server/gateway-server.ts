@@ -12,7 +12,8 @@ import { PATH_ALLOWLIST_EVENTS_PATH } from './path-allowlist.js'
 import { appAuthCallback } from '../middleware/app-auth-callback.js'
 import { WEB_CONTROL_CONFIG_PATH, WEB_CONTROL_RESTART_PATH, WEB_CONTROL_START_PATH, WEB_CONTROL_STATUS_PATH } from './web-process.js'
 import { DshWebConfigError } from './web-config-control.js'
-import { attachSseKeepalive } from '../middleware/sse-keepalive.js'
+import { createSession } from 'better-sse'
+import { DEFAULT_SSE_KEEPALIVE_INTERVAL } from '../constants/index.js'
 
 function webControl(options: GatewayOptions, session: UpstreamSession): connect.NextHandleFunction {
   return (req, res, next) => {
@@ -125,26 +126,32 @@ function pathAllowlistEvents(options: GatewayOptions): connect.NextHandleFunctio
   return (req, res, next) => {
     if (req.url?.split('?', 1)[0] !== PATH_ALLOWLIST_EVENTS_PATH) return next()
     if (req.method !== 'GET' || options.pathAllowlist === undefined) { res.statusCode = 404; res.end(); return }
-    res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache, no-transform', connection: 'keep-alive' })
-    res.flushHeaders()
-    const clearKeepalive = attachSseKeepalive(res, {
-      interval: options.sseKeepaliveInterval ?? 15_000,
-      comment: 'fnos-gateway path allowlist keep-alive',
+    /*
+      FNOS-074：网关自己的 allowlist 事件流改用 better-sse 生成响应头、事件帧与
+      注释心跳（默认 15 秒；测试可经 sseKeepaliveInterval 覆写，null 关闭心跳）。
+      与代理上游事件流一样，网关不再手写 `event:`/`data:` 或注释拼接。
+    */
+    const keepAlive = options.sseKeepaliveInterval === undefined ? DEFAULT_SSE_KEEPALIVE_INTERVAL : options.sseKeepaliveInterval
+    void createSession(req, res, { keepAlive, retry: 2_000 }).then((session) => {
+      let closed = false
+      const unsubscribe = options.pathAllowlist!.subscribe(snapshot => {
+        if (closed || !session.isConnected || res.destroyed || res.writableEnded) return
+        try { session.push(snapshot, 'paths') } catch { /* 连接在检查与写入之间断开。 */ }
+      })
+      const cleanup = (): void => {
+        if (closed) return
+        closed = true
+        unsubscribe()
+      }
+      session.once('disconnected', cleanup)
+      req.once('close', cleanup)
+      res.once('close', cleanup)
+      res.once('error', cleanup)
+    }).catch((error: unknown) => {
+      console.error('[fnos-gateway] unable to open path allowlist events stream', error)
+      if (!res.headersSent) { res.statusCode = 500; res.end() }
+      else if (!res.writableEnded && !res.destroyed) res.destroy()
     })
-    let closed = false
-    const unsubscribe = options.pathAllowlist.subscribe(snapshot => {
-      if (closed || res.destroyed || res.writableEnded) return
-      res.write(`event: paths\ndata: ${JSON.stringify(snapshot)}\n\n`)
-    })
-    const cleanup = (): void => {
-      if (closed) return
-      closed = true
-      clearKeepalive()
-      unsubscribe()
-    }
-    req.once('close', cleanup)
-    res.once('close', cleanup)
-    res.once('error', cleanup)
   }
 }
 

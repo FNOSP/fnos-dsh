@@ -14,6 +14,7 @@ import { setPackageEnabled } from './plugin-toggle.ts'
 import { readInstalledPlugins } from './installed-plugins.ts'
 import { pluginManagerOf } from './plugin-manager.ts'
 import { streamPluginUpdates } from './plugin-updates.ts'
+import { openFnosSse } from './sse.ts'
 import { installNrm, readNpmMirrorStatus, switchNpmMirror, uninstallNrm } from './npm-mirror.ts'
 import type { FnosSettings } from '../contracts/theme-contract.ts'
 
@@ -248,40 +249,38 @@ export function registerGatewayProxyRoutes(ctx: Context, settingsNamespace: stri
     path: FNOS_INSTALLED_PLUGINS_UPDATES_STREAM_ROUTE,
     handler: async (req, res) => {
       if (!trusted(req)) return send(res, 403, { error: 'remote-web-origin-not-trusted' })
-      res.writeHead(200, {
-        'content-type': 'text/event-stream; charset=utf-8',
-        // 关掉各级代理的缓冲，否则事件会被攒到最后一起出现。
-        'cache-control': 'no-cache, no-transform',
-        connection: 'keep-alive',
-        'x-accel-buffering': 'no',
-      })
-      const emit = (event: string, data: unknown): void => {
-        res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
-      }
+      if (req.method !== 'GET') return send(res, 405, { error: 'method-not-allowed' })
       try {
-        const environment = resolveRepairEnvironment()
-        if (environment === undefined) {
-          emit('error', { error: 'profile-unavailable' })
-          res.end()
-          return
+        // FNOS-074：响应头、事件帧、心跳与重连全部交给 better-sse。
+        const connection = await openFnosSse(req, res)
+        try {
+          const environment = resolveRepairEnvironment()
+          if (environment === undefined) {
+            connection.push('error', { error: 'profile-unavailable' })
+            connection.close()
+            return
+          }
+          /* 先读本地清单：卡片立刻能渲染，不必等 registry。 */
+          const snapshot = await readInstalledPlugins(
+            environment.profileDirectory,
+            environment.bundledDirectory,
+            false,
+            ctx,
+            typeof req.headers['accept-language'] === 'string' ? req.headers['accept-language'].slice(0, 5) : 'zh-CN',
+          )
+          connection.push('snapshot', snapshot)
+          await streamPluginUpdates(environment.profileDirectory, snapshot.plugins, batch => {
+            connection.push('updates', batch)
+          }, 4, pluginManagerOf(ctx))
+          connection.push('done', { total: snapshot.plugins.length })
+        } catch (error) {
+          connection.push('error', { message: error instanceof Error ? error.message : String(error) })
+        } finally {
+          connection.close()
         }
-        /* 先读本地清单：卡片立刻能渲染，不必等 registry。 */
-        const snapshot = await readInstalledPlugins(
-          environment.profileDirectory,
-          environment.bundledDirectory,
-          false,
-          ctx,
-          typeof req.headers['accept-language'] === 'string' ? req.headers['accept-language'].slice(0, 5) : 'zh-CN',
-        )
-        emit('snapshot', snapshot)
-        await streamPluginUpdates(environment.profileDirectory, snapshot.plugins, batch => {
-          emit('updates', batch)
-        }, 4, pluginManagerOf(ctx))
-        emit('done', { total: snapshot.plugins.length })
       } catch (error) {
-        emit('error', { message: error instanceof Error ? error.message : String(error) })
-      } finally {
-        res.end()
+        ctx.logger.warn('[dsh-fnos] unable to open installed plugin updates stream', error)
+        if (!res.headersSent) send(res, 500, { error: 'installed-updates-stream-failed' })
       }
     },
   }), 'dsh-fnos: installed plugin updates stream')

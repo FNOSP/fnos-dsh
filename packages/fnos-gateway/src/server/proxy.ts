@@ -7,7 +7,6 @@ import { applyProxyRequestHeaders, copyRequestHeaders } from '../middleware/requ
 import { copyResponseHeaders } from '../middleware/response-headers.js'
 import { rewriteHtml, rewriteCss, rewriteJavaScript } from '../middleware/content-rewrite.js'
 import { gatewayBridgeScript } from './bridge-script.js'
-import { attachSseKeepalive } from '../middleware/sse-keepalive.js'
 import { BAD_GATEWAY_MESSAGE } from '../constants/index.js'
 import { recoveryPage } from './recovery-page.js'
 import {
@@ -74,7 +73,7 @@ function stripLaunchTokenFromLocation(value: string): string {
 }
 
 export function createProxyHandler(options: GatewayOptions, session: UpstreamSession): RequestHandler {
-  const { gatewayPrefix, sseKeepaliveInterval = 15_000 } = options
+  const { gatewayPrefix } = options
   // FNOS-069：上游地址可在运行中切换（菜单保存 host/port）；未提供 getUpstream 时沿用构造参数。
   const target = (): { host: string, port: number, tls?: boolean } => options.getUpstream?.() ?? { host: options.upstreamHost, port: options.upstreamPort }
   const schemeOf = (current: { tls?: boolean }): 'http' | 'https' => current.tls === true ? 'https' : 'http'
@@ -130,7 +129,39 @@ export function createProxyHandler(options: GatewayOptions, session: UpstreamSes
       res.writeHead(proxyRes.statusCode || 502, proxyRes.statusMessage, headers)
       if (eventStream) {
         res.flushHeaders()
-        attachSseKeepalive(res, { interval: sseKeepaliveInterval })
+        /*
+          FNOS-074：**不再在网关侧向上游透传的 SSE 写注释心跳。**
+
+          注释以空行结束；若上游事件帧因为 TCP 分片或大响应被拆成多次写入，
+          定时插入的空行会落进帧中间，提前结束事件或把 `data:` 截成半截 JSON。
+          保活由事件生产者（宿主里使用 better-sse 的会话）自行负责，网关只保证
+          不缓冲、不转换、不改写事件流。
+
+          下游提前断开（刷新/关页）时销毁上游响应，插件侧会话随即收到断开并清理
+          定时器、日志订阅；上游中断时也结束下游响应，避免浏览器一直挂起。
+        */
+        const abortUpstream = (): void => { if (!proxyRes.destroyed) proxyRes.destroy() }
+        const abortDownstream = (): void => {
+          if (!res.destroyed && !res.writableEnded) res.destroy()
+        }
+        const detach = (): void => {
+          res.removeListener('close', onDownstreamClose)
+          proxyRes.removeListener('error', abortDownstream)
+          proxyRes.removeListener('close', onUpstreamClose)
+        }
+        const onDownstreamClose = (): void => {
+          detach()
+          if (!res.writableEnded) abortUpstream()
+        }
+        const onUpstreamClose = (): void => {
+          // 上游在响应未正常结束前断开：结束客户端响应，避免 SSE 一直处于悬空。
+          if (!proxyRes.complete) abortDownstream()
+          detach()
+        }
+        res.once('close', onDownstreamClose)
+        proxyRes.once('error', abortDownstream)
+        proxyRes.once('close', onUpstreamClose)
+        res.once('finish', detach)
       }
       proxyRes.pipe(res)
       return

@@ -43,6 +43,28 @@ let currentLogDirectory: string | undefined
 /** 单调递增序号，用于去重与稳定排序。 */
 let sequence = 0
 
+/** 实时日志订阅者（SSE 路由连接）；采集器每次入缓冲后同步通知。 */
+const logSubscribers = new Set<(entry: RuntimeLogEntry) => void>()
+
+/**
+ * 订阅新进入内存缓冲的日志条目。
+ *
+ * 监听者异常不得影响日志采集与其它监听者：SSE 推送失败只意味着该连接断了，
+ * 下一条仍要照常进缓冲与落盘。
+ *
+ * @param listener - 新日志回调。
+ * @returns 退订函数。
+ */
+export function subscribeRuntimeLogs(listener: (entry: RuntimeLogEntry) => void): () => void {
+  logSubscribers.add(listener)
+  return () => { logSubscribers.delete(listener) }
+}
+
+/** 仅测试：订阅者数量，用于确认 SSE 断连后已退订。 */
+export function runtimeLogSubscriberCountForTest(): number {
+  return logSubscribers.size
+}
+
 /** 把 Cordis 的数字级别映射成可读级别。 */
 function toLevel(level: number): RuntimeLogLevel {
   // LoggerLevel: ERROR=0, WARN=1, INFO=2, DEBUG=3（数值越大越啰嗦）
@@ -125,10 +147,16 @@ export function registerLogCollector(
       }
       /* 落盘一行：与上面入缓冲的是同一条记录。 */
       appendRuntimeLogFile(`${new Date(entry.at).toISOString()} [${entry.level}] ${entry.name} ${entry.text}`)
+      for (const listener of [...logSubscribers]) {
+        try { listener(entry) } catch { /* 单个订阅者失败不影响采集与其它连接。 */ }
+      }
     },
   }), 'dsh-fnos: runtime log exporter')
   /* 流随插件卸载一起收尾：不处理会让最后几行留在用户态缓冲区里。 */
-  ctx.effect(() => () => { detachRuntimeLogFile() })
+  ctx.effect(() => () => {
+    logSubscribers.clear()
+    detachRuntimeLogFile()
+  })
 }
 
 /**
@@ -140,6 +168,21 @@ export function registerLogCollector(
  * @param options.query - 大小写不敏感的子串匹配（匹配名称与正文）。
  * @returns 快照；`total` 是过滤前的缓冲总数，便于界面显示「200 / 1200」。
  */
+/**
+ * 判断一条日志是否满足级别/搜索条件（快照与实时增量共用同一口径）。
+ * @param entry - 日志。
+ * @param options - `level` / `query`。
+ * @param options.level - 限定级别；不传表示全部。
+ * @param options.query - 大小写不敏感的子串匹配（名称与正文）。
+ * @returns 是否匹配。
+ */
+export function matchesRuntimeLogFilter(entry: RuntimeLogEntry, options: { level?: RuntimeLogLevel, query?: string } = {}): boolean {
+  if (options.level !== undefined && entry.level !== options.level) return false
+  const query = options.query?.trim().toLowerCase()
+  if (query === undefined || query.length === 0) return true
+  return `${entry.name} ${entry.text}`.toLowerCase().includes(query)
+}
+
 export function readLogs(options: {
   limit?: number
   level?: RuntimeLogLevel

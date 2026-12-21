@@ -130,5 +130,6 @@ flowchart TD
 | FNOS-071 | [修改监听地址/端口后官方账号登录回调仍可用](/requirements/FNOS-071-account-login-relay-non-loopback) | 待用户确认（10.1.6 真机验证内网监听、改端口与 TLS 下登录发起/中继到达官方监听器/取消清理；完整真实账号授权闭环待确认；会话日志取数仅包级验证） |
 | FNOS-072 | [授权目录选择组件与 Web 参数交互优化](/requirements/FNOS-072-web-params-and-authorized-picker) | 待验收（10.1.7 真机验证 TLS 来源化/下拉视觉/共享上传/选择器接入/Docker IP 过滤；10.1.8 真机验证独立 Web 授权目录列表/刷新/取消授权入口正常、添加授权/打开/新增授权入口隐藏、内嵌 iframe 不回退；证书文件实际读取与少量补验见验收记录） |
 | FNOS-073 | [统一 fnOS 运行环境判定](/requirements/FNOS-073-unified-fnos-environment) | 待验收（唯一网关宏观判据 + ready 后 SDK 标志三态；包级 typecheck 与 1038 条测试通过；真实 NAS 验收待 10.1.9） |
+| FNOS-074 | [运行页接口拆分与日志、实时信息 SSE 化](/requirements/FNOS-074-runtime-sse-split) | 待部署验收（包级检查通过；运行接口拆分、日志/指标/进程 SSE、专业库替换与网关反代加固；10.1.10，等待用户统一部署） |
 
 新增需求先登记在本页和对应需求文档，确认进入实施后再创建或调整对应计划。

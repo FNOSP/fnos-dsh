@@ -233,7 +233,8 @@ export default [
     onSuccess: copyStaticAssets,
     deps: {
       // @tnnevol/dsh-plugin-kit 未发布到 npm，必须内联进 host 产物。
-      alwaysBundle: ['@tnnevol/dsh-plugin-kit'],
+      // better-sse 负责宿主侧全部 SSE 会话/帧/心跳，运行时没有单独的依赖安装步骤，必须内联。
+      alwaysBundle: ['@tnnevol/dsh-plugin-kit', 'better-sse'],
       neverBundle: [
         '@deepseek-ai/cordis',
         '@deepseek-ai/dsh-host-webserver',
@@ -276,6 +277,8 @@ export default [
           2026-11-25 换成 Virtuoso 时真机复现，表现为「插件还在但界面入口全没了」。
         */
         /^react-virtuoso(?:\/|$)/u,
+        /* FNOS-074：依赖修复 POST 流解析使用 eventsource-parser，同样不在宿主模块表。 */
+        /^eventsource-parser(?:\/|$)/u,
       ],
       neverBundle: [...CLIENT_EXTERNALS],
     },

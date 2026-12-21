@@ -1286,18 +1286,14 @@ describe('日志列表：padding 与虚拟化尺寸', () => {
   })
 })
 
-describe('日志：刷新间隔可选', () => {
-  it('默认 5s，可选不刷新 / 5 / 10 / 30 / 60', () => {
-    /*
-      「不刷新」是明确的选择，不该留着空转的定时器。看历史日志时页面也不该自己
-      跳——用户刚滚到的位置会被新内容顶走。
-    */
+describe('日志：SSE 实时，不再轮询', () => {
+  it('不再提供刷新间隔下拉，改用 SSE（FNOS-074）', () => {
     const PANEL = readFileSync(new URL('../../src/components/RuntimeLogPanel.tsx', import.meta.url), 'utf8')
-    expect(PANEL).toContain('REFRESH_OPTIONS: readonly number[] = [0, 5, 10, 30, 60]')
-    expect(PANEL).toContain('useState(5)')
-    expect(PANEL).toContain('dsh-fnos-logs-refresh')
-    /* 0 时不排定时器。 */
-    expect(PANEL).toContain('if (refreshSeconds === 0) return undefined')
+    expect(PANEL).not.toContain('REFRESH_OPTIONS')
+    expect(PANEL).not.toContain('refreshSeconds')
+    expect(PANEL).not.toContain('dsh-fnos-logs-refresh')
+    expect(PANEL).not.toContain('setInterval')
+    expect(PANEL).toContain('subscribeRuntimeLogs')
   })
 })
 
@@ -1346,10 +1342,11 @@ describe('日志工具条每个控件都有尺寸', () => {
     expect(rule).toContain('flex: 0 0 auto')
   })
 
-  it('范围选择器已移除，同一行只剩级别/刷新/搜索/条数', () => {
+  it('范围选择器与刷新间隔已移除，同一行只剩级别/搜索/条数', () => {
     const PANEL = readFileSync(new URL('../../src/components/RuntimeLogPanel.tsx', import.meta.url), 'utf8')
     expect(PANEL).not.toContain('dsh-fnos-logs-scope')
-    for (const cls of ['dsh-fnos-logs-level', 'dsh-fnos-logs-refresh', 'dsh-fnos-logs-search', 'dsh-fnos-logs-limit']) {
+    expect(PANEL).not.toContain('dsh-fnos-logs-refresh')
+    for (const cls of ['dsh-fnos-logs-level', 'dsh-fnos-logs-search', 'dsh-fnos-logs-limit']) {
       expect(PANEL).toContain(cls)
     }
   })

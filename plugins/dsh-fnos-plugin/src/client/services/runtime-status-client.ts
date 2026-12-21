@@ -1,26 +1,165 @@
 /**
- * 「运行」状态的同源调用。
+ * 「运行」状态的同源调用与 SSE 订阅。
+ *
+ * FNOS-074：运行信息（一次性 JSON）、实时指标、进程列表、日志分别独立；
+ * 读取类实时通道全部走 SSE（原生 `EventSource`），写操作保持独立 POST / 转交。
  *
  * @module dsh-fnos/client/runtime-status-client
  */
 
-import { FNOS_RUNTIME_KILL_ROUTE, FNOS_RUNTIME_LOGS_ROUTE, FNOS_RUNTIME_STATUS_ROUTE, FNOS_RUNTIME_TASK_LOG_ROUTE } from '../../contracts/runtime-status-contract.ts'
-import type { RuntimeLogSnapshot, RuntimeStatus } from '../../contracts/runtime-status-contract.ts'
+import {
+  FNOS_RUNTIME_INFO_ROUTE,
+  FNOS_RUNTIME_KILL_ROUTE,
+  FNOS_RUNTIME_LOGS_STREAM_ROUTE,
+  FNOS_RUNTIME_METRICS_STREAM_ROUTE,
+  FNOS_RUNTIME_PROCESSES_STREAM_ROUTE,
+  FNOS_RUNTIME_TASK_LOG_ROUTE,
+} from '../../contracts/runtime-status-contract.ts'
+import type {
+  RuntimeInfo,
+  RuntimeLogEntry,
+  RuntimeLogSnapshot,
+  RuntimeMetrics,
+  RuntimeProcessesSnapshot,
+} from '../../contracts/runtime-status-contract.ts'
+
+/** 一次 SSE 订阅的收尾句柄。 */
+export interface RuntimeStreamHandle {
+  close(): void
+}
 
 /**
- * 取一次运行状态快照。
- * @returns 运行状态；网络或 HTTP 失败时抛可读错误。
+ * 取一次运行信息（不含指标与进程列表）。
+ * @returns 运行信息；网络或 HTTP 失败时抛可读错误。
  */
-export async function fetchRuntimeStatus(): Promise<RuntimeStatus> {
-  const response = await fetch(FNOS_RUNTIME_STATUS_ROUTE, {
+export async function fetchRuntimeInfo(): Promise<RuntimeInfo> {
+  const response = await fetch(FNOS_RUNTIME_INFO_ROUTE, {
     method: 'GET',
     headers: { accept: 'application/json' },
     credentials: 'same-origin',
-    // 轮询必须绕开 HTTP 缓存，否则每秒拿到的都是第一份快照。
     cache: 'no-store',
   })
   if (!response.ok) throw new Error(`HTTP ${String(response.status)}`)
-  return await response.json() as RuntimeStatus
+  return await response.json() as RuntimeInfo
+}
+
+/**
+ * 统一的命名 SSE 事件解析：只接收合法 JSON，失败时走 `onInvalid` 或忽略。
+ */
+function parseEvent<T>(event: Event): T | undefined {
+  try {
+    return JSON.parse((event as MessageEvent<string>).data) as T
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * 订阅实时指标。
+ *
+ * 浏览器 `EventSource` 自动重连；每次重新连上会重新收到首帧和新采样序列。
+ *
+ * @param handlers - 帧、错误回调。
+ * @param handlers.onMetrics - 收到一帧指标时调用。
+ * @param handlers.onError - 连接中断时调用（已关闭不再回调）。
+ * @param handlers.onOpen - 连接建立或重连成功时调用。
+ * @returns 关闭句柄。
+ */
+export function subscribeRuntimeMetrics(handlers: {
+  onMetrics: (metrics: RuntimeMetrics) => void
+  onError?: (message: string) => void
+  onOpen?: () => void
+}): RuntimeStreamHandle {
+  const source = new EventSource(FNOS_RUNTIME_METRICS_STREAM_ROUTE)
+  source.addEventListener('open', () => { handlers.onOpen?.() })
+  source.addEventListener('metrics', (event) => {
+    const frame = parseEvent<RuntimeMetrics>(event)
+    if (frame !== undefined) handlers.onMetrics(frame)
+  })
+  source.addEventListener('error', () => {
+    if (source.readyState !== EventSource.CLOSED) handlers.onError?.('runtime-metrics-stream-interrupted')
+  })
+  return { close() { source.close() } }
+}
+
+/**
+ * 订阅进程列表与可枚举标志。
+ * @param handlers - 进程帧与错误回调。
+ * @param handlers.onProcesses - 收到一帧进程快照时调用。
+ * @param handlers.onError - 连接中断时调用（已关闭不再回调）。
+ * @param handlers.onOpen - 连接建立或重连成功时调用。
+ * @returns 关闭句柄。
+ */
+export function subscribeRuntimeProcesses(handlers: {
+  onProcesses: (snapshot: RuntimeProcessesSnapshot) => void
+  onError?: (message: string) => void
+  onOpen?: () => void
+}): RuntimeStreamHandle {
+  const source = new EventSource(FNOS_RUNTIME_PROCESSES_STREAM_ROUTE)
+  source.addEventListener('open', () => { handlers.onOpen?.() })
+  source.addEventListener('processes', (event) => {
+    const frame = parseEvent<RuntimeProcessesSnapshot>(event)
+    if (frame !== undefined) handlers.onProcesses(frame)
+  })
+  source.addEventListener('error', () => {
+    if (source.readyState !== EventSource.CLOSED) handlers.onError?.('runtime-processes-stream-interrupted')
+  })
+  return { close() { source.close() } }
+}
+
+/** 日志流订阅参数；与旧日志查询的筛选语义一致。 */
+export interface RuntimeLogStreamOptions {
+  limit?: number
+  level?: string
+  query?: string
+  /** `files` 时连磁盘上按大小轮转的历史一起查。 */
+  scope?: 'memory' | 'files'
+}
+
+/**
+ * 订阅日志 SSE。
+ *
+ * 建立连接后先收到 `snapshot`（当前筛选条件下的完整快照，含日志目录），
+ * 随后每条新日志由 `entry` 实时推来；筛选/条数变化时调用方只需关闭旧句柄、
+ * 用新参数重新订阅。
+ *
+ * @param options - 筛选与条数。
+ * @param handlers - 快照、增量、错误回调。
+ * @param handlers.onSnapshot - 收到最新快照时调用。
+ * @param handlers.onEntry - 收到一条新日志时调用。
+ * @param handlers.onError - 连接中断时调用（已关闭不再回调）。
+ * @param handlers.onOpen - 连接建立或重连成功时调用。
+ * @returns 关闭句柄。
+ */
+export function subscribeRuntimeLogs(
+  options: RuntimeLogStreamOptions,
+  handlers: {
+    onSnapshot: (snapshot: RuntimeLogSnapshot) => void
+    onEntry: (entry: RuntimeLogEntry) => void
+    onError?: (message: string) => void
+    onOpen?: () => void
+  },
+): RuntimeStreamHandle {
+  const params = new URLSearchParams()
+  if (options.limit !== undefined) params.set('limit', String(options.limit))
+  if (options.level !== undefined && options.level !== 'all') params.set('level', options.level)
+  if (options.query !== undefined && options.query.length > 0) params.set('q', options.query)
+  if (options.scope !== undefined) params.set('scope', options.scope)
+  const suffix = params.toString()
+  const source = new EventSource(`${FNOS_RUNTIME_LOGS_STREAM_ROUTE}${suffix.length > 0 ? `?${suffix}` : ''}`)
+  source.addEventListener('open', () => { handlers.onOpen?.() })
+  source.addEventListener('snapshot', (event) => {
+    const snapshot = parseEvent<RuntimeLogSnapshot>(event)
+    if (snapshot !== undefined) handlers.onSnapshot(snapshot)
+  })
+  source.addEventListener('entry', (event) => {
+    const entry = parseEvent<RuntimeLogEntry>(event)
+    if (entry !== undefined) handlers.onEntry(entry)
+  })
+  source.addEventListener('error', () => {
+    if (source.readyState !== EventSource.CLOSED) handlers.onError?.('runtime-logs-stream-interrupted')
+  })
+  return { close() { source.close() } }
 }
 
 /**
@@ -48,49 +187,11 @@ export async function killRuntimeProcess(pid: number, signal: 'SIGTERM' | 'SIGKI
 }
 
 /**
- * 取最近的日志。
- * @param options - 查询条件。
- * @param options.limit - 最多返回条数。
- * @param options.level - 只要该级别，`all` 表示全部。
- * @param options.query - 搜索词。
- * @returns 日志快照。
- */
-export async function fetchRuntimeLogs(options: {
-  limit?: number
-  level?: string
-  query?: string
-  /** `files` 时连磁盘上按大小轮转的历史一起查。 */
-  scope?: 'memory' | 'files'
-} = {}): Promise<RuntimeLogSnapshot> {
-  const params = new URLSearchParams()
-  if (options.limit !== undefined) params.set('limit', String(options.limit))
-  if (options.level !== undefined && options.level !== 'all') params.set('level', options.level)
-  if (options.query !== undefined && options.query.length > 0) params.set('q', options.query)
-  /* 有搜索词才读历史文件：全量读 5 份日志没有意义，首屏也不该等它。 */
-  if (options.scope !== undefined) params.set('scope', options.scope)
-  const suffix = params.toString()
-  const response = await fetch(`${FNOS_RUNTIME_LOGS_ROUTE}${suffix.length > 0 ? `?${suffix}` : ''}`, {
-    method: 'GET',
-    headers: { accept: 'application/json' },
-    credentials: 'same-origin',
-    cache: 'no-store',
-  })
-  if (!response.ok) throw new Error(`HTTP ${String(response.status)}`)
-  return await response.json() as RuntimeLogSnapshot
-}
-
-/**
  * 把一行任务日志转交宿主，由宿主写进运行日志中心。
  *
- * ## 为什么需要这一跳
- *
- * `ctx.logger` 是**宿主**服务（Node 进程内），浏览器侧没有它。任务执行链跑在
- * 浏览器里，日志要出现在「日志」页只能经 HTTP 交给宿主。
- *
- * ## 失败为什么静默
- *
- * 日志是旁路：写不进去只意味着少一份记录，不能让安装或修复因此中断。因此这里
- * 不抛错、不重试——重试会在宿主不可用时堆起一串失败请求，反而更糟。
+ * `ctx.logger` 是宿主服务（Node 进程内），浏览器侧没有它。任务执行链跑在
+ * 浏览器里，日志要出现在「日志」页只能经 HTTP 交给宿主。日志是旁路：失败静默，
+ * 不重试，避免在宿主不可用时堆积失败请求。
  * @param level - 级别，与宿主日志服务的三个方法对应。
  * @param text - 正文。
  */

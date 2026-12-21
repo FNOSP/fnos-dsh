@@ -29,10 +29,10 @@ import { CanvasRenderer } from 'echarts/renderers'
 import * as echartsCore from 'echarts/core'
 import type { ECharts } from 'echarts/core'
 import type { FnosLocaleKey } from '../client/locales.ts'
-import { fetchRuntimeStatus } from '../client/services/runtime-status-client.ts'
+import { fetchRuntimeInfo, subscribeRuntimeMetrics } from '../client/services/runtime-status-client.ts'
 import { IconifyIcon } from './IconifyIcon.tsx'
 import type { UsedIconName } from './IconifyIcon.tsx'
-import type { RuntimeStatus } from '../contracts/runtime-status-contract.ts'
+import type { RuntimeInfo, RuntimeMetrics } from '../contracts/runtime-status-contract.ts'
 import { RuntimeProcessList } from './RuntimeProcessList.tsx'
 
 echartsCore.use([LineChart, GridComponent, TooltipComponent, CanvasRenderer])
@@ -45,20 +45,12 @@ export interface RuntimeStatusCardProps {
 }
 
 /**
- * 轮询间隔（毫秒）。
- *
- * 5 秒：1 秒一次对「看一眼进程忙不忙」这个用途没有必要，而且每次都要读
- * `/proc`（进程树 + io + net/dev），5 秒已足够看出趋势。
- */
-const INTERVAL_MS = 5000
-
-/**
  * 折线保留的采样点数。
  *
- * 按 5 秒一次、60 个点算，窗口是 **5 分钟**——比原来「1 秒 × 60 = 1 分钟」看得更远，
- * 更适合判断「内存有没有一路涨」这类缓慢变化。
+ * 指标由 SSE 每秒推一帧，保留 300 个点仍是 **5 分钟**窗口（与原 5 秒 × 60 相同），
+ * 也有界：页面开着再久也只留最近一段，不会无限增长。
  */
-const POINTS = 60
+const POINTS = 300
 
 /**
  * 一条指标的显示单位与换算。
@@ -136,9 +128,10 @@ function toSeries(frames: readonly Frame[]): Record<Series['key'], (number | nul
  * @returns 卡片元素。
  */
 export function RuntimeStatusCard({ t }: RuntimeStatusCardProps): React.ReactNode {
-  const [status, setStatus] = useState<RuntimeStatus>()
+  const [info, setInfo] = useState<RuntimeInfo>()
   const [frames, setFrames] = useState<readonly Frame[]>([])
   const [error, setError] = useState<string>()
+  const [infoError, setInfoError] = useState<string>()
   const hostRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<ECharts>(undefined)
   /** 上一帧的累计读写字节，用来求速率；跨渲染保留，所以放 ref。 */
@@ -146,57 +139,63 @@ export function RuntimeStatusCard({ t }: RuntimeStatusCardProps): React.ReactNod
   /** 上一帧的累计网络字节，同上。 */
   const lastNetRef = useRef<{ read: number, write: number, at: number }>(undefined)
 
-  /** 轮询：每秒取一帧。 */
-  const sample = useCallback(async () => {
-    try {
-      const next = await fetchRuntimeStatus()
-      setStatus(next)
-      setError(undefined)
-      const m = next.metrics
-      // 读写与网络都是**累计值**，画到图上必须换成每秒增量，否则是一条单调上升的
-      // 斜线，看不出「此刻在不在动」。
-      const io = m.diskReadBytes !== null && m.diskWriteBytes !== null
-        ? { read: m.diskReadBytes, write: m.diskWriteBytes, at: m.at }
-        : undefined
-      const net = m.netRxBytes !== null && m.netTxBytes !== null
-        ? { read: m.netRxBytes, write: m.netTxBytes, at: m.at }
-        : undefined
-      const rateOf = (cur: typeof io, prev: typeof io): number | undefined => {
-        if (cur === undefined || prev === undefined) return undefined
-        const elapsed = (cur.at - prev.at) / 1000
-        if (elapsed <= 0) return undefined
-        return Math.max(0, (cur.read - prev.read + cur.write - prev.write) / elapsed)
-      }
-      /** 单向速率：上行与下行分开算，合并会看不出方向。 */
-      const oneWay = (cur: typeof io, prev: typeof io, side: 'read' | 'write'): number | undefined => {
-        if (cur === undefined || prev === undefined) return undefined
-        const elapsed = (cur.at - prev.at) / 1000
-        if (elapsed <= 0) return undefined
-        return Math.max(0, (cur[side] - prev[side]) / elapsed)
-      }
-      const rate = rateOf(io, lastIoRef.current)
-      const rx = oneWay(net, lastNetRef.current, 'read')
-      const tx = oneWay(net, lastNetRef.current, 'write')
-      if (io !== undefined) lastIoRef.current = io
-      if (net !== undefined) lastNetRef.current = net
-      setFrames(prev => [...prev, {
-        at: m.at,
-        ...(m.cpuPercent === undefined ? {} : { cpu: m.cpuPercent }),
-        rss: m.rssBytes,
-        ...(rate === undefined ? {} : { io: rate }),
-        ...(rx === undefined ? {} : { netRx: rx }),
-        ...(tx === undefined ? {} : { netTx: tx }),
-      }].slice(-POINTS))
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
+  /** 收到一帧实时指标，换算速率并压入有界序列。 */
+  const pushMetrics = useCallback((m: RuntimeMetrics) => {
+    setError(undefined)
+    // 读写与网络都是**累计值**，画到图上必须换成每秒增量，否则是一条单调上升的
+    // 斜线，看不出「此刻在不在动」。
+    const io = m.diskReadBytes !== null && m.diskWriteBytes !== null
+      ? { read: m.diskReadBytes, write: m.diskWriteBytes, at: m.at }
+      : undefined
+    const net = m.netRxBytes !== null && m.netTxBytes !== null
+      ? { read: m.netRxBytes, write: m.netTxBytes, at: m.at }
+      : undefined
+    const rateOf = (cur: typeof io, prev: typeof io): number | undefined => {
+      if (cur === undefined || prev === undefined) return undefined
+      const elapsed = (cur.at - prev.at) / 1000
+      if (elapsed <= 0) return undefined
+      return Math.max(0, (cur.read - prev.read + cur.write - prev.write) / elapsed)
     }
+    /** 单向速率：上行与下行分开算，合并会看不出方向。 */
+    const oneWay = (cur: typeof io, prev: typeof io, side: 'read' | 'write'): number | undefined => {
+      if (cur === undefined || prev === undefined) return undefined
+      const elapsed = (cur.at - prev.at) / 1000
+      if (elapsed <= 0) return undefined
+      return Math.max(0, (cur[side] - prev[side]) / elapsed)
+    }
+    const rate = rateOf(io, lastIoRef.current)
+    const rx = oneWay(net, lastNetRef.current, 'read')
+    const tx = oneWay(net, lastNetRef.current, 'write')
+    if (io !== undefined) lastIoRef.current = io
+    if (net !== undefined) lastNetRef.current = net
+    setFrames(prev => [...prev, {
+      at: m.at,
+      ...(m.cpuPercent === undefined ? {} : { cpu: m.cpuPercent }),
+      rss: m.rssBytes,
+      ...(rate === undefined ? {} : { io: rate }),
+      ...(rx === undefined ? {} : { netRx: rx }),
+      ...(tx === undefined ? {} : { netTx: tx }),
+    }].slice(-POINTS))
   }, [])
 
+  /*
+    FNOS-074：运行信息与实时指标分开请求。
+    运行信息只取一次（端口/进程号）；指标走 SSE 持续推送；进程列表由
+    RuntimeProcessList 自行订阅独立的进程 SSE，三处状态互不阻塞。
+  */
   useEffect(() => {
-    void sample()
-    const timer = setInterval(() => { void sample() }, INTERVAL_MS)
-    return () => { clearInterval(timer) }
-  }, [sample])
+    let active = true
+    void fetchRuntimeInfo().then(
+      next => { if (active) { setInfo(next); setInfoError(undefined) } },
+      (cause: unknown) => { if (active) setInfoError(cause instanceof Error ? cause.message : String(cause)) },
+    )
+    const stream = subscribeRuntimeMetrics({
+      onMetrics: pushMetrics,
+      onOpen: () => { setError(undefined) },
+      onError: message => { setError(message) },
+    })
+    return () => { active = false; stream.close() }
+  }, [pushMetrics])
 
   /** 建图 + 增量更新；只创建一次实例，避免每秒重建导致闪烁。 */
   useEffect(() => {
@@ -432,7 +431,7 @@ export function RuntimeStatusCard({ t }: RuntimeStatusCardProps): React.ReactNod
       <dl className="dsh-fnos-runtime-ports">
         <div>
           <dt><IconifyIcon name="lucide:plug" />{t('runtimeWebPort')}</dt>
-          <dd>{status?.ports.web === undefined ? '—' : String(status.ports.web)}</dd>
+          <dd>{info?.ports.web === undefined ? '—' : String(info.ports.web)}</dd>
         </div>
         <div>
           <dt><IconifyIcon name="lucide:route" />{t('runtimeGatewayChannel')}</dt>
@@ -440,7 +439,7 @@ export function RuntimeStatusCard({ t }: RuntimeStatusCardProps): React.ReactNod
         </div>
         <div>
           <dt><IconifyIcon name="lucide:list-tree" />{t('runtimePid')}</dt>
-          <dd>{status === undefined ? '—' : String(status.pid)}</dd>
+          <dd>{info === undefined ? '—' : String(info.pid)}</dd>
         </div>
       </dl>
 
@@ -459,14 +458,11 @@ export function RuntimeStatusCard({ t }: RuntimeStatusCardProps): React.ReactNod
 
       <div ref={hostRef} className="dsh-fnos-runtime-chart" role="img" aria-label={t('runtimeTitle')} />
 
+      {infoError === undefined ? null : <p className="dsh-fnos-repair-error" role="alert">{`${t('runtimeFailed')}${infoError}`}</p>}
       {error === undefined ? null : <p className="dsh-fnos-repair-error" role="alert">{`${t('runtimeFailed')}${error}`}</p>}
 
       {/* 进程树放在曲线下面：指标回答「忙不忙」，进程列表回答「忙在哪个进程上」。 */}
-      <RuntimeProcessList
-        t={t}
-        processes={status?.processes ?? []}
-        available={status?.processTreeAvailable ?? false}
-      />
+      <RuntimeProcessList t={t} />
     </section>
   )
 }
