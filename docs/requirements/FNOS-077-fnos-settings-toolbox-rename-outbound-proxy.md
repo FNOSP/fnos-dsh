@@ -4,7 +4,7 @@ title: FNOS-077 飞牛设置菜单更名与高级设置新增出向反向代理
 description: 飞牛设置左侧一级菜单「插件管理」更名为「工具箱」，内部 tab「工具箱」「已安装插件」「反代」分别更名为「高级设置」「插件管理」「统一网关」，九语言同步，统一网关文案统一为「将三方接口自动或配置接入飞牛统一网关」；在「高级设置」新增出向反向代理配置：填写 HTTP(S) 代理地址与不走代理列表，保存写入 `$DSH_HOME/.env` 托管块并保留其它用户变量，校验 `http(s)` 代理 URL 与绕过条目，清除时仅移除托管块；重启 DSH Web 后由 DSH 启动环境读取，模型请求、插件接口与插件安装子进程均可经该代理出网。
 status: in-progress
 owner: tnnevol
-targetVersion: 10.1.23
+targetVersion: 10.1.24
 lastVerified: 2026-12-22
 ---
 
@@ -18,13 +18,14 @@ lastVerified: 2026-12-22
 | 关联计划 | [PLAN-FNOS-077 飞牛设置菜单更名与高级设置新增出向反向代理](/plans/PLAN-FNOS-077-fnos-settings-toolbox-rename-outbound-proxy) |
 | 前序需求 | [FNOS-076 全 Web 刷新重启、授权与 Web 参数全环境可见](/requirements/FNOS-076-fnos-settings-all-web-and-web-actions) |
 | 影响应用 | `fn-deepseek-harness`（应用说明、i18n 变更日志）、`@tnnevol/dsh-fnos` |
-| 目标版本 | 10.1.23（patch） |
+| 目标版本 | 10.1.24（patch） |
 
 ## 需求背景
 
 飞牛设置弹框里「插件管理」这个一级菜单打开后，里面第一个 tab 又叫「工具箱」，第二个 tab 叫「已安装插件」，第三个 tab 叫「反代」。名称层级互相重叠：一级菜单说「插件管理」，tab 却是排查工具集合；tab「已安装插件」实际承载卸载、启停、更新与安装入口；tab「反代」实际指的是网关内置、由宿主自动识别或由用户补充的三方插件路径反代（入向），与网络出向代理容易混淆。
 
 同时，应用运行在需要经代理访问外网的 NAS 网络中时，DSH 本身没有界面可以配置出向代理：上游 DSH 已支持通过标准 `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` 环境变量或 `$DSH_HOME/.env` 让模型请求、插件与插件安装子进程经代理出网，但用户在飞牛设置里无处填写，只能手改 `.env` 并重启 DSH Web。
+另外，工具箱的「npm 镜像管理」卡片会把 nrm 里的全部源平铺展示；源多时（常见 7 个以上）列表会把下面的「修复插件安装异常」「清理 agent skill」顶到很远，需要滚动整页才能看到。
 
 ## 功能列表
 
@@ -43,6 +44,7 @@ lastVerified: 2026-12-22
 - **上游生效方式**：不修改上游 DSH。上游 `loadLayeredEnv` 在启动时读取 `$DSH_HOME/.env`（仅允许该层设置代理变量）并把代理配置装入进程环境；`@deepseek-ai/dsh-http-proxy` 用其替换全局 dispatcher，模型请求、web 搜索、HTTP MCP 等 `fetch` 出网请求走代理；子进程环境保留代理变量并带 `NODE_USE_ENV_PROXY=1`，插件安装（`dsh plugin --profile web add` → pnpm）、`nrm`/npm 等子进程继承代理；loopback 地址始终直连。因此保存后需重启 DSH Web 才生效。继承的进程环境变量优先级高于 `.env`，界面在检测到继承代理变量时给出提示。仅 `http:`/`https:` 代理 URL 有效，SOCKS 不支持；`NO_PROXY` 的 CIDR 不支持。
 - **校验与错误**：`PUT /plugins/dsh-fnos/outbound-proxy` 提交 `{ proxyUrl, noProxy }`；`proxyUrl` 为空表示清除（绕过列表一并清空），否则必须是 `http:`/`https:` 且含主机名（可含 `user:password@`），拒绝空白、`#`、引号、反斜杠等无法在 `.env` 中稳定往返的字符；`noProxy` 为字符串数组（服务端也兼容直接提交文本），按换行/空白/逗号拆分、去空、去重后校验并保存。非法时返回 `400 { error: 'invalid-outbound-proxy', fields }`（`fields` 为字段名与错误码，`message` 只描述规则、不回显提交的代理地址）且不写文件。GET 返回 `{ available, config: { proxyUrl, noProxy }, overridden, pendingRestart }`：`overridden` 为与托管配置不同（或托管配置为空时仍存在）的当前进程代理变量名，只回变量名不回值；`pendingRestart` 表示已保存配置尚未被当前进程环境采用（需要重启 DSH Web）。
 - **安全边界**：路由默认要求 DSH 登录态（不显式放开鉴权），处理器内校验同源；仅接受 GET/PUT，其它方法 `405`；请求体设大小上限；错误消息与日志不包含代理 URL 内容；不向浏览器回传 `.env` 其它内容。
+- **npm 镜像源列表高度**：工具箱「npm 镜像管理」卡片的源列表（`.dsh-fnos-mirror-list`）最多显示 **3 行**（每行固定高度，横向拖宽不压扁），超出在列表内部纵向滚动，不把下方卡片顶远；当前源高亮与其他源切换行为不变。
 - **界面**：卡片位于「高级设置」tab 内（`PluginIndexPanel` 之后），沿用 `ToolboxSection` 外壳；输入框与多行文本框使用共享 Semi 组件与 `--dsw-*` 语义变量；保存成功用 Toast 提示，并显示常驻的「重启 DSH Web 生效」提示与重启按钮；重启复用 FNOS-076 的宿主重启路由与页面轮询；读取失败给出可读提示与重试；继承环境覆盖时只提示变量名，不提示变量值。
 - **不回退**：FNOS-076 的 Web 参数、刷新/重启、授权目录、统一网关前缀反代、九语言键完整性等既有行为保持不变。
 
@@ -60,6 +62,7 @@ lastVerified: 2026-12-22
 4. 非法代理 URL（非 http/https、缺少主机、SOCKS）与非法绕过条目被拒绝且不写文件；接口要求 DSH 登录态与同源校验；日志不回显代理 URL 中的凭据。
 5. 保存成功后页面提示需要重启 DSH Web，并可点击按钮触发重启；重启后 DSH 读取 `.env` 中代理配置，模型请求、插件与插件安装子进程经代理访问外网（包级覆盖写入与读取约定，真实 NAS 待验收）。
 6. 继承环境变量已提供代理时界面提示其优先级更高；既有测试、类型检查、构建与文档校验通过。
+7. 「npm 镜像管理」的源列表容器最多显示三行，超过三行时在列表内部滚动，下方「修复插件安装异常」「清理 agent skill」不再被大量源顶出视口。
 
 ## 变更记录
 
@@ -67,3 +70,4 @@ lastVerified: 2026-12-22
 | --- | --- |
 | 2026-12-22 | 初始登记：一级菜单「插件管理」→「工具箱」，内部 tab 更名为「高级设置 / 插件管理 / 统一网关」并统一网关文案；「高级设置」新增出向反向代理配置，托管写入 `$DSH_HOME/.env` 并重启 DSH Web 后生效；目标版本 10.1.23。 |
 | 2026-12-22 | 实现补充：GET 快照字段定为 `overridden`（冲突变量名列表）与 `pendingRestart`（是否待重启），替代登记初稿的布尔 `inheritedEnv`；`proxyUrl` 明确拒绝空白、`#`、引号与反斜杠；清空代理地址时绕过列表一并清除；功能提交代码已落盘并完成包级验证。 |
+| 2026-12-22 | 跟进修复（10.1.24）：工具箱「npm 镜像管理」源列表容器限制最大高度为 3 行，超出在列表内部滚动；当前源与切换行为不变，补充静态回归断言（`config-dialog.spec.ts`）。 |

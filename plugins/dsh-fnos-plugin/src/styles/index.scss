@@ -3091,10 +3091,23 @@ body[data-dsh-semi-theme] .semi-modal-content.dsh-fnos-config-dialog .semi-modal
   word-break: break-all;
 }
 
+/*
+ * npm 镜像源列表：**最多显示三行，超出在列表内部滚动**。
+ *
+ * 源列表由用户 nrm 自己维护，可能有七八个甚至更多；全部铺开会把下面的
+ * 「修复插件安装异常」「清理 agent skill」顶到很远，滚动整页才能看到。
+ * 行高与间距固定为变量，容器高度按 3 行 + 2 个间隙计算，恰好三行不出现
+ * 滚动条；`flex: 0 0 auto` 防止 flex 纵向收缩把行压扁绕过高度上限。
+ */
 .dsh-fnos-mirror-list {
+  --dsh-fnos-mirror-row-height: 56px;
+  --dsh-fnos-mirror-row-gap: 6px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--dsh-fnos-mirror-row-gap);
+  max-height: calc(var(--dsh-fnos-mirror-row-height) * 3 + var(--dsh-fnos-mirror-row-gap) * 2);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -3102,8 +3115,11 @@ body[data-dsh-semi-theme] .semi-modal-content.dsh-fnos-config-dialog .semi-modal
 
 .dsh-fnos-mirror-item {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 10px;
+  height: var(--dsh-fnos-mirror-row-height);
+  box-sizing: border-box;
   padding: 8px 12px;
   border: 1px solid var(--dsw-alias-border-l1);
   border-radius: 8px;
@@ -3130,15 +3146,21 @@ body[data-dsh-semi-theme] .semi-modal-content.dsh-fnos-config-dialog .semi-modal
 }
 
 .dsh-fnos-mirror-name {
+  overflow: hidden;
   font-size: 14px;
   font-weight: 600;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .dsh-fnos-mirror-registry {
+  display: block;
   overflow: hidden;
   color: var(--dsw-alias-label-tertiary);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
+  line-height: 16px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

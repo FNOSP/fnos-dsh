@@ -495,6 +495,27 @@ describe('fnOS 配置弹框', () => {
     expect(rule).toContain('flex: 1')
   })
 
+  it('npm 镜像源列表最多显示三行，超出在列表内部滚动', () => {
+    /*
+      全部铺开会把下面的「修复插件安装异常」「清理 agent skill」顶很远；
+      容器按 3 行行高 + 2 个间距封顶并内部滚动，当前行以外的源可滚动切换。
+    */
+    const SCSS = readFileSync(new URL('../../src/styles/index.scss', import.meta.url), 'utf8')
+    const start = SCSS.indexOf('.dsh-fnos-mirror-list {')
+    expect(start).toBeGreaterThan(-1)
+    const rule = SCSS.slice(start, SCSS.indexOf('}', start))
+    expect(rule).toContain('--dsh-fnos-mirror-row-height: 56px')
+    expect(rule).toContain('--dsh-fnos-mirror-row-gap: 6px')
+    expect(rule).toMatch(/max-height:\s*calc\(var\(--dsh-fnos-mirror-row-height\) \* 3 \+ var\(--dsh-fnos-mirror-row-gap\) \* 2\)/)
+    expect(rule).toContain('overflow-y: auto')
+
+    const itemStart = SCSS.indexOf('.dsh-fnos-mirror-item {')
+    const item = SCSS.slice(itemStart, SCSS.indexOf('}', itemStart))
+    expect(item).toContain('flex: 0 0 auto')
+    expect(item).toContain('height: var(--dsh-fnos-mirror-row-height)')
+    expect(item).toContain('box-sizing: border-box')
+  })
+
   it('npm 镜像管理的安装按钮在右侧', () => {
     // 与「修复插件安装异常」那张卡一致：一列卡片里动作都在右边缘。
     /*
