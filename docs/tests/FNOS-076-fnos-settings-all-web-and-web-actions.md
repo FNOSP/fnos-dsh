@@ -1,12 +1,12 @@
 ---
 id: FNOS-076
 title: FNOS-076 全 Web 刷新重启、授权与 Web 参数全环境可见测试用例
-description: 验证所有 DSH Web 环境刷新/重启与自定义菜单、授权目录和 Web 参数全环境展示与网关限定按钮、openURL 新标签授权、升级不再清理清单外插件、移动端气泡与选择器/TLS 细节；10.1.18 已在真实 NAS iframe 复验选择器命名/禁用样式/会话右键与升级，其余真实环境项待补验。
+description: 验证所有 DSH Web 环境刷新/重启与自定义菜单、授权目录和 Web 参数全环境展示与网关限定按钮、openURL 新标签授权、升级不再清理清单外插件、移动端气泡与选择器/TLS 细节；10.1.18 已在真实 NAS iframe 复验选择器命名/禁用样式/会话右键与升级，10.1.19 已复验 TLS 来源记忆与托管路径，其余真实环境项待补验。
 requirement: /requirements/FNOS-076-fnos-settings-all-web-and-web-actions
 plan: /plans/PLAN-FNOS-076-fnos-settings-all-web-and-web-actions
 status: in-progress
 owner: tnnevol
-targetVersion: 10.1.18
+targetVersion: 10.1.19
 lastVerified: 2026-12-22
 verifiedAt: 2026-12-22
 ---
@@ -33,7 +33,7 @@ verifiedAt: 2026-12-22
 | 环境 | 用途 | 说明 |
 | --- | --- | --- |
 | 包级（Vitest，Node） | 宿主路由、客户端服务、静态契约、网关控制与安装回调 | 本轮实际执行：插件 74 文件 1124 条、网关 35 文件 260 条（`web-restart` 4 条、`bundled-plugin-install` 17 条）；`bash -n` 检查 `install_callback` |
-| 构建产物 | 插件 `lib/index.js`、`lib/client.js`、网关 `lib/index.js`、`apps/fn-deepseek-harness/app/{gateway-proxy.mjs,scripts/install-callback-helper.mjs}` | 本轮执行 `pnpm --filter @tnnevol/dsh-fnos build` 与 `pnpm --filter @tnnevol/fnos-gateway build:app`，确认新符号存在、被删除的清理符号不存在 |
+| 构建产物 | 插件 `lib/index.js`、`lib/client.js`、网关 `lib/index.js`、`apps/fn-deepseek-harness/app/{gateway-proxy.mjs,scripts/install-callback-helper.mjs}` | 本轮执行 `pnpm --filter @tnnevol/dsh-fnos build` 与 `pnpm --filter @tnnevol/fnos-gateway build:app`，确认新符号存在、被删除的清理符号不存在；10.1.19 另用 `pnpm run build -- --fpk --app fn-deepseek-harness --bundle-dsh-plugins --platform x86` 构建 x86 FPK 并升级真实 NAS |
 | 真实 fnOS NAS（部分执行） | 10.1.18 升级与应用中心 iframe 中输入区/会话/TLS 选择器与设置弹框 | 10.1.18 已升级并复验选择器命名、TLS 只选文件禁用样式、会话右键、五页签读取（见 validation 记录）；只选文件夹过滤、非网关直连、NAS App/独立页与右键动作真实执行未覆盖 |
 | DSH Desktop / 本地 `dsh web` / 直连非网关（未执行） | Desktop 不显示 Web 刷新重启与自定义菜单；本地独立 `dsh web` 重启、只读快照、非网关右键与移动端气泡 | 直连 33771 端口为 DSH 配对登录页，未登录该入口；由包级契约覆盖 |
 | 真实应用升级（部分执行） | 应用中心从 10.1.17 升级到 10.1.18 | 升级成功并加载内置 `@tnnevol/dsh-fnos` 10.1.18；用户自装 `@tnnevol/*` 插件保留验证仍以包级/既有记录为准，本次未逐项盘点 |
@@ -64,9 +64,9 @@ verifiedAt: 2026-12-22
 | TC-076-19 | 08 | TLS 证书/私钥不再显示「未选择」与提示，成功后显示文件名/语义化路径，Tooltip 单行不折行 | 静态源码与 SCSS + 页面 DOM 样式 | 检查 `SelectedFile.path`、`FILE_ROW_META`、NAS 分支 `entry.semanticPath`、上传分支使用 `tlsManagedDisplayPaths`（不再用本地 `file.name`）、`dsh-fnos-webconfig-path-tip` 与 `.semi-tooltip-wrapper.dsh-fnos-webconfig-path-tip` 的 `white-space: nowrap` / `max-width: calc(100vw - 24px)` / `overflow-wrap: normal` | 从电脑上传显示托管目录的完整语义化路径，NAS 显示所选文件语义化路径，已保存 TLS 显示托管路径路径、上传显示文件名；路径过长省略并悬停全称且单行显示；NAS/上传行下无 PEM 说明与成对提示；沿用证书缺材料说明保留 | P1 | 10.1.12 真机提示折行；10.1.13 修复并真机复验通过（见 10.1.13 validation 记录）；10.1.18 未重新走查路径展示 |
 | TC-076-20 | 01–04 | 真实 NAS 全 Web 环境：刷新/重启、更多操作菜单、授权添加（NAS Web 独立页新标签打开系统授权页）、授权目录与 Web 参数展示 | 用户统一部署 10.1.12 后，fnOS 应用中心 iframe、NAS App、NAS Web 独立页、直连 DSH Web 端口分别打开 | 各环境执行刷新/重启；检查更多操作菜单及宿主桥条目；NAS Web 独立页点击添加授权观察新标签与回调；本地 `dsh web` 查看授权/Web 参数只读；Desktop 检查不显示刷新重启与自定义菜单；检查无整组「当前环境不支持」缺省页 | 全部符合需求；独立 `dsh web` 重启后按原参数恢复并自动刷新 | P0 | 待执行（等待用户统一部署） |
 | TC-076-21 | 05 | 真实 NAS 升级：用户自行安装的 `@tnnevol/*` 插件保留，内置清单插件更新 | 测试机 profile 装有清单外 `@tnnevol/dsh-opencode` 等与清单内 `@tnnevol/dsh-fnos`，升级到 10.1.12 | 应用中心升级；检查 profile `package.json` 与已安装插件；再安装/升级内置插件验证 | 清单外插件不再被卸载、仍可在插件列表看到；内置 `@tnnevol/dsh-fnos` 按新版本/归档更新；第三方插件保留 | P0 | 待执行（等待用户统一部署与升级验证） |
-| TC-076-23 | 09 | 证书来源去掉 keep，保存后恢复上传/NAS 来源，旧配置默认上传 | 纯函数与网关/宿主/客户端测试夹具 | 运行 `web-runtime-card.spec.ts`、`dsh-web-tls.spec.ts`、`web-config-routes.spec.ts`：`restoredTlsSource`、解析/校验 `tlsSource`、本地保存回读快照与网关 `apply({ tls:true, tlsSource })` | 下拉只剩 upload/nas/off，无 `keep`；`tls:true` 时持久化合法来源并在 `control.read()`/本地 GET 恢复；旧配置无来源按 `upload` 保留材料；`tls:false` 与恢复默认移除字段；非法来源返回 `invalid-tls-source` 字段错误 | P1 | 通过（包级） |
-| TC-076-24 | 09 | 已有托管材料只保存来源，成对替换；未选齐时不可保存 | 纯函数、网关控制与宿主保存用例 | 依次 `apply` 上传带 PEM、仅改 `tlsSource` 不重传、成对重传替换、关闭 TLS；`tlsSelectionIncomplete` 边界 | 已有材料时只保存来源可沿用证书；任一文件新选而另一未选时 `tlsIncomplete=true`；成对后可保存；关闭后托管材料与 `tlsSource` 移除；快照不含 PEM | P1 | 通过（包级） |
-| TC-076-25 | 09 | 上传/已保存显示完整 NAS 托管语义路径，按钮始终可再次替换 | 客户端纯函数与静态契约、网关/宿主快照 | 检查 `tlsManaged` 快照字段、`readableFallbackPath`/`tlsManagedDisplayPaths`（zh/en/ja、根路径、非 `/vol`）、卡片上传分支、`DshUpload` 与 NAS 按钮 disabled 条件 | 网关与本地快照均返回 `dsh-web-tls/server-cert.pem`/`server-key.pem` 实际路径；zh 显示 `存储空间2/@appdata/fn-deepseek-harness/gateway/dsh-web-tls/server-cert.pem`，en 显示 `Storage 2/…`；上传选中后显示该托管路径；已保存 TLS 两行显示托管路径；上传/选择按钮仅 busy/只读禁用，可反复替换 | P1 | 通过（包级，真实 NAS 待 10.1.19 升级复验） |
+| TC-076-23 | 09 | 证书来源去掉 keep，保存后恢复上传/NAS 来源，旧配置默认上传 | 纯函数与网关/宿主/客户端测试夹具 | 运行 `web-runtime-card.spec.ts`、`dsh-web-tls.spec.ts`、`web-config-routes.spec.ts`：`restoredTlsSource`、解析/校验 `tlsSource`、本地保存回读快照与网关 `apply({ tls:true, tlsSource })` | 下拉只剩 upload/nas/off，无 `keep`；`tls:true` 时持久化合法来源并在 `control.read()`/本地 GET 恢复；旧配置无来源按 `upload` 保留材料；`tls:false` 与恢复默认移除字段；非法来源返回 `invalid-tls-source` 字段错误 | P1 | 通过（包级 + 10.1.19 真实 NAS 刷新恢复） |
+| TC-076-24 | 09 | 已有托管材料只保存来源，成对替换；未选齐时不可保存 | 纯函数、网关控制与宿主保存用例 | 依次 `apply` 上传带 PEM、仅改 `tlsSource` 不重传、成对重传替换、关闭 TLS；`tlsSelectionIncomplete` 边界 | 已有材料时只保存来源可沿用证书；任一文件新选而另一未选时 `tlsIncomplete=true`；成对后可保存；关闭后托管材料与 `tlsSource` 移除；快照不含 PEM | P1 | 通过（包级 + 10.1.19 真实 NAS 只保存来源/关闭清理） |
+| TC-076-25 | 09 | 上传/已保存显示完整 NAS 托管语义路径，按钮始终可再次替换 | 客户端纯函数与静态契约、网关/宿主快照 | 检查 `tlsManaged` 快照字段、`readableFallbackPath`/`tlsManagedDisplayPaths`（zh/en/ja、根路径、非 `/vol`）、卡片上传分支、`DshUpload` 与 NAS 按钮 disabled 条件 | 网关与本地快照均返回 `dsh-web-tls/server-cert.pem`/`server-key.pem` 实际路径；zh 显示 `存储空间2/@appdata/fn-deepseek-harness/gateway/dsh-web-tls/server-cert.pem`，en 显示 `Storage 2/…`；上传选中后显示该托管路径；已保存 TLS 两行显示托管路径；上传/选择按钮仅 busy/只读禁用，可反复替换 | P1 | 通过（包级 + 10.1.19 真实 NAS 升级复验） |
 
 > 边界说明：包级单测、类型检查与插件构建在本机执行；另已通过应用中心页面在真实 x86 NAS 从 10.1.17 升级到 10.1.18，并在应用中心 iframe 复验选择器统一命名、TLS 只选文件禁用样式与会话右键（详见 `docs/validation/FNOS-076-nas-release-10.1.18-2026-12-22.md`）。只选文件夹过滤、直连非网关页面、NAS App/独立页、右键动作真实执行与其余真机项未覆盖，等待后续测试或用户验收。
 
@@ -105,4 +105,5 @@ verifiedAt: 2026-12-22
 
 - 本轮改动只涉及包级与文档：`dsh-web.json` 支持 `tlsSource`（upload/nas，仅 `tls: true` 时写入）、网关与本机快照增加 `tlsManaged`、卡片去掉「沿用已安装的证书」并恢复记忆的来源、上传显示完整托管语义路径、已有材料可只保存来源或成对替换；九语言文案删除旧 keep/ready 键并更新应用 changelog。
 - 包级结果：插件 74 文件 1124 条、网关 35 文件 260 条通过；插件/网关 `tsc --noEmit`、插件构建与网关 `build:app` 通过；`git diff --check` 通过。
-- 未完成：真实 NAS 仍为 10.1.18，10.1.19 的 FPK 未构建/未部署，上传路径展示、来源恢复与再次替换的真机界面验证待用户统一安排；非网关直连、Desktop 与移动端真机项同样待补验。
+- 真实 x86 fnOS NAS 已在应用中心从 10.1.18 升级到 10.1.19（x86 FPK 1,480,100 字节），复验通过：来源下拉仅「从电脑上传 / NAS 授权目录 / 关闭」；上传文件后两行显示完整托管语义路径且可再次替换，成对前保存禁用；关掉重开设置恢复上次来源与托管路径；已有材料切到 NAS 后不重选 PEM 可直接保存来源并沿用材料；关闭 TLS 后配置恢复不含 `tls`/`tlsSource`，详见 `docs/validation/FNOS-076-nas-release-10.1.19-2026-12-22.md`。
+- 仍未覆盖：NAS 授权目录实际选中 PEM 并替换、非中文浏览器语言（en 字样由纯函数测试覆盖）、非网关直连/本地独立 `dsh web`、Desktop 与移动端真机。

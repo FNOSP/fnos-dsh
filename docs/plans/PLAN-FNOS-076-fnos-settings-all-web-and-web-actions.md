@@ -6,7 +6,7 @@ requirement: /requirements/FNOS-076-fnos-settings-all-web-and-web-actions
 status: in-progress
 owner: tnnevol
 planDate: 2026-12-21
-targetVersion: 10.1.18
+targetVersion: 10.1.19
 lastVerified: 2026-12-22
 ---
 
@@ -17,7 +17,7 @@ lastVerified: 2026-12-22
 | 计划编号 | PLAN-FNOS-076 |
 | 计划日期 | 2026-12-21 |
 | 对应需求 | [FNOS-076](/requirements/FNOS-076-fnos-settings-all-web-and-web-actions) |
-| 计划状态 | 真机复核修复中（10.1.12 已在真实 NAS 部署；10.1.13 修复右键遮挡与 Tooltip 折行；10.1.17 修复主题缓存回摆；10.1.18 统一选择器命名、文件过滤与禁用样式并完成真实 NAS iframe 复验；只选文件夹过滤与非网关直连页面待补验） |
+| 计划状态 | 真机复核修复中（10.1.12 已在真实 NAS 部署；10.1.13 修复右键遮挡与 Tooltip 折行；10.1.17 修复主题缓存回摆；10.1.18 统一选择器命名、文件过滤与禁用样式并完成真实 NAS iframe 复验；10.1.19 去掉 keep、持久化来源、完整托管路径与再次替换已在真实 NAS 升级复验，NAS 实际选文件替换与非网关直连页面待补验） |
 
 ## 计划目标
 
@@ -129,13 +129,13 @@ flowchart LR
 | PLAN-FNOS-076-T05 | FNOS-076-05 / AC-05 | 移除 `@tnnevol/*` 清理与 helper 子命令，清单内 `file:` 收敛 | 引用会话确认的方案 | `bundled-plugin-install` 17 条、`bash -n`、`build:app` 产物无清理符号 | 已完成 |
 | PLAN-FNOS-076-T06 | FNOS-076-06/07/08 / AC-06 | 移动端气泡、选择器右键/嵌套 props/禁用光标、TLS 路径与提示移除 | T04 | `web-runtime-card`、`config-dialog`、`input-picker-geometry`、插件构建 | 已完成 |
 | PLAN-FNOS-076-T07 | 全部 / AC-07 | 补齐需求/计划/测试文档、索引/sidebar、插件文档与应用说明；按流程版本与构建；包级全量检查 | T01–T06 | 插件/网关全量单测、typecheck、build、`git diff --check`、`pnpm run version -- patch --yes` | 已完成（10.1.18 版本与真机复验见 validation 记录） |
-| PLAN-FNOS-076-T08 | FNOS-076-09 / AC-07 | 去掉 keep 来源；`tlsSource` 持久化/恢复与契约同步；`tlsManaged` 快照路径；客户端语义化展示与可替换保存；九语言清理；文档与测试 | T06 | 插件/网关全量单测、typecheck、插件与网关 build、`git diff --check`；真实 NAS 待升级复验 | 进行中（包级实现） |
+| PLAN-FNOS-076-T08 | FNOS-076-09 / AC-07 | 去掉 keep 来源；`tlsSource` 持久化/恢复与契约同步；`tlsManaged` 快照路径；客户端语义化展示与可替换保存；九语言清理；文档与测试 | T06 | 插件/网关全量单测、typecheck、插件与网关 build、`git diff --check`；真实 NAS 待升级复验 | 已完成（包级与真实 NAS 升级复验；见 validation 10.1.19） |
 
 ## 验证层次与环境
 
 - **包级（Vitest/Node）**：插件宿主路由、客户端服务、静态契约与语言包；网关重启接口与安装回调/helper。
 - **构建**：`pnpm --filter @tnnevol/dsh-fnos build`、`pnpm --filter @tnnevol/fnos-gateway build:app`、`pnpm --filter @tnnevol/fnos-gateway build`；确认产物含新路由/文案且不含被删除的清理符号。
-- **真实验证**：10.1.18 已在真实 x86 fnOS NAS 经应用中心升级并在应用中心 iframe 复验选择器统一命名、TLS 只选文件禁用样式与会话右键，见[真机记录](/validation/FNOS-076-nas-release-10.1.18-2026-12-22)；只选文件夹过滤、非网关直连页面、NAS App/独立页等其余环境仍待补验。
+- **真实验证**：10.1.18 已在真实 x86 fnOS NAS 经应用中心升级并在应用中心 iframe 复验选择器统一命名、TLS 只选文件禁用样式与会话右键，见[真机记录](/validation/FNOS-076-nas-release-10.1.18-2026-12-22)；10.1.19 已在同一真实 NAS 升级并复验 TLS 来源下拉去 keep、上传显示完整托管语义路径与已选后替换、来源刷新恢复、已有材料只改来源、关闭后清理并恢复原配置，见[10.1.19 真机记录](/validation/FNOS-076-nas-release-10.1.19-2026-12-22)；只选文件夹过滤、非网关直连页面、NAS 实际选文件替换与 NAS App/独立页等其余环境仍待补验。
 
 ## 风险与回滚
 

@@ -132,6 +132,6 @@ flowchart TD
 | FNOS-073 | [统一 fnOS 运行环境判定](/requirements/FNOS-073-unified-fnos-environment) | 待验收（唯一网关宏观判据 + ready 后 SDK 标志三态；包级 typecheck 与 1038 条测试通过；真实 NAS 验收待 10.1.9） |
 | FNOS-074 | [运行页接口拆分与日志、实时信息 SSE 化](/requirements/FNOS-074-runtime-sse-split) | 待部署验收（包级检查通过；运行接口拆分、日志/指标/进程 SSE、专业库替换与网关反代加固；10.1.10，等待用户统一部署） |
 | FNOS-075 | [全 Web 环境拦截飞牛设置快捷键](/requirements/FNOS-075-fnos-settings-shortcut-all-environments) | 待部署验收（包级 70 文件 1070 条与本地非网关浏览器检查通过；移除网关放行，macOS/Windows 保留可编辑命令、Linux Web 用官方固定操作兜底；10.1.11，等待统一部署与真实设备验收） |
-| FNOS-076 | [全 Web 刷新重启、授权与 Web 参数全环境可见](/requirements/FNOS-076-fnos-settings-all-web-and-web-actions) | 真机复核修复中（10.1.12 已部署真实 NAS；10.1.13/10.1.17 修复选择器右键遮挡/TLS 提示折行与主题缓存回摆；10.1.18 统一选择器命名「文件与文件夹」、只选文件禁用样式与非网关右键契约；10.1.19 包级实现 FNOS-076-09：去掉「沿用已安装的证书」、持久化 `tlsSource` 恢复上传/NAS 来源、已有材料可只保存来源或成对替换、上传/已保存展示完整 NAS 托管语义路径；插件 1124 条与网关 260 条通过，真实 NAS 升级待补验） |
+| FNOS-076 | [全 Web 刷新重启、授权与 Web 参数全环境可见](/requirements/FNOS-076-fnos-settings-all-web-and-web-actions) | 真机复核修复中（10.1.18 统一选择器命名/只选文件禁用样式/非网关右键并复验；10.1.19 去掉「沿用已安装的证书」、`dsh-web.json` 持久化 `tlsSource` 恢复上传/NAS 来源、已有材料可只保存来源或成对替换、上传/已保存显示完整 NAS 托管语义路径，插件 74 文件 1124 条/网关 35 文件 260 条与 x86 FPK 通过；真实 NAS 从 10.1.18 升级到 10.1.19 并复验来源下拉、上传路径、再次替换、刷新恢复、只改来源与关闭清理，NAS 实际选文件替换与非网关直连等待补验） |
 
 新增需求先登记在本页和对应需求文档，确认进入实施后再创建或调整对应计划。
