@@ -10,12 +10,18 @@ import { proxyRequestLogMiddleware } from './proxy-request-log-middleware.js'
 import { UpstreamSession } from './upstream-session.js'
 import { PATH_ALLOWLIST_EVENTS_PATH } from './path-allowlist.js'
 import { appAuthCallback } from '../middleware/app-auth-callback.js'
-import { WEB_CONTROL_CONFIG_PATH, WEB_CONTROL_RESTART_PATH, WEB_CONTROL_START_PATH, WEB_CONTROL_STATUS_PATH } from './web-process.js'
+import { WEB_CONTROL_CONFIG_ASYNC_PATH, WEB_CONTROL_CONFIG_OPERATION_PATH, WEB_CONTROL_CONFIG_PATH, WEB_CONTROL_RESTART_PATH, WEB_CONTROL_START_PATH, WEB_CONTROL_STATUS_PATH } from './web-process.js'
 import { DshWebConfigError } from './web-config-control.js'
+import { createGatewayWebConfigOperations, type WebConfigOperations } from './web-config-operations.js'
 import { createSession } from 'better-sse'
 import { DEFAULT_SSE_KEEPALIVE_INTERVAL } from '../constants/index.js'
 
-function webControl(options: GatewayOptions, session: UpstreamSession): connect.NextHandleFunction {
+/** 异步保存操作 id 只接受随机 UUID；不是任意字符串都能被查询。 */
+function isOperationId(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(value)
+}
+
+function webControl(options: GatewayOptions, session: UpstreamSession, webConfigOperations: WebConfigOperations | undefined): connect.NextHandleFunction {
   return (req, res, next) => {
     const path = req.url?.split('?', 1)[0]
     if (
@@ -23,8 +29,77 @@ function webControl(options: GatewayOptions, session: UpstreamSession): connect.
       && path !== WEB_CONTROL_START_PATH
       && path !== WEB_CONTROL_RESTART_PATH
       && path !== WEB_CONTROL_CONFIG_PATH
+      && path !== WEB_CONTROL_CONFIG_ASYNC_PATH
+      && path !== WEB_CONTROL_CONFIG_OPERATION_PATH
     ) return next()
     res.setHeader('content-type', 'application/json; charset=utf-8')
+    if (path === WEB_CONTROL_CONFIG_ASYNC_PATH || path === WEB_CONTROL_CONFIG_OPERATION_PATH) {
+      // FNOS-076-10：非网关直连保存的异步受理与结果查询。只允许网关管理员标记；
+      // 异步保存必须先回 202，再由后台完成校验、落盘与重启，避免停旧宿主时断流。
+      // 同步保存接口保持不变，网关环境页面仍直接使用它。
+      const administrator = req.headers['x-requested-with'] === 'fetch' && String(req.headers['x-trim-isadmin'] ?? '').toLowerCase() === 'true'
+      if (path === WEB_CONTROL_CONFIG_OPERATION_PATH) {
+        if (req.method !== 'GET') { res.statusCode = 405; res.end(JSON.stringify({ error: 'method-not-allowed' })); return }
+        if (!administrator) { res.statusCode = 403; res.end(JSON.stringify({ error: 'administrator-required' })); return }
+        const id = new URL(req.url ?? '/', 'http://dsh-gateway.invalid').searchParams.get('id') ?? ''
+        if (!isOperationId(id)) {
+          res.statusCode = 400
+          res.end(JSON.stringify({ error: 'invalid-operation-id' }))
+          return
+        }
+        const operation = webConfigOperations?.get(id)
+        if (operation === undefined) {
+          res.statusCode = 404
+          res.end(JSON.stringify({ error: 'web-config-operation-not-found' }))
+          return
+        }
+        res.statusCode = 200
+        res.end(JSON.stringify(operation))
+        return
+      }
+      if (req.method !== 'POST') { res.statusCode = 405; res.end(JSON.stringify({ error: 'method-not-allowed' })); return }
+      if (!administrator) { res.statusCode = 403; res.end(JSON.stringify({ error: 'administrator-required' })); return }
+      if (options.webConfig === undefined || webConfigOperations === undefined) {
+        res.statusCode = 404
+        res.end(JSON.stringify({ error: 'web-config-unavailable' }))
+        return
+      }
+      void readJsonBody(req, WEB_CONFIG_BODY_LIMIT).then(value => {
+        // 宿主可传入自己生成的不透明 id，使 DSH Web 重启后新宿主仍能按同一 id 查询。
+        const requestedId = new URL(req.url ?? '/', 'http://dsh-gateway.invalid').searchParams.get('operation')
+        if (requestedId !== null && !isOperationId(requestedId)) {
+          res.statusCode = 400
+          res.end(JSON.stringify({ error: 'invalid-operation-id' }))
+          return
+        }
+        if (requestedId !== null && webConfigOperations.get(requestedId) !== undefined) {
+          res.statusCode = 409
+          res.end(JSON.stringify({ error: 'operation-id-conflict' }))
+          return
+        }
+        const operation = webConfigOperations.begin(requestedId ?? undefined)
+        res.statusCode = 202
+        res.end(JSON.stringify({ accepted: true, operationId: operation.operationId }))
+        setImmediate(() => {
+          void webConfigOperations.run(operation.operationId, value).then(() => {
+            const finished = webConfigOperations.get(operation.operationId)
+            if (finished?.state === 'failed') {
+              console.error('[fnos-gateway] web config save failed', finished.error ?? finished.message)
+            }
+          })
+        })
+      }).catch((error: unknown) => {
+        if (res.writableEnded) return
+        if (error instanceof Error && error.message === 'body-too-large') {
+          res.statusCode = 413
+          res.end(JSON.stringify({ error: 'payload-too-large', message: '请求体过大，证书与私钥单份不能超过 128 KB' }))
+          return
+        }
+        res.statusCode = 400
+        res.end(JSON.stringify({ error: 'invalid-json' }))
+      })
+      return
+    }
     if (path === WEB_CONTROL_CONFIG_PATH) {
       // FNOS-069：Web 参数读取/保存。读取允许管理员页面同源 GET；保存必须是管理员 POST。
       const administrator = req.headers['x-requested-with'] === 'fetch' && String(req.headers['x-trim-isadmin'] ?? '').toLowerCase() === 'true'
@@ -220,7 +295,8 @@ export function createGateway(options: GatewayOptions): GatewayServer {
     必须放在 pathRewrite 之后——那时前缀已被剥掉，这里匹配的是 `/fnos-auth-callback`。
   */
   app.use(appAuthCallback())
-  app.use(webControl(options, session))
+  const webConfigOperations = options.webConfig === undefined ? undefined : createGatewayWebConfigOperations(options.webConfig)
+  app.use(webControl(options, session, webConfigOperations))
   app.use(pathAllowlistEvents(options))
   app.use(upstreamSessionReady(options, session))
   /*

@@ -1,12 +1,12 @@
 ---
 id: PLAN-FNOS-076
 title: PLAN-FNOS-076 全 Web 刷新重启、授权与 Web 参数全环境可见
-description: "在客户端按 DSH 运行时与统一环境判据放开刷新/重启与自定义菜单，新增宿主 Web 参数代理与只读快照，授权管理按钮仅网关显示且独立页用 buildAppAuthUrl + openURL 新标签页授权；移除安装回调与 helper 的 @tnnevol/* 清理并收敛清单内 file: spec；补齐选择器详情与测试文档；10.1.18 patch 统一选择器命名「文件与文件夹」、只选文件禁用样式与非网关右键。"
+description: "在客户端按 DSH 运行时与统一环境判据放开刷新/重启与自定义菜单，新增宿主 Web 参数代理与只读快照，授权管理按钮仅网关显示且独立页用 buildAppAuthUrl + openURL 新标签页授权；移除安装回调与 helper 的 @tnnevol/* 清理并收敛清单内 file: spec；补齐选择器详情与测试文档；10.1.18 patch 统一选择器命名「文件与文件夹」、只选文件禁用样式与非网关右键；10.1.20 非网关直连保存 Web 参数改为宿主先受理、网关后台执行、页面轮询最终结果。"
 requirement: /requirements/FNOS-076-fnos-settings-all-web-and-web-actions
 status: in-progress
 owner: tnnevol
 planDate: 2026-12-21
-targetVersion: 10.1.19
+targetVersion: 10.1.20
 lastVerified: 2026-12-22
 ---
 
@@ -17,7 +17,7 @@ lastVerified: 2026-12-22
 | 计划编号 | PLAN-FNOS-076 |
 | 计划日期 | 2026-12-21 |
 | 对应需求 | [FNOS-076](/requirements/FNOS-076-fnos-settings-all-web-and-web-actions) |
-| 计划状态 | 真机复核修复中（10.1.12 已在真实 NAS 部署；10.1.13 修复右键遮挡与 Tooltip 折行；10.1.17 修复主题缓存回摆；10.1.18 统一选择器命名、文件过滤与禁用样式并完成真实 NAS iframe 复验；10.1.19 去掉 keep、持久化来源、完整托管路径与再次替换已在真实 NAS 升级复验，NAS 实际选文件替换与非网关直连页面待补验） |
+| 计划状态 | 真机复核修复中（10.1.12 已在真实 NAS 部署；10.1.13 修复右键遮挡与 Tooltip 折行；10.1.17 修复主题缓存回摆；10.1.18 统一选择器命名、文件过滤与禁用样式并完成真实 NAS iframe 复验；10.1.19 去掉 keep、持久化来源、完整托管路径与再次替换已在真实 NAS 升级复验；10.1.20 修复非网关直连保存被重启断流误报 404，改为受理后轮询最终结果，待真机复验；NAS 实际选文件替换与非网关直连页面待补验） |
 
 ## 计划目标
 
@@ -83,6 +83,14 @@ lastVerified: 2026-12-22
 - **展示策略**：电脑上传选中后，证书行显示 `tlsManaged.certPath` 的完整语义路径、私钥行显示 `tlsManaged.keyPath`，而不是本地 `file.name`；NAS 选择后显示 `entry.semanticPath || result.name`（保存前表示来源文件）；已保存 TLS 材料就绪且本次未选新文件时，两行均显示托管路径（供确认当前生效位置）。`DshTooltip` 仍单行展示完整路径，CSS 省略不变。
 - **测试**：网关 `dsh-web-config.spec.ts`/`dsh-web-tls.spec.ts`/`dsh-web-control`（如有）补 `tlsSource` 校验、持久化回读、legacy 无字段默认、关闭移除、快照 `tlsManaged` 精确内容与沿用时保存来源；插件 `web-config-routes.spec.ts` 补本地保存回读与快照 `tlsManaged`/`tlsSource`；`web-runtime-card.spec.ts` 更新 keep 相关断言，补纯函数导出测试、静态与客户端请求体断言（恢复来源、上传显示托管路径、保持可替换）。
 
+### 9. 非网关直连保存断流修复（FNOS-076-10，10.1.20）
+
+- **根因**：非网关页面只走 `/plugins/dsh-fnos/web-config`。有 `GATEWAY_SOCKET` 的宿主（NAS 由网关拉起、用户经外部域名反代直连 DSH Web 端口）同步转发到网关管理员保存接口；网关 `apply` 中 `webProcess.reconfigure` 先 `stop()` 旧 DSH Web（SIGTERM），旧宿主正是等待网关响应的那个进程，浏览器请求随宿主退出断开，外部反代对关闭中的上游返回 404；随后网关已拉起新实例，所以用户看到「接口 404 但网关已在重启 dsh web」。网关环境页面由独立网关进程接收请求，不依赖旧宿主回包，不受影响；本地独立 `dsh web` 已先回包再退出，也不受影响。
+- **网关（`gateway-server.ts`、`web-config-control.ts`、`types/gateway.ts`）**：保留同步 `POST /__fnos-gateway/control/web/config`（网关环境与既有测试契约不变）。新增仅管理员可用的异步接口 `POST /__fnos-gateway/control/web/config/async` 与状态查询 `GET /__fnos-gateway/control/web/config/operation?id=<operationId>`（只接受本网关生成的不透明 id）。异步接口完成 JSON 读取（非法 JSON 400、超限 413 同步返回）后立即 `202 { accepted:true, operationId }`，`setImmediate` 后台 `await webConfig.apply(value)`；成功记录 `succeeded` 与 `{...snapshot, restarted:true}`，`DshWebConfigError` 原样记录 `failed` 的 HTTP 状态、`error`、`message`、`fields`、`snapshot`，其他异常记录 500 `web-config-save-failed`。操作表有界（按完成时间淘汰最旧），状态查询返回 `{ operationId, state: 'pending'|'succeeded'|'failed', status, result | error, message, fields, snapshot }`，未知 id 404 `web-config-operation-not-found`。需要测试注入延迟/决定函数以确定性断言先 202 后完成。
+- **宿主（`web-config-routes.ts`）**：有网关套接字时 POST 先读请求体（超限 413、无效错误沿用），生成 `operationId`，先 `sendJson(res, 202, { ok:true, accepted:true, operationId, action:'gateway-async' })`，再在响应发出后（如 `setTimeout` 约 120ms，参考 `web-actions-routes` 的 `GATEWAY_DISPATCH_DELAY_MS`）调用网关异步保存；若触发失败（套接字不可用、网关 4xx/5xx），宿主本地记录该 `operationId` 的失败结果（message 可读），供页面查询。宿主增加 `GET ?operation=<id>`：优先查询宿主本地失败/待发记录，否则经套接字转发网关操作状态；连接失败或查询异常返回 503 `web-config-operation-unavailable` 并带可重试标志。未知/非法 `operation` 400；无 `operation` 的 GET 保持现状（读快照）。无网关套接字的本地独立 `dsh web` 保存分支保持同步 200/202 行为。注意触发的异步保存仍必须补 `x-requested-with: fetch` 与 `x-trim-isadmin: true`。
+- **客户端（`web-config-client.ts`、`WebRuntimeCard.tsx`）**：`saveDshWebConfig` 识别 `202 { accepted:true, operationId }` 后进入轮询（可注入定时器、轮询间隔与总超时以便测试，默认间隔约 600–1000ms、总时限覆盖网关 120 秒健康检查并留余量，如 150 秒；每轮请求设超时）。轮询 GET 同源代理 `/plugins/dsh-fnos/web-config?operation=<encoded>`（带 `cache:'no-store'`、`credentials:'same-origin'`、`accept:'application/json'`，可带 `x-requested-with:'fetch'`）；期间网络错误、404（旧实例/反代短暂）、502/503、HTML/非 JSON 或 `pending` 继续，直到 `succeeded`（校验快照后返回）或 `failed`（抛 `DshWebConfigSaveError`，422 带回滚快照与字段）。超时抛 `DshWebConfigSaveError(504, 'web-config-save-timeout', 可读消息)` 或等价错误，不假成功。卡片在等待期间保持保存按钮 loading/禁用其他操作；收到成功快照后 `applySnapshot` 并 Toast 已保存；422/400 按既有文案展示并回填快照。同步成功/失败响应行为不变。
+- **测试**：网关新增异步控制单测：管理员/缺标记 403、非法 JSON 400、先 202 后后台成功（含 `restarted:true` 与快照）、后台校验 400 字段错误、后台 422 回滚快照、未知 id 404、操作表有界淘汰；保留同步契约测试。宿主新增：POST 有网关时先返回 202 且不等待网关保存响应（桩延迟/永不回包）、响应发出后才收到网关异步保存请求（带管理员标记）、查询 `?operation=` 转发与本地失败记录、未知 operation 400、GET 无 operation 仍读快照；真实套接字集成测试验证旧宿主式请求在被网关停止前已收到 202（或至少宿主先写响应）。客户端新增：202→轮询 pending→succeeded 返回快照；轮询期间模拟 404/502/HTML/网络错误仍成功；failed 422 带快照抛错；400 字段错误；超时抛可读错误不假成功；同步 200/4xx 既有用例保持。卡片静态契约允许新文案/状态。
+
 ## 影响范围分析
 
 | 文件 | 变更 |
@@ -130,17 +138,20 @@ flowchart LR
 | PLAN-FNOS-076-T06 | FNOS-076-06/07/08 / AC-06 | 移动端气泡、选择器右键/嵌套 props/禁用光标、TLS 路径与提示移除 | T04 | `web-runtime-card`、`config-dialog`、`input-picker-geometry`、插件构建 | 已完成 |
 | PLAN-FNOS-076-T07 | 全部 / AC-07 | 补齐需求/计划/测试文档、索引/sidebar、插件文档与应用说明；按流程版本与构建；包级全量检查 | T01–T06 | 插件/网关全量单测、typecheck、build、`git diff --check`、`pnpm run version -- patch --yes` | 已完成（10.1.18 版本与真机复验见 validation 记录） |
 | PLAN-FNOS-076-T08 | FNOS-076-09 / AC-07 | 去掉 keep 来源；`tlsSource` 持久化/恢复与契约同步；`tlsManaged` 快照路径；客户端语义化展示与可替换保存；九语言清理；文档与测试 | T06 | 插件/网关全量单测、typecheck、插件与网关 build、`git diff --check`；真实 NAS 待升级复验 | 已完成（包级与真实 NAS 升级复验；见 validation 10.1.19） |
+| PLAN-FNOS-076-T09 | FNOS-076-10 / AC-09 | 网关异步保存与操作状态查询、宿主先 202 后触发并代理状态、客户端轮询成功/失败/超时；回归测试与文档 | T08 | 插件/网关全量单测（含真实进程回归）、typecheck、插件/网关 build、`git diff --check`；真实 NAS 待升级复验 | 包级完成，真机待复验 |
 
 ## 验证层次与环境
 
 - **包级（Vitest/Node）**：插件宿主路由、客户端服务、静态契约与语言包；网关重启接口与安装回调/helper。
 - **构建**：`pnpm --filter @tnnevol/dsh-fnos build`、`pnpm --filter @tnnevol/fnos-gateway build:app`、`pnpm --filter @tnnevol/fnos-gateway build`；确认产物含新路由/文案且不含被删除的清理符号。
 - **真实验证**：10.1.18 已在真实 x86 fnOS NAS 经应用中心升级并在应用中心 iframe 复验选择器统一命名、TLS 只选文件禁用样式与会话右键，见[真机记录](/validation/FNOS-076-nas-release-10.1.18-2026-12-22)；10.1.19 已在同一真实 NAS 升级并复验 TLS 来源下拉去 keep、上传显示完整托管语义路径与已选后替换、来源刷新恢复、已有材料只改来源、关闭后清理并恢复原配置，见[10.1.19 真机记录](/validation/FNOS-076-nas-release-10.1.19-2026-12-22)；只选文件夹过滤、非网关直连页面、NAS 实际选文件替换与 NAS App/独立页等其余环境仍待补验。
+- **10.1.20 真机复验计划**：升级后经非网关直连入口保存 Web 参数，确认请求先返回 202、页面等待重启并最终显示保存成功（无 404 失败 Toast）、回填最终快照；再用非法端口/无法绑定的参数确认失败提示与回滚仍可读；若用户提供外部反向代理日志或请求记录，一并记录证据；验证后恢复 NAS 原配置。
 
 ## 风险与回滚
 
 - 独立 `dsh web` 自重启依赖命令行形态（`web` 子命令与非内嵌模式）；非标准启动形态返回 409/503 可读错误，不误杀进程。
 - 本地只读快照仅读取本机配置与进程环境，不写盘；保存能力仍只存在于网关控制接口。
+- 异步保存的操作记录只保存在网关进程内存，网关重启会丢失；页面轮询超时提示用户刷新核对，不假成功。触发异步保存前宿主先回 202，若网关接口不可达，宿主本地失败记录需保留到页面查询或被淘汰（有界表）。
 - 若需回滚，功能提交与版本提交分离，可按提交回退；发布远端由用户手动推送。
 
 ## 变更记录
@@ -153,3 +164,4 @@ flowchart LR
 | 2026-12-22 | 10.1.18 真机复验（挂靠进行中的 FNOS-076）：应用中心从 10.1.17 升级成功；iframe 中验证输入区按钮/浮层/右键菜单/TLS 弹框统一「文件与文件夹」，只选文件时禁用类只在文件、样式只作用 label，目录及折叠图标保持正常；只选文件夹过滤、直连非网关页面与菜单写操作未覆盖。 |
 | 2026-12-22 | `FnosAuthorizedPicker` 中文名定为「飞牛授权picker组件」，所有场景统一显示「文件与文件夹」；新增纯函数 `applyPickerSelection` 过滤只选文件夹时的文件；禁用光标仅落到条目文字、不落到展开图标；非网关右键可用且复制走共享回退。 |
 | 2026-12-22 | 10.1.19：去掉「沿用已安装的证书」；`dsh-web.json` 持久化 `tlsSource`（upload/nas）并恢复；已有材料可只保存来源或成对替换；快照新增 `tlsManaged`，上传后立即展示完整 NAS 托管语义路径；补网关/宿主/客户端用例。 |
+| 2026-12-22 | 10.1.20：非网关直连保存 Web 参数因旧宿主同步等待网关重启响应而断流误报 404；新增网关异步保存与操作状态查询，宿主先 202 后触发并代理状态，客户端轮询最终结果并容忍重启期瞬断；保留同步保存、管理员校验与 422 回滚。 |

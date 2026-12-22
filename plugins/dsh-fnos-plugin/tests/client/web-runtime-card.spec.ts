@@ -207,6 +207,124 @@ describe('FNOS-069 Web 参数客户端调用', () => {
 })
 
 
+describe('FNOS-076-10 非网关保存：宿主 202 受理后轮询最终结果', () => {
+  const OP = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  function fastClock() {
+    let clock = 0
+    return {
+      sleep: vi.fn(async (ms: number) => { clock += ms }),
+      now: vi.fn(() => clock),
+    }
+  }
+  function operation(state: 'pending' | 'succeeded' | 'failed', extra: Record<string, unknown> = {}): Response {
+    return Response.json({ operationId: OP, state, status: state === 'pending' ? 202 : state === 'succeeded' ? 200 : 422, ...extra })
+  }
+  const accepted = (): Response => Response.json({ ok: true, accepted: true, operationId: OP, action: 'gateway-async' }, { status: 202 })
+
+  it('POST 收到 202 + operationId 后轮询同源代理，pending 后 succeeded 返回新快照', async () => {
+    const saved = { ...snapshot(), restarted: true, resolved: { ...snapshot().resolved, host: '10.0.0.5', port: 50001, sources: { ...snapshot().resolved.sources, host: 'config', port: 'config' } } }
+    const responses: Response[] = [accepted(), operation('pending'), operation('succeeded', { snapshot: saved })]
+    const fetcher = vi.fn(async (_input: string, _init: RequestInit) => responses.shift()!)
+    vi.stubGlobal('fetch', fetcher)
+    const clock = fastClock()
+    const result = await saveDshWebConfig({ webHost: '10.0.0.5' }, { pollIntervalMs: 10, timeoutMs: 1000, requestTimeoutMs: 100, sleep: clock.sleep, now: clock.now })
+    expect(result.resolved.host).toBe('10.0.0.5')
+    expect(result.restarted).toBe(true)
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+      '/plugins/dsh-fnos/web-config',
+      `/plugins/dsh-fnos/web-config?operation=${OP}`,
+      `/plugins/dsh-fnos/web-config?operation=${OP}`,
+    ])
+    const [, init] = fetcher.mock.calls[1] as unknown as [string, RequestInit]
+    expect(init).toMatchObject({ method: 'GET', credentials: 'same-origin', cache: 'no-store' })
+    expect((init.headers as Record<string, string>)['x-requested-with']).toBe('fetch')
+    expect(clock.sleep).toHaveBeenCalledTimes(2)
+  })
+
+  it('重启过渡期 404、502、503、HTML、非 JSON 与网络错误都继续轮询，最终成功', async () => {
+    const saved = { ...snapshot(), restarted: true }
+    const responses: Array<Response | Error> = [
+      accepted(),
+      new Response('<html>404</html>', { status: 404 }),
+      new Response('bad gateway', { status: 502 }),
+      new Response('unavailable', { status: 503 }),
+      new Response('<html>not json</html>', { status: 200, headers: { 'content-type': 'text/html' } }),
+      operation('pending'),
+      new TypeError('fetch failed'),
+      operation('pending'),
+    ]
+    let finalDelivered = false
+    const fetcher = vi.fn(async () => {
+      if (finalDelivered) return operation('succeeded', { snapshot: saved })
+      const next = responses.shift()
+      if (next instanceof Error) throw next
+      if (next === undefined) { finalDelivered = true; return operation('succeeded', { snapshot: saved }) }
+      return next
+    })
+    vi.stubGlobal('fetch', fetcher)
+    const clock = fastClock()
+    const result = await saveDshWebConfig({ webHost: '10.0.0.5' }, { pollIntervalMs: 10, timeoutMs: 5000, requestTimeoutMs: 100, sleep: clock.sleep, now: clock.now })
+    expect(result.restarted).toBe(true)
+    expect(clock.sleep).toHaveBeenCalledTimes(8)
+  })
+
+  it('最终 failed 422 抛带回退快照的 DshWebConfigSaveError；400 带字段错误', async () => {
+    let clock = fastClock()
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(accepted())
+      .mockResolvedValueOnce(operation('failed', {
+        error: 'dsh-web-restart-failed',
+        message: '保存未生效：新参数无法启动 DSH Web（boom）；已恢复原配置与旧进程',
+        fields: [],
+        snapshot: snapshot(),
+      })))
+    const failed = await saveDshWebConfig({ webHost: '10.0.0.5' }, { pollIntervalMs: 10, timeoutMs: 1000, requestTimeoutMs: 100, sleep: clock.sleep, now: clock.now }).catch((cause: unknown) => cause)
+    expect(failed).toBeInstanceOf(DshWebConfigSaveError)
+    expect(failed).toMatchObject({ status: 422, code: 'dsh-web-restart-failed' })
+    expect((failed as DshWebConfigSaveError).snapshot?.resolved.host).toBe('192.168.1.10')
+
+    clock = fastClock()
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(accepted())
+      .mockResolvedValueOnce(operation('failed', {
+        error: 'invalid-dsh-web-config', message: 'invalid', status: 400, fields: [{ field: 'webPort', code: 'invalid-port', message: 'bad port' }], snapshot: snapshot(),
+      })))
+    const invalid = await saveDshWebConfig({ webPort: 'bad' }, { pollIntervalMs: 10, timeoutMs: 1000, requestTimeoutMs: 100, sleep: clock.sleep, now: clock.now }).catch((cause: unknown) => cause)
+    expect(invalid).toBeInstanceOf(DshWebConfigSaveError)
+    expect(invalid).toMatchObject({ status: 400, code: 'invalid-dsh-web-config' })
+    expect((invalid as DshWebConfigSaveError).fields[0]?.field).toBe('webPort')
+  })
+
+  it('始终 pending 或查不到结果时超时抛可读错误，绝不返回假成功', async () => {
+    const clock = fastClock()
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(accepted())
+      .mockImplementation(async () => operation('pending')))
+    await expect(saveDshWebConfig({ webHost: '10.0.0.5' }, { pollIntervalMs: 10, timeoutMs: 35, requestTimeoutMs: 10, sleep: clock.sleep, now: clock.now }))
+      .rejects.toMatchObject({ code: 'web-config-save-timeout', status: 504 })
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(accepted())
+      .mockResolvedValueOnce(new Response('gone', { status: 404 }))
+      .mockResolvedValueOnce(new Response('retry', { status: 503 }))
+      .mockResolvedValue(operation('pending')))
+    let second = 0
+    const sleep2 = vi.fn(async (ms: number) => { second += ms })
+    const error = await saveDshWebConfig({ webHost: '10.0.0.5' }, { pollIntervalMs: 10, timeoutMs: 30, requestTimeoutMs: 10, sleep: sleep2, now: () => second }).catch((cause: unknown) => cause) as DshWebConfigSaveError
+    expect(error.code).toBe('web-config-save-timeout')
+    expect(error.message).toContain('确认保存结果超时')
+  })
+
+  it('同步 200 快照与同步 4xx 不进入轮询；202 缺 operationId 也不假成功', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ ...snapshot(), restarted: true })))
+    const direct = await saveDshWebConfig({ webHost: '10.0.0.5' })
+    expect(direct.restarted).toBe(true)
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'invalid-dsh-web-config', message: 'bad', fields: [{ field: 'webHost', code: 'invalid-host', message: 'bad' }] }, { status: 400 })))
+    await expect(saveDshWebConfig({ webHost: 'bad' })).rejects.toMatchObject({ status: 400, code: 'invalid-dsh-web-config' })
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ accepted: true }, { status: 202 })))
+    await expect(saveDshWebConfig({ webHost: '10.0.0.5' })).rejects.toThrow('invalid-web-config-response')
+  })
+})
+
 describe('FNOS-072 共享上传组件与 TLS 来源化', () => {
   it('共享包导出 DshUpload 且插件卡片通过它上传，不再直引上游 Semi', async () => {
     const facade = readFileSync(new URL('../../../../packages/dsh-semi-ui/src/components.ts', import.meta.url), 'utf8')

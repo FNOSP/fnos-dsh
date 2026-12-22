@@ -7,6 +7,8 @@ export const WEB_CONTROL_STATUS_PATH = '/__fnos-gateway/control/web/status'
 export const WEB_CONTROL_START_PATH = '/__fnos-gateway/control/web/start'
 export const WEB_CONTROL_RESTART_PATH = '/__fnos-gateway/control/web/restart'
 export const WEB_CONTROL_CONFIG_PATH = '/__fnos-gateway/control/web/config'
+export const WEB_CONTROL_CONFIG_ASYNC_PATH = '/__fnos-gateway/control/web/config/async'
+export const WEB_CONTROL_CONFIG_OPERATION_PATH = '/__fnos-gateway/control/web/config/operation'
 const DEFAULT_HEALTH_TIMEOUT_MS = 120_000
 
 export interface WebProcessOptions {

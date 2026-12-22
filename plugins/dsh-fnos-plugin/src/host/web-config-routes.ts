@@ -4,10 +4,12 @@
  * 网关环境下浏览器仍直接访问 `/__fnos-gateway/control/web/config`；非网关页面
  * （直连 NAS 的 DSH Web 端口、本地 `dsh web`）不能访问该路径，改由本路由提供：
  *
- * 1. 进程继承了 `GATEWAY_SOCKET` 时，经本机 Unix 套接字转发到网关控制接口：
- *    GET 读取快照；POST 读取请求体后补上网关要求的 `x-requested-with: fetch` 与
- *    `x-trim-isadmin: true`（保存与启动控制仍要求管理员标记）。网关返回的状态码、
- *    字段错误与回退快照原样透传。
+ * 1. 进程继承了 `GATEWAY_SOCKET` 时，经本机 Unix 套接字访问网关控制接口并补上
+ *    `x-requested-with: fetch` 与 `x-trim-isadmin: true`（保存与启动控制仍要求
+ *    管理员标记）。GET 读取快照。POST 不等待网关完成重启：先回 202 与宿主持有的
+ *    operationId，响应发出后再触发网关异步保存（FNOS-076-10），因为网关重启会先
+ *    停止当前 DSH Web 宿主，同步等待只会让浏览器看到断流。页面用
+ *    `GET ?operation=<id>` 经本宿主查询网关保存状态，直到成功、失败或超时。
  * 2. 没有网关套接字（本地独立 `dsh web`）或套接字连接失败时，GET 从本机配置文件
  *    与环境解析只读快照：`editable: false`，并用当前 DSH Web 监听器的真实地址
  *    与端口覆盖未被菜单配置固定的监听地址/端口（来源标记为 `runtime`）。POST 返回
@@ -18,6 +20,7 @@
  * @module dsh-fnos/host/web-config-routes
  */
 
+import { randomUUID } from 'node:crypto'
 import { request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
@@ -55,6 +58,15 @@ const DEFAULT_SAVE_TIMEOUT_MS = 150_000
 const MAX_BODY_BYTES = 512 * 1024
 /** 转发响应体上限：快照与失败快照都远小于该值。 */
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+/**
+ * 先给页面返回 202，再经套接字触发网关异步保存；留一点时间让响应先发出，
+ * 参考 web-actions-routes 的 GATEWAY_DISPATCH_DELAY_MS。
+ */
+const GATEWAY_DISPATCH_DELAY_MS = 120
+/** 异步保存操作的查询超时：单次状态读取应很快返回。 */
+const DEFAULT_OPERATION_TIMEOUT_MS = 5000
+/** 宿主持有的本地操作记录上限（仅记录尚未触发成功或触发失败的保存）。 */
+const MAX_LOCAL_OPERATIONS = 32
 
 /** 宿主路由可注入的依赖（测试用）。 */
 export interface WebConfigRouteOptions {
@@ -62,6 +74,12 @@ export interface WebConfigRouteOptions {
   /** 覆盖网关转发超时（毫秒）。 */
   readonly getTimeoutMs?: number
   readonly saveTimeoutMs?: number
+  /** 覆盖异步保存触发前的延迟（毫秒，测试用）。 */
+  readonly dispatchDelayMs?: number
+  /** 覆盖异步保存操作 id 生成（测试用）。 */
+  readonly createOperationId?: () => string
+  /** 覆盖操作状态查询超时（毫秒）。 */
+  readonly operationTimeoutMs?: number
   /** 覆盖网关套接字路径；传空字符串强制走本地只读快照。 */
   readonly gatewaySocket?: string
   /** 覆盖网关前缀。 */
@@ -129,16 +147,19 @@ function forwardToGateway(
   method: 'GET' | 'POST',
   body: Buffer | undefined,
   timeoutMs: number,
+  asAdmin = false,
 ): Promise<GatewayReply> {
   return new Promise((resolve, reject) => {
     const headers: Record<string, string> = {
       accept: 'application/json',
       'x-requested-with': 'fetch',
     }
-    // 保存与启动控制仍要求管理员标记；DSH Web 宿主已完成自身登录态校验。
+    // 保存、异步保存状态与启动控制仍要求管理员标记；DSH Web 宿主已完成自身登录态校验。
+    if (method === 'POST' || asAdmin) {
+      headers['x-trim-isadmin'] = 'true'
+    }
     if (method === 'POST') {
       headers['content-type'] = 'application/json'
-      headers['x-trim-isadmin'] = 'true'
     }
     if (body !== undefined) headers['content-length'] = String(body.length)
     const request = httpRequest({ socketPath, path, method, headers }, (response) => {
@@ -341,6 +362,96 @@ export function registerWebConfigRoutes(ctx: Context, options: WebConfigRouteOpt
   const gatewaySocket = (options.gatewaySocket ?? env.GATEWAY_SOCKET)?.trim() ?? ''
   const prefix = normalizeGatewayPrefix(options.gatewayPrefix ?? env.GATEWAY_PREFIX ?? DEFAULT_GATEWAY_PREFIX)
   const gatewayConfigPath = gatewayPath(prefix, FNOS_DSH_WEB_CONFIG_ROUTE)
+  const gatewayAsyncPath = `${gatewayConfigPath}/async`
+  const gatewayOperationPath = `${gatewayConfigPath}/operation`
+  const dispatchDelayMs = options.dispatchDelayMs ?? GATEWAY_DISPATCH_DELAY_MS
+  const operationTimeoutMs = options.operationTimeoutMs ?? DEFAULT_OPERATION_TIMEOUT_MS
+  const createOperationId = options.createOperationId ?? randomUUID
+  /** 网关触发失败（不可达/拒绝）的本地记录：新宿主进程不继承，查询时以网关结果为准。 */
+  const localOperations = new Map<string, GatewayOperationRecord>()
+
+  const rememberLocal = (record: GatewayOperationRecord): void => {
+    localOperations.set(record.operationId, record)
+    while (localOperations.size > MAX_LOCAL_OPERATIONS) {
+      const oldest = localOperations.keys().next().value
+      if (oldest === undefined) break
+      localOperations.delete(oldest)
+    }
+  }
+
+  /** 响应发出后触发网关异步保存；网关不可达/拒绝时在本地记录失败供页面读取。 */
+  const dispatchGatewaySave = (operationId: string, body: Buffer): void => {
+    void forwardToGateway(gatewaySocket, `${gatewayAsyncPath}?operation=${encodeURIComponent(operationId)}`, 'POST', body, saveTimeoutMs).then((reply) => {
+      if (reply.status === 202) {
+        // 网关已受理：后续以网关状态为准，避免旧宿主缓存遮蔽最终结果。
+        localOperations.delete(operationId)
+        return
+      }
+      let parsed: Record<string, unknown> = {}
+      try {
+        const value = reply.body === '' ? undefined : JSON.parse(reply.body) as unknown
+        if (typeof value === 'object' && value !== null && !Array.isArray(value)) parsed = value as Record<string, unknown>
+      } catch { /* 非 JSON 响应按状态码给出可读失败。 */ }
+      rememberLocal({
+        operationId,
+        state: 'failed',
+        status: reply.status >= 400 ? reply.status : 503,
+        error: typeof parsed.error === 'string' ? parsed.error : 'web-config-dispatch-failed',
+        message: typeof parsed.message === 'string' ? parsed.message : `fnOS 网关未受理 Web 参数保存（HTTP ${String(reply.status)}）`,
+        ...(Array.isArray(parsed.fields) ? { fields: parsed.fields as DshWebConfigSaveFailure['fields'] } : {}),
+        ...(isGatewaySnapshot(parsed.snapshot) ? { snapshot: parsed.snapshot as DshWebConfigSnapshotResponse } : {}),
+      })
+    }).catch((error: unknown) => {
+      rememberLocal({
+        operationId,
+        state: 'failed',
+        status: 503,
+        error: 'web-config-unavailable',
+        message: `fnOS 网关控制接口不可用：${errorMessage(error)}`,
+      })
+    })
+  }
+
+  /** 查询一次异步保存的最终/等待状态：本地分派失败优先，否则转发网关。 */
+  const queryOperation = async (operationId: string, res: ServerResponse): Promise<void> => {
+    const local = localOperations.get(operationId)
+    if (local !== undefined) {
+      sendJson(res, 200, local)
+      return
+    }
+    try {
+      const reply = await forwardToGateway(gatewaySocket, `${gatewayOperationPath}?id=${encodeURIComponent(operationId)}`, 'GET', undefined, operationTimeoutMs, true)
+      if (reply.status === 200) {
+        let parsed: unknown
+        try { parsed = JSON.parse(reply.body) as unknown } catch { parsed = undefined }
+        if (isOperationRecord(parsed)) {
+          sendJson(res, 200, parsed)
+          return
+        }
+        sendJson(res, 503, {
+          error: 'web-config-operation-unavailable',
+          retryable: true,
+          message: 'fnOS 网关返回了无法解析的保存操作状态',
+        } satisfies DshWebConfigSaveFailure & { retryable: true })
+        return
+      }
+      if (reply.status === 404) {
+        sendJson(res, 404, { error: 'web-config-operation-not-found' })
+        return
+      }
+      sendJson(res, 503, {
+        error: 'web-config-operation-unavailable',
+        retryable: true,
+        message: `fnOS 网关暂时无法查询保存结果（HTTP ${String(reply.status)}）`,
+      } satisfies DshWebConfigSaveFailure & { retryable: true })
+    } catch (error) {
+      sendJson(res, 503, {
+        error: 'web-config-operation-unavailable',
+        retryable: true,
+        message: `fnOS 网关控制接口不可用：${errorMessage(error)}`,
+      } satisfies DshWebConfigSaveFailure & { retryable: true })
+    }
+  }
 
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
@@ -381,15 +492,40 @@ export function registerWebConfigRoutes(ctx: Context, options: WebConfigRouteOpt
           }
           return
         }
-        try {
-          const reply = await forwardToGateway(gatewaySocket, gatewayConfigPath, 'POST', body, saveTimeoutMs)
-          sendGatewayReply(res, reply)
-        } catch (error) {
-          sendJson(res, 503, {
-            error: 'web-config-unavailable',
-            message: `fnOS 网关控制接口不可用：${errorMessage(error)}`,
-          } satisfies DshWebConfigSaveFailure)
+        // FNOS-076-10：不能同步等待网关保存完成——网关会先停止当前 DSH Web，
+        // 也就是承载本请求的宿主进程。先生成可查询的 operationId 并回 202，
+        // 响应发出后再触发网关后台保存，页面轮询最终结果。
+        const operationId = createOperationId()
+        sendJson(res, 202, { ok: true, accepted: true, operationId, action: 'gateway-async' })
+        // 等 202 真正刷到内核/反向代理后再触发重启，而不是仅排队发送。
+        // finish 之前客户端就断开（或反向代理关连接）时仍在 close 后触发，避免保存丢失。
+        let dispatched = false
+        const dispatch = (): void => {
+          if (dispatched) return
+          dispatched = true
+          setTimeout(() => { dispatchGatewaySave(operationId, body) }, dispatchDelayMs)
         }
+        if (res.writableFinished) dispatch()
+        else {
+          res.once('finish', dispatch)
+          res.once('close', dispatch)
+        }
+        return
+      }
+
+      // GET ?operation=<id>：查询一次异步保存的最终结果，不降级为只读快照。
+      const requestUrl = new URL(req.url ?? '/', 'http://dsh-fnos.invalid')
+      if (requestUrl.searchParams.has('operation')) {
+        const operationId = requestUrl.searchParams.get('operation') ?? ''
+        if (!isOperationId(operationId)) {
+          sendJson(res, 400, { error: 'invalid-operation-id' })
+          return
+        }
+        if (gatewaySocket === '') {
+          sendJson(res, 404, { error: 'web-config-operation-not-found' })
+          return
+        }
+        await queryOperation(operationId, res)
         return
       }
 
@@ -425,21 +561,24 @@ function isGatewaySnapshot(value: unknown): boolean {
     && typeof (value as { resolved?: unknown }).resolved === 'object' && (value as { resolved?: unknown }).resolved !== null
 }
 
-/** 转发网关响应：JSON 原样透传；非 JSON 包装成可读错误，不把 HTML 丢给客户端。 */
-function sendGatewayReply(res: ServerResponse, reply: GatewayReply): void {
-  let parsed: unknown
-  try {
-    parsed = reply.body === '' ? undefined : JSON.parse(reply.body) as unknown
-  } catch {
-    parsed = undefined
-  }
-  if (parsed !== undefined && typeof parsed === 'object' && parsed !== null) {
-    sendJson(res, reply.status, parsed)
-    return
-  }
-  if (reply.status >= 200 && reply.status < 300) {
-    sendJson(res, 502, { error: 'web-config-invalid-response', message: 'fnOS 网关返回了无法解析的 Web 参数响应' })
-    return
-  }
-  sendJson(res, reply.status, { error: 'web-config-failed', message: `fnOS 网关返回 HTTP ${String(reply.status)}` })
+/** 一次异步保存的状态记录（与网关操作表响应同形）。 */
+interface GatewayOperationRecord {
+  readonly operationId: string
+  readonly state: 'pending' | 'succeeded' | 'failed'
+  readonly status: number
+  readonly snapshot?: DshWebConfigSnapshotResponse
+  readonly error?: string
+  readonly message?: string
+  readonly fields?: DshWebConfigSaveFailure['fields']
+}
+
+function isOperationRecord(value: unknown): value is GatewayOperationRecord {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const record = value as { operationId?: unknown, state?: unknown, status?: unknown }
+  return typeof record.operationId === 'string'
+    && (record.state === 'pending' || record.state === 'succeeded' || record.state === 'failed')
+}
+
+function isOperationId(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(value)
 }

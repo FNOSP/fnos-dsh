@@ -222,6 +222,9 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
         if (cause.snapshot !== undefined) setSnapshot(cause.snapshot)
         if (cause.status === 403) {
           notifyFailure(`${t('webConfigAdminOnly')}`)
+        } else if (cause.code === 'web-config-save-timeout') {
+          // 超时只说明尚未确认最终结果，不能断言旧参数仍生效。
+          notifyFailure(cause.message)
         } else if (cause.status === 422) {
           notifyFailure(`${t('webConfigRestartFailed')}${cause.message === '' ? '' : ` ${cause.message}`}`)
         } else if (cause.fields.length > 0) {
