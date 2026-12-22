@@ -131,7 +131,7 @@ describe('FNOS-069 Web 参数菜单静态契约', () => {
       'webConfigPublicUrl', 'webConfigFieldPublicUrlHint', 'webConfigInvalidPublicUrl', 'webConfigTls', 'webConfigTlsHint',
       'webConfigTlsSource', 'webConfigTlsSourceUpload', 'webConfigTlsSourceNas', 'webConfigTlsSourceOff', 'webConfigTlsSourceKeep', 'webConfigTlsSelectCert', 'webConfigTlsSelectKey',
       'webConfigTlsCertLabel', 'webConfigTlsKeyLabel', 'webConfigTlsNotSelected', 'webConfigTlsReady', 'webConfigTlsNeedPair',
-      'webConfigTlsFileTooLarge', 'webConfigTlsReadFailed', 'webConfigTlsPickerTitle', 'webConfigTlsPickerRoots', 'webConfigTlsPickerBack',
+      'webConfigTlsFileTooLarge', 'webConfigTlsReadFailed', 'webConfigTlsPickerRoots', 'webConfigTlsPickerBack',
       'webConfigTlsPickerEmpty', 'webConfigTlsPickerLoading', 'webConfigTlsClose', 'webConfigInvalidTls', 'webConfigRestartFailed', 'webConfigSavedToast',
     ]
     expect(EN).toContain('configSectionWeb')
@@ -287,6 +287,7 @@ describe('FNOS-072 选择器组件、工作区入口与 Docker 可信地址过�
   const PICKER = readFileSync(new URL('../../src/components/FnosAuthorizedPicker.tsx', import.meta.url), 'utf8')
   const ADAPTER = readFileSync(new URL('../../src/components/FnosAuthorizedPathPicker.tsx', import.meta.url), 'utf8')
   const WORKSPACE = readFileSync(new URL('../../src/client/shortcuts/workspace-authorized-shortcut.ts', import.meta.url), 'utf8')
+  const BUTTON = readFileSync(new URL('../../src/components/FnosInputPickerButton.tsx', import.meta.url), 'utf8')
 
   it('独立选择器组件不依赖会话输入业务', () => {
     const imports = PICKER.slice(0, PICKER.indexOf('type Translate'))
@@ -301,10 +302,31 @@ describe('FNOS-072 选择器组件、工作区入口与 Docker 可信地址过�
     expect(ADAPTER).toContain('insertReferences')
   })
 
-  it('选择器 props 覆盖标题、宽高、模式、类型、后缀、授权按钮、右键开关与事件', () => {
-    for (const prop of ['title?: ReactNode', 'width?: number | string', 'height?: number | string', "selectionMode?: FnosAuthorizedPickerSelectionMode", "selectionType?: FnosAuthorizedPickerSelectionType", 'allowedExtensions?: readonly string[]', 'showAuthorizeButton?: boolean', 'allowContextMenu?: boolean', 'onChange?: (paths: string[]) => void', 'onSelect?: (selection: FnosAuthorizedPickerSelection) => void']) {
+  it('选择器 props 覆盖宽高、模式、类型、后缀、授权按钮、右键开关与事件；名称不再由调用方覆盖', () => {
+    for (const prop of ['width?: number | string', 'height?: number | string', "selectionMode?: FnosAuthorizedPickerSelectionMode", "selectionType?: FnosAuthorizedPickerSelectionType", 'allowedExtensions?: readonly string[]', 'showAuthorizeButton?: boolean', 'allowContextMenu?: boolean', 'onChange?: (paths: string[]) => void', 'onSelect?: (selection: FnosAuthorizedPickerSelection) => void']) {
       expect(PICKER, prop).toContain(prop)
     }
+    // 组件名固定为 FnosAuthorizedPicker（中文名：飞牛授权picker组件），名称只取 inputPickerTitle。
+    expect(PICKER).not.toContain('title?: ReactNode')
+    expect(PICKER).not.toContain('ariaLabel?: string')
+    expect(PICKER).not.toMatch(/<FnosAuthorizedPicker[\s\S]*?\stitle=/u)
+    expect(PICKER).not.toContain('ariaLabel')
+    // 弹框自带的标题（删除确认、新建、重命名）仍保留，与选择器显示名无关。
+    expect(PICKER).toContain("title={t('deleteDialogTitle')}")
+    expect(PICKER).toContain("title={t('renameDialogTitle')}")
+    for (const source of [PICKER, ADAPTER, WORKSPACE, CARD]) {
+      expect(source).not.toContain('webConfigTlsPickerTitle')
+      expect(source).not.toContain("t('inputPicker')")
+    }
+    expect(PICKER).toContain("aria-label={t('inputPickerTitle')}")
+    expect(PICKER).toContain("<span className=\"dsh-fnos-path-panel-title\">{t('inputPickerTitle')}</span>")
+    // 工作区入口图标自身保留入口说明气泡；只要求传给选择器的 props 不再覆盖名称。
+    expect(WORKSPACE).toMatch(/title: t\('workspaceAuthorized'\)/u)
+    expect(WORKSPACE).not.toMatch(/createElement\(FnosAuthorizedPicker,\s*\{\s*t,\s*title:/u)
+    expect(CARD).toContain('title={t(\'inputPickerTitle\')}')
+    // 触发器也统一为同一个可见名称。
+    expect(BUTTON).toContain("title={t('inputPickerTitle')}")
+    expect(BUTTON).toContain("aria-label={t('inputPickerTitle')}")
     expect(PICKER).toContain('showAuthorizeButton = true')
     expect(PICKER).toContain('allowContextMenu = true')
     expect(PICKER).toContain("selectionMode = 'single'")
@@ -312,7 +334,7 @@ describe('FNOS-072 选择器组件、工作区入口与 Docker 可信地址过�
     expect(PICKER).toContain("selectionMode = 'single'")
     expect(PICKER).toContain('onChange?.(nextPaths)')
     expect(PICKER).toContain('onSelect?.({ path: entry.path')
-    expect(PICKER).toContain('applySelectable')
+    expect(PICKER).toContain('applyPickerSelection')
     expect(PICKER).toContain('isPickerEntrySelectable')
     // FNOS-076：授权按钮只在网关环境（含无宿主桥的 NAS Web 独立页）显示，非网关隐藏。
     expect(PICKER).toContain('const canManageDirectories = isFnosGatewayEnvironment()')
@@ -346,12 +368,37 @@ describe('FNOS-072 选择器组件、工作区入口与 Docker 可信地址过�
     expect(isPickerEntrySelectable(dir, 'both', ['.pem'])).toBe(true)
     expect(normalizeAllowedExtensions([' PEM ', '.Key', ''])).toEqual(['.pem', '.key'])
     expect(normalizeAllowedExtensions(undefined)).toEqual([])
-    // 组件内使用该纯规则与规范化函数；只选文件夹时过滤文件，只选文件时目录不灰掉展开图标。
+    // 组件内使用该纯规则与规范化函数；树整理规则在 picker-tree.ts 的纯函数里单独单测。
     expect(PICKER).toContain("from '../client/input-references/picker-selection.ts'")
     expect(PICKER).toContain('normalizeAllowedExtensions(allowedExtensions)')
-    expect(PICKER).toContain("if (selectionType === 'folder' && entry?.kind === 'file') return []")
-    expect(PICKER).toContain("const disabled = !selectable && !(entry?.kind === 'directory' && selectionType === 'file')")
-    expect(PICKER).toContain('children: applySelectable(node.children')
+    expect(PICKER).toContain('applyPickerSelection(')
+    const tree = readFileSync(new URL('../../src/client/input-references/picker-tree.ts', import.meta.url), 'utf8')
+    expect(tree).toContain("if (selectionType === 'folder' && entry?.kind === 'file') return []")
+    expect(tree).toContain("const disabled = !selectable && !(entry?.kind === 'directory' && selectionType === 'file')")
+    expect(tree).toContain('children: applyPickerSelection(node.children')
+  })
+
+  it('非网关右键可用：菜单按 allowContextMenu 显示，只隐藏依赖 SDK/宿主桥的「打开」，复制使用可降级的剪贴板写入', () => {
+    // 右键菜单不再受网关判据限制：allowContextMenu 单独控制（工作区、会话均传 true）。
+    expect(PICKER).toContain('const allowsContextMenu = allowContextMenu')
+    expect(PICKER).not.toMatch(/const allowsContextMenu\s*=\s*[^\n]*isFnosGatewayEnvironment/u)
+    expect(PICKER).toContain('{allowsContextMenu && contextMenu !== undefined ? createPortal(')
+    // 「打开」依赖 fnOS 宿主桥 / SDK，仅在 nas-iframe、nas-app 渲染；非网关与 nas-web 隐藏。
+    const openBlock = PICKER.slice(PICKER.indexOf('{showsFileManagerEntry && ('), PICKER.indexOf('{contextMenu.removable ? ('))
+    expect(openBlock.length).toBeGreaterThan(0)
+    expect(openBlock).toContain('openFromContextMenu()')
+    expect(PICKER).toContain("const showsFileManagerEntry = showsFnosFileManagerEntry(environment)")
+    expect(WORKSPACE).toContain('allowContextMenu: true')
+    expect(ADAPTER).toContain('allowContextMenu')
+    // 非网关不再提供网关专属的「新增授权」，但重命名/新建/删除/复制仍留在菜单里。
+    expect(PICKER).toContain('{showAuthorizeButton && canManageDirectories ? (')
+    for (const action of ['renameFromContextMenu', "createFromContextMenu('directory')", "createFromContextMenu('file')", 'copyFullPath()', 'confirmDeleteFromContextMenu()']) {
+      expect(PICKER, action).toContain(action)
+    }
+    // 复制路径走共享 writeClipboard（剪贴板 API 不可用时回退），不再直接解引用 navigator.clipboard。
+    expect(PICKER).toContain("import { writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'")
+    expect(PICKER).toContain('const copied = await writeClipboard(target.path)')
+    expect(PICKER).not.toContain('navigator.clipboard.writeText(target.path)')
   })
 
   it('会话面板复用通用组件：多选、授权按钮、右键菜单开启，滚动与展开状态由适配层保留', () => {
@@ -483,8 +530,17 @@ describe('FNOS-076 Web 参数全环境读取与只读提示', () => {
     expect(SCSS).toContain('.dsh-fnos-picker--flat')
   })
 
-  it('不可选节点有禁用光标；工作区入口右键（button=2）不被 preventDefault 拦住', () => {
-    expect(SCSS).toMatch(/\.semi-tree-option\.semi-tree-option-disabled\s*\{\s*cursor:\s*not-allowed;/u)
+  it('禁用样式只落在不可选条目文字，不落在展开/收起图标；工作区入口右键（button=2）不被拦住', () => {
+    const treeBlock = SCSS.slice(SCSS.lastIndexOf('.dsh-fnos-path-panel-tree {'))
+    const disabledRule = /\.semi-tree-option\.semi-tree-option-disabled\s*>\s*\.semi-tree-option-label\s*\{\s*cursor:\s*not-allowed;/u
+    expect(treeBlock).toMatch(disabledRule)
+    // 不能再整行设 not-allowed，否则目录的展开图标也会被一起套上禁用光标/样式。
+    expect(treeBlock).not.toMatch(/\.semi-tree-option\.semi-tree-option-disabled\s*\{\s*cursor:\s*not-allowed;/u)
+    // 禁用规则不得指向展开/收起图标（目录在只选文件模式下保持正常颜色与指针）。
+    expect(treeBlock).not.toMatch(/\.semi-tree-option\.semi-tree-option-disabled\s*>\s*\.semi-tree-option-expand-icon/u)
+    // 纯规则保证只选文件时目录节点永远不带 disabled。
+    const tree = readFileSync(new URL('../../src/client/input-references/picker-tree.ts', import.meta.url), 'utf8')
+    expect(tree).toContain("const disabled = !selectable && !(entry?.kind === 'directory' && selectionType === 'file')")
     const workspace = readFileSync(new URL('../../src/client/shortcuts/workspace-authorized-shortcut.ts', import.meta.url), 'utf8')
     expect(workspace).toContain('if (event.button !== 0) return')
     const style = workspace.slice(workspace.indexOf('onMouseDown'), workspace.indexOf('onMouseDown') + 500)

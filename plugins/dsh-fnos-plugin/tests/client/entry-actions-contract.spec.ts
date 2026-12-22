@@ -102,16 +102,18 @@ describe('FNOS-040-03 展开与滚动跨收起保留', () => {
   })
 })
 
-describe('FNOS-040-04 输入区图标气泡改为「文件管理」', () => {
-  it('触发器用的是 inputPicker 文案', () => {
-    expect(BUTTON).toContain("title={t('inputPicker')}")
+describe('FNOS-040-04 输入区图标气泡统一为组件名「文件与文件夹」', () => {
+  it('触发器与面板共用 inputPickerTitle 文案', () => {
+    expect(BUTTON).toContain("title={t('inputPickerTitle')}")
+    expect(BUTTON).toContain("aria-label={t('inputPickerTitle')}")
   })
 
-  it('中英文都不再是「插入 NAS 文件或目录」', () => {
+  it('不再保留旧的「文件管理」和「插入 NAS 文件或目录」命名', () => {
     expect(LOCALES).not.toContain('插入 NAS 文件或目录')
     expect(LOCALES).not.toContain('Insert NAS file or directory')
-    expect(LOCALES).toContain("inputPicker: '文件管理'")
-    expect(LOCALES).toContain("inputPicker: 'File manager'")
+    expect(LOCALES).not.toContain('inputPicker:')
+    expect(LOCALES).toContain("inputPickerTitle: '文件与文件夹'")
+    expect(LOCALES).toContain("inputPickerTitle: 'Files and folders'")
   })
 })
 

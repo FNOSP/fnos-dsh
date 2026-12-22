@@ -54,28 +54,29 @@ verifiedAt: 2026-12-22
 | TC-076-10 | 03 | 有网关套接字：GET 转发、POST 补管理员标记、422 透传、404/连接失败降级 | 真实 Unix socket 网关桩与本地 config/env 夹具 | GET；POST 成功；POST 返回 422 字段/回退快照；网关 GET 返回 404；套接字不存在 | GET 带前缀无管理员标记；POST 原样转发 JSON 并补 `x-requested-with: fetch`、`x-trim-isadmin: true`；422 错误与回退快照透传；GET 失败降级本地只读快照 | P0 | 通过（包级） |
 | TC-076-11 | 03 | 无网关套接字：GET 实时运行值只读快照、POST 503 不写盘、超限 413 | 本地 config/env 与 `webServer {host,port}` | 读取快照；POST 保存；提交 >512KB 请求体 | 未固定的监听地址/端口取实时值并标 `runtime`；`editable:false`；保存 503 `web-config-readonly` 且配置文件字节不变；超限 413 | P0 | 通过（包级） |
 | TC-076-12 | 03 | 客户端按环境切换地址，WebRuntimeCard 只读提示与九语言 | stub `isFnosGatewayEnvironment` 与 fetch | 调用 `dshWebConfigRequestUrl(true/false)`；检查卡片、SCSS 与九语言文件 | 网关返回 `gatewayControlUrl(FNOS_DSH_WEB_CONFIG_ROUTE)`，非网关返回 `/plugins/dsh-fnos/web-config`；只读时渲染 `webConfigReadonlyHint`；新增两个文案键九语言齐备 | P0 | 通过（包级 `web-runtime-card.spec.ts`） |
-| TC-076-13 | 04 | 设置弹框全环境渲染授权目录/Web 参数，授权按钮仅网关显示 | 静态源码检查 | 运行 `config-dialog.spec.ts`、`web-runtime-card.spec.ts`、`input-picker-geometry.spec.ts` | 弹框不再按环境替换缺省页；卡片与选择器添加/刷新/删除/右键按 `isFnosGatewayEnvironment()`；非网关不渲染按钮；宿主桥只影响「打开」 | P0 | 通过（包级静态契约） |
+| TC-076-13 | 04 | 设置弹框全环境渲染授权目录/Web 参数，授权按钮仅网关显示 | 静态源码检查 | 运行 `config-dialog.spec.ts`、`web-runtime-card.spec.ts`、`input-picker-geometry.spec.ts` | 弹框不再按环境替换缺省页；卡片添加/刷新/删除与选择器「新增授权」按 `isFnosGatewayEnvironment()`；右键菜单只由 `allowContextMenu` 控制；宿主桥只影响「打开」 | P0 | 通过（包级静态契约） |
 | TC-076-14 | 04 | 授权页地址用 `buildAppAuthUrl` 生成、`sdk.openURL(url, '_blank')` 打开并保留回调 | 假 SDK 记录调用 | 调用 `openFnosAppAuth`/`pickAuthorizedDirectory`（nas-web）；检查参数与返回状态 | 生成授权地址后传 `_blank` 给 `openURL`、不传 features；`redirectUri` 同源、`state` 校验；取消/错误分类不变；回调 `postMessage` 通知原页 | P0 | 通过（包级 `authorized-directory-picker.spec.ts`、`app-auth-callback.spec.ts` 与静态契约） |
 | TC-076-15 | 05 | 安装回调不再清理清单外插件，helper 无对应子命令 | `install_callback` 源码与构建产物 | 运行 `bundled-plugin-install.spec.ts`；`rg` 检查 `mjs` 产物 | 不含 `remove_unsatisfiable_own_plugins`、`orphan-own-plugins`、`dangling-bundled-own-plugins`、`orphanOwnPlugins`、`danglingBundledOwnPlugins`；`bash -n` 通过 | P0 | 通过（包级） |
 | TC-076-16 | 05 | 清单内插件新增/更新/同版本跳过/内置归档覆盖与 `file:` spec 收敛 | 抽取真实 shell 函数与 helper CLI | 运行 `bundled-plugin-install.spec.ts` 17 条 | 缺失时 add；版本不同时 add；registry 同版本跳过；归档存在时 force remove→add；`file:` spec 即便版本一致也按清单重装；第三方不处理 | P0 | 通过（包级） |
 | TC-076-17 | 07 | 工作区选择器允许右键，菜单层级高于宿主选择器且外点不提前关闭 | 静态源码检查 + 真实 NAS 复核 | 检查 `onMouseDown`、`allowContextMenu: true`、`picker-layers.ts` 层级常量、右键菜单 style zIndex、`onFloatingChange` 与外点豁免选择器；真机在 10.1.12/10.1.13 中右键检查 `elementFromPoint` | `event.button !== 0` 先 return，再对左键 `preventDefault()`；菜单 zIndex 10010 > 面板 10000，Modal 10020、Popconfirm 10030、Tooltip 10040 同向；`floatingOpen` 为真或点击落在 Portal 子层选择器内时不关闭工作区选择器 | P1 | 10.1.12 真机失败（菜单 z-index 1000 被面板 10000 盖住）；10.1.13 已修复，待部署复验 |
-| TC-076-18 | 07 | 嵌套使用 `hideShadow`/`hideHeader`；不可选条目禁用光标 | 静态源码与 SCSS | 检查选择器 props 默认 false、WebRuntimeCard TLS 弹框传入；检查 `.semi-tree-option-disabled` 光标 | 仅嵌套时去阴影/透明底并隐藏标题栏；`cursor: not-allowed` 作用于不可选节点 | P1 | 通过（包级静态契约） |
+| TC-076-18 | 07 | 嵌套使用 `hideShadow`/`hideHeader`；禁用样式只作用于条目文字、不落到展开/收起图标 | 静态源码与 SCSS + 纯函数单测 | 检查选择器 props 默认 false、WebRuntimeCard TLS 弹框传入；检查 SCSS 的 `.semi-tree-option-disabled > .semi-tree-option-label` 光标；`applyPickerSelection` 只选文件时目录无 `disabled` | 仅嵌套时去阴影/透明底并隐藏标题栏；`cursor: not-allowed` 只在不可选条目文字；无针对 `.semi-tree-option-expand-icon` 的禁用规则，目录保持正常样式与展开交互 | P1 | 通过（包级静态契约与 `picker-selection.spec.ts`） |
+| TC-076-22 | 07 | 选择器统一命名「文件与文件夹」、只选文件夹时过滤文件、非网关右键可用 | 静态源码、纯函数单测与九语言检查 | 运行 `picker-selection.spec.ts`、`web-runtime-card.spec.ts`、`entry-actions-contract.spec.ts`、`config-dialog.spec.ts`；`pnpm --filter @tnnevol/dsh-fnos test` | 组件名 `FnosAuthorizedPicker`（中文名：飞牛授权picker组件）；标题/根节点与 Tree aria/输入区触发按钮气泡统一为 `inputPickerTitle`，无 `title`/`ariaLabel` 覆盖与旧键；只选文件夹时文件和嵌套子文件被过滤；非网关/所有允许右键的位置显示菜单，隐藏「打开」「新增授权」，复制走可回退 `writeClipboard` | P1 | 通过（包级；真实 NAS 复核待执行） |
 | TC-076-19 | 08 | TLS 证书/私钥不再显示「未选择」与提示，成功后显示文件名/语义化路径，Tooltip 单行不折行 | 静态源码与 SCSS + 页面 DOM 样式 | 检查 `SelectedFile.path`、`FILE_ROW_META`、NAS 分支 `entry.semanticPath`、上传分支 `file.name`、`dsh-fnos-webconfig-path-tip` 与 `.semi-tooltip-wrapper.dsh-fnos-webconfig-path-tip` 的 `white-space: nowrap` / `max-width: calc(100vw - 24px)` / `overflow-wrap: normal` | NAS 显示语义化路径、上传显示文件名；路径过长省略并悬停全称且单行显示；NAS/上传行下无 PEM 说明与成对提示；沿用证书缺材料说明保留 | P1 | 10.1.12 真机提示折行；10.1.13 静态契约通过，待部署复验 |
 | TC-076-20 | 01–04 | 真实 NAS 全 Web 环境：刷新/重启、更多操作菜单、授权添加（NAS Web 独立页新标签打开系统授权页）、授权目录与 Web 参数展示 | 用户统一部署 10.1.12 后，fnOS 应用中心 iframe、NAS App、NAS Web 独立页、直连 DSH Web 端口分别打开 | 各环境执行刷新/重启；检查更多操作菜单及宿主桥条目；NAS Web 独立页点击添加授权观察新标签与回调；本地 `dsh web` 查看授权/Web 参数只读；Desktop 检查不显示刷新重启与自定义菜单；检查无整组「当前环境不支持」缺省页 | 全部符合需求；独立 `dsh web` 重启后按原参数恢复并自动刷新 | P0 | 待执行（等待用户统一部署） |
 | TC-076-21 | 05 | 真实 NAS 升级：用户自行安装的 `@tnnevol/*` 插件保留，内置清单插件更新 | 测试机 profile 装有清单外 `@tnnevol/dsh-opencode` 等与清单内 `@tnnevol/dsh-fnos`，升级到 10.1.12 | 应用中心升级；检查 profile `package.json` 与已安装插件；再安装/升级内置插件验证 | 清单外插件不再被卸载、仍可在插件列表看到；内置 `@tnnevol/dsh-fnos` 按新版本/归档更新；第三方插件保留 | P0 | 待执行（等待用户统一部署与升级验证） |
 
-> 边界说明：本轮用户明确要求「只完成任务，不要测试不要部署到 nas」。因此仅执行了包级单元测试/类型检查/构建静态验证，未做任何真机、浏览器、桌面或真实升级验证；以上为执行结果如实记录。
+> 边界说明：本轮仅执行包级单元测试、类型检查与插件构建；未部署、未升级真实 NAS，也未做浏览器或真机交互验证（其中选择器非网关右键与禁用图标样式需在真机界面复验）；以上为执行结果如实记录。
 
 ## 测试执行结果
 
 | 范围 | 命令 | 结果 |
 | --- | --- | --- |
-| 插件单测 | `pnpm --filter @tnnevol/dsh-fnos test` | **74 文件 / 1115 条通过**（10.1.17 主题缓存回摆重发修复后：新增 10 轮 revision 增长+值回摆只 unset 1 次、目标真实变化可写、在途目标变化结算后补写断言，`theme-persistence.spec.ts` 共 10 条） |
+| 插件单测 | `pnpm --filter @tnnevol/dsh-fnos test` | **74 文件 / 1119 条通过**（本轮新增 `picker-selection.spec.ts` 3 条树整理纯函数用例与 `web-runtime-card.spec.ts` 1 条非网关右键契约用例；命名/禁用样式断言同步更新） |
 | 插件类型检查 | `pnpm --filter @tnnevol/dsh-fnos exec tsc -p tsconfig.json --noEmit` | 通过 |
 | 网关单测 | `pnpm --filter @tnnevol/fnos-gateway test` | **35 文件 / 257 条通过**（含 `web-restart.spec.ts` 4 条、`bundled-plugin-install.spec.ts` 17 条） |
 | 网关类型检查 | `pnpm --filter @tnnevol/fnos-gateway exec tsc -p tsconfig.json --noEmit` | 通过 |
 | 安装回调语法 | `bash -n apps/fn-deepseek-harness/cmd/install_callback` | 通过（输出 `SYNTAX_OK`） |
-| 插件构建 | `pnpm --filter @tnnevol/dsh-fnos build` | 通过；`lib/client.js` 约 5.36 MB、`lib/index.js` 约 349 KB，产物含 `web-config-routes`/`webConfigReadonlyHint`/`hideHeader`/`semi-tree-option-disabled` 等新实现 |
+| 插件构建 | `pnpm --filter @tnnevol/dsh-fnos build` | 通过；本轮 `lib/client.js` 5.05 MB、`lib/style.css` 313.81 kB；产物含 `applyPickerSelection`，样式为 `.semi-tree-option-disabled>.semi-tree-option-label{cursor:not-allowed}`，已不含旧 `webConfigTlsPickerTitle` |
 | 网关应用构建 | `pnpm --filter @tnnevol/fnos-gateway build:app` | 通过；重新生成 `gateway-proxy.mjs` 与 `scripts/install-callback-helper.mjs`；产物不再含 `orphanOwnPlugins`/`danglingBundledOwnPlugins`/`remove_unsatisfiable_own_plugins` 等清理符号 |
 | 全仓检查 | `git diff --check` | 通过（无空白错误） |
 

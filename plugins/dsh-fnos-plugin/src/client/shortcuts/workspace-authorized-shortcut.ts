@@ -225,7 +225,6 @@ function AuthorizedDirectoryPicker({ dialog, t }: AuthorizedDirectoryPickerProps
       },
       createElement(FnosAuthorizedPicker, {
         t,
-        title: t('workspaceAuthorized'),
         width: '320px',
         height: 360,
         selectionMode: 'single',

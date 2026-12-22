@@ -1,8 +1,10 @@
 /**
  * fnOS 授权目录选择器（独立通用组件，FNOS-072）。
  *
- * 渲染 NAS 已授权目录树，支持单选/多选、可选类型（文件夹 / 文件 / 两者）、
- * 可选文件后缀、外部指定标题与宽高、显示/隐藏新增授权按钮、开关右键菜单。
+ * 组件名 `FnosAuthorizedPicker`（中文名：飞牛授权picker组件），所有场景的
+ * 可见标题与无障碍名称统一为「文件与文件夹」（`inputPickerTitle`），调用方
+ * 不再覆盖名称。支持单选/多选、可选类型（文件夹 / 文件 / 两者）、可选文件后缀、
+ * 外部指定宽高、显示/隐藏新增授权按钮、开关右键菜单。
  *
  * 组件只依赖授权目录数据服务与纯选择逻辑，不依赖会话草稿、引用插入、输入框
  * 状态或会话面板开关；会话输入区的 `FnosAuthorizedPathPicker` 与工作区目录、
@@ -11,6 +13,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
 import {
   DshIconClose as IconClose,
   DshIconCopy as IconCopy,
@@ -51,7 +54,7 @@ import {
 } from '../client/picker-layers.ts'
 import { createTrimApp } from '../client/services/sdk.ts'
 import { FnosEmptyIllustration } from './FnosEmptyIllustration.tsx'
-import { displayName, selectedPaths, toTreeNode, updateChildren, type PickerTreeNode } from '../client/input-references/picker-tree.ts'
+import { applyPickerSelection, displayName, selectedPaths, toTreeNode, updateChildren, type PickerTreeNode } from '../client/input-references/picker-tree.ts'
 import { isPickerEntrySelectable, normalizeAllowedExtensions, type FnosAuthorizedPickerSelectionType } from '../client/input-references/picker-selection.ts'
 import type { AuthorizedEntry, AuthorizedEntryKind } from '../contracts/authorized-directories-contract.ts'
 import type { FnosLocaleKey } from '../client/locales.ts'
@@ -75,8 +78,6 @@ export interface FnosAuthorizedPickerSelection {
 export interface FnosAuthorizedPickerProps {
   /** 文案翻译函数。 */
   t: Translate
-  /** @deprecated 仅保留兼容；组件显示名称统一为 `inputPickerTitle`（文件与文件夹）。 */
-  title?: ReactNode
   /** 浮层宽度，由外部定义。 */
   width?: number | string
   /** 浮层高度（最大高度），由外部定义。 */
@@ -101,8 +102,6 @@ export interface FnosAuthorizedPickerProps {
   className?: string
   /** 组件根节点样式。 */
   style?: CSSProperties
-  /** 可访问名称。 */
-  ariaLabel?: string
   /** 外部要求重新拉取根列表的递增标记（每次变化即重拉）。 */
   reloadSignal?: number
   /** 受控选中路径；不传时由组件自己维护。 */
@@ -242,24 +241,6 @@ function parentPathOf(path: string): string {
   return index <= 0 ? '/' : path.slice(0, index)
 }
 
-/** 给树节点按选择规则打上 disabled 标记（目录即使不可选也要能展开）。 */
-function applySelectable(nodes: readonly PickerTreeNode[], entries: ReadonlyMap<string, AuthorizedEntry>, selectionType: FnosAuthorizedPickerSelectionType, allowedExtensions: readonly string[]): PickerTreeNode[] {
-  return nodes.flatMap((node) => {
-    const entry = entries.get(node.key)
-    // 只允许选择文件夹时，文件不应出现在树里，而不是灰掉让用户点。
-    if (selectionType === 'folder' && entry?.kind === 'file') return []
-    const selectable = entry === undefined ? true : isPickerEntrySelectable(entry, selectionType, allowedExtensions)
-    // 只允许选择文件时，目录仍要能展开/收起；不要把 disabled 样式打到
-    // 展开图标和整行上，真正的不可选由 onSelect 拦截。
-    const disabled = !selectable && !(entry?.kind === 'directory' && selectionType === 'file')
-    return [{
-      ...node,
-      ...(disabled ? { disabled: true } : {}),
-      ...(node.children === undefined ? {} : { children: applySelectable(node.children, entries, selectionType, allowedExtensions) }),
-    }]
-  })
-}
-
 /**
  * 独立授权目录选择器组件。
  */
@@ -277,7 +258,6 @@ export function FnosAuthorizedPicker({
   onFloatingChange,
   className,
   style,
-  ariaLabel,
   reloadSignal,
   onClose,
   value: valueProp,
@@ -291,8 +271,12 @@ export function FnosAuthorizedPicker({
   hideHeader = false,
 }: FnosAuthorizedPickerProps): React.ReactNode {
   const environment = useFnosEnvironment()
+  /*
+    依赖 fnOS SDK / 宿主桥的能力：新增授权只在网关环境出现；「打开」只在
+    NAS iframe / App 有宿主桥时出现。右键菜单本身（新建、重命名、删除、复制）
+    走宿主同源路由或浏览器能力，由 `allowContextMenu` 控制，所有环境可用。
+  */
   const showsFileManagerEntry = showsFnosFileManagerEntry(environment)
-  /** 授权目录的新增授权动作只在网关环境出现；右键菜单由 props 单独控制。 */
   const canManageDirectories = isFnosGatewayEnvironment()
   const allowsContextMenu = allowContextMenu
 
@@ -351,7 +335,7 @@ export function FnosAuthorizedPicker({
     onEntries?.(result.entries, parent)
     const children = result.entries.map(entry => toTreeNode(entry, nodeLabel(entry)))
     // 根节点显示完整语义路径；子节点只显示目录/文件名（与原会话面板一致）。
-    setTreeData(current => applySelectable(parent === undefined
+    setTreeData(current => applyPickerSelection(parent === undefined
       ? result.entries.map(entry => toTreeNode(entry, nodeLabel(entry, true)))
       : updateChildren(current, parent, children), entries.current, selectionType, normalizedExtensions))
   }, [normalizedExtensionsKey, onEntries, selectionType])
@@ -630,8 +614,11 @@ export function FnosAuthorizedPicker({
     setContextMenu(undefined)
     if (target === undefined) return
     try {
-      await globalThis.navigator.clipboard.writeText(target.path)
-      Toast.success({ content: t('copyPathSucceeded') })
+      // 非网关页面可能不是安全上下文（没有 navigator.clipboard）；共享实现会
+      // 退回 textarea + execCommand，保证右键「复制完整路径」仍可用。
+      const copied = await writeClipboard(target.path)
+      if (copied) Toast.success({ content: t('copyPathSucceeded') })
+      else Toast.error({ content: t('copyPathFailed') })
     } catch {
       Toast.error({ content: t('copyPathFailed') })
     }
@@ -715,7 +702,7 @@ export function FnosAuthorizedPicker({
     try {
       const entry = await createAuthorizedEntry(createTarget.parent, name, createTarget.kind)
       entries.current.set(entry.path, entry)
-      setTreeData(current => applySelectable(
+      setTreeData(current => applyPickerSelection(
         updateChildren(current, createTarget.parent, [
           ...(findChildren(current, createTarget.parent) ?? []),
           toTreeNode(entry, nodeLabel(entry)),
@@ -749,7 +736,7 @@ export function FnosAuthorizedPicker({
         ? { display: 'contents' }
         : { ...(width === undefined ? {} : { width }), ...(height === undefined ? {} : { maxHeight: height, height }), ...style }}
       role={panelOnly ? undefined : 'dialog'}
-      aria-label={ariaLabel ?? t('inputPickerTitle')}
+      aria-label={t('inputPickerTitle')}
     >
       {panelOnly ? null : <div aria-hidden="true" className="dsh-fnos-path-panel-material" />}
       {hideHeader ? null : (
@@ -827,7 +814,7 @@ export function FnosAuthorizedPicker({
           className="dsh-fnos-path-context-menu"
           style={{ left: contextMenu.x, top: contextMenu.y, zIndex: PICKER_CONTEXT_MENU_Z_INDEX }}
           role="menu"
-          aria-label={t('createFolder')}
+          aria-label={t('inputPickerTitle')}
         >
           {showsFileManagerEntry && (
             <button

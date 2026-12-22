@@ -17,7 +17,7 @@ lastVerified: 2026-12-22
 | 计划编号 | PLAN-FNOS-076 |
 | 计划日期 | 2026-12-21 |
 | 对应需求 | [FNOS-076](/requirements/FNOS-076-fnos-settings-all-web-and-web-actions) |
-| 计划状态 | 真机复核修复中（10.1.12 已在真实 NAS 部署；10.1.13 修复工作区选择器右键菜单遮挡与 TLS 路径 Tooltip 折行并复验） |
+| 计划状态 | 真机复核修复中（10.1.12 已在真实 NAS 部署；10.1.13 修复工作区选择器右键菜单遮挡与 TLS 路径 Tooltip 折行并复验；本轮统一选择器命名、文件过滤与禁用样式，非网关右键待真机复验） |
 
 ## 计划目标
 
@@ -42,7 +42,7 @@ lastVerified: 2026-12-22
 
 - `FnosConfigDialog` 去掉整组环境门控：授权目录与 Web 参数在所有环境渲染；移除 `configEmpty` 缺省页使用。
 - `AuthorizedDirectoriesCard`：`showsAuthorizedActions = isFnosGatewayEnvironment()`，添加授权、刷新、删除/取消授权只在网关显示；「打开」继续按宿主桥 `showsFileManagerEntry` 显示；数据加载与失效项清理逻辑不变。
-- `FnosAuthorizedPicker`：`canManageDirectories = isFnosGatewayEnvironment()`；添加授权按钮与右键/长按菜单按该判据；`allowsContextMenu = allowContextMenu && canManageDirectories`。
+- `FnosAuthorizedPicker`：`canManageDirectories = isFnosGatewayEnvironment()` 只控制新增授权按钮；`showsFileManagerEntry = showsFnosFileManagerEntry(environment)` 只控制右键「打开」（仅 NAS iframe/App）；`allowsContextMenu = allowContextMenu`，右键/长按菜单在所有环境按 props 显示。
 - 授权流 `app-auth.ts`：`openFnosAppAuth(buildAppAuthUrl, openURL, state, environment)` 用 SDK `buildAppAuthUrl('pickSharedFile', params)` 生成系统授权页地址，再用 `sdk.openURL(url, '_blank')` 在新标签页打开（不传 features、不 noopener），保留 `state` 与 `redirectUri` 回调；`pickAuthorizedDirectory` 与卡片/选择器同步调用。网关独立页 `nas-web` 不再因无宿主桥隐藏添加入口。
 
 ### 4. Web 参数全环境读取与只读降级
@@ -63,8 +63,15 @@ lastVerified: 2026-12-22
 
 - `FnosAuthorizedPicker` 新增 `hideShadow?: boolean`、`hideHeader?: boolean`（默认 false）：`hideShadow` 拼入 `dsh-fnos-picker--flat`（去阴影与透明底），`hideHeader` 不渲染 `.dsh-fnos-path-panel-header`。`WebRuntimeCard` 嵌套选择证书/私钥时传入两者。
 - 工作区选择器 `onMouseDown` 仅处理左键（`event.button === 0`），右键放行使 `contextmenu` 正常弹出；同时由 `picker-layers.ts` 统一层级：工作区选择器 10000、右键菜单 10010、Modal 10020、Popconfirm 10030、Tooltip 10040，右键菜单/Modal/Popconfirm/Tooltip 显式取对应 zIndex；工作区入口把 `onFloatingChange` 接到 `floatingOpen`，外点关闭在 `floatingOpen` 为真或点击落在 `.dsh-fnos-path-context-menu`、`.dsh-fnos-create-dialog`、`.semi-popconfirm`、`.semi-popover`、`.semi-modal-wrap`、`.semi-tooltip-wrapper` 内时让路。
-- 样式 `.dsh-fnos-path-panel-tree .semi-tree-option.semi-tree-option-disabled { cursor: not-allowed; }`。
+- 样式 `.dsh-fnos-path-panel-tree .semi-tree-option.semi-tree-option-disabled > .semi-tree-option-label { cursor: not-allowed; }`：禁用光标只在条目文字区，不作用于整行；不得写指向 `.semi-tree-option-expand-icon` 的禁用规则，保证只选文件时目录的展开/收起图标保持正常样式与交互。
 - `WebRuntimeCard`：`SelectedFile` 改为 `{ path, content }`；NAS 选择成功存 `entry.semanticPath || result.name`，电脑上传存 `file.name`；证书/私钥两行由 `FILE_ROW_META` 统一渲染，行内只有标签、上传/选择按钮与成功后的路径（`.dsh-fnos-webconfig-file-path`，过长省略并 Tooltip 全称），不再渲染「未选择」占位、PEM 说明与成对提示；Tooltip 用专用类 `.dsh-fnos-webconfig-path-tip`（`white-space: nowrap`、`width: max-content`、`max-width: calc(100vw - 24px)`、`overflow-wrap: normal`）单行展示，不再沿用 Semi 默认 240px 折行。
+
+### 7. 授权选择器统一命名、文件过滤与非网关右键（本轮补充）
+
+- **组件名与显示名**：组件统一称 `FnosAuthorizedPicker`，中文名「飞牛授权picker组件」；所有场景可见名固定为「文件与文件夹」（`inputPickerTitle`，九种语言已有译名）。删除 `FnosAuthorizedPickerProps` 的 `title`（原 `@deprecated`）与 `ariaLabel`，组件内标题栏、根节点与 Tree `aria-label`、右键菜单 `aria-label` 均直接取 `inputPickerTitle`；`FnosInputPickerButton` 的 `title`/`aria-label`、`WebRuntimeCard` 的 TLS `DshModal title` 与会话/工作区调用同步；移除旧键 `inputPicker`、`webConfigTlsPickerTitle`，避免同一组件多个名字。工作区入口图标自身仍取 `workspaceAuthorized`（「已授权的 NAS 目录」），它是入口说明而非组件名。
+- **只选文件夹时过滤文件**：把树整理抽为纯函数 `applyPickerSelection(nodes, entries, selectionType, allowedExtensions)`（`client/input-references/picker-tree.ts`），`selectionType === 'folder'` 时 `flatMap` 去掉文件，递归处理已加载子节点；根加载、懒加载子节点、新建后合并、重命名后重拉共用该函数。只选文件时目录保留（可展开/收起）且不打 `disabled`，仅不匹配后缀的文件标 `disabled`；多选 `onChange` 与单选 `onSelect` 仍按 `isPickerEntrySelectable` 过滤不可选路径。
+- **禁用样式只作用于条目文字**：SCSS `.dsh-fnos-path-panel-tree .semi-tree-option.semi-tree-option-disabled > .semi-tree-option-label { cursor: not-allowed; }`；不再整行设 `not-allowed`，不覆盖展开/收起图标颜色或光标。`applyPickerSelection` 单测覆盖嵌套过滤、目录不带 `disabled`、后缀不匹配才禁用、双向选择不过滤。
+- **非网关右键**：`allowsContextMenu = allowContextMenu`（会话 `allowContextMenu`、工作区 `allowContextMenu: true`）；「打开」仅在 `showsFileManagerEntry`（`nas-iframe`/`nas-app`）渲染；「新增授权」仍按 `canManageDirectories = isFnosGatewayEnvironment()`；新建/重命名/删除走宿主同源路由，复制完整路径改用共享 `writeClipboard`（非安全上下文回退），不依赖 fnOS SDK。
 
 ## 影响范围分析
 
@@ -132,3 +139,4 @@ flowchart LR
 | 2026-12-21 | 初始计划：落地 T01–T06 源码与包级用例，T07 文档与版本收尾。 |
 | 2026-12-22 | 10.1.12 真机复核后追加修复：选择器浮层层级常量与工作区入口外点豁免；TLS 路径 Tooltip 单行；补静态契约测试；目标版本 10.1.13。 |
 | 2026-12-22 | 10.1.16 真机排查发现主题缓存 `unset systemTheme` 每 2.3–2.6s 重发并放大模型/翻译/凭据刷新；10.1.17 改为按会话目标值抑制并补回归，真机复验通过。 |
+| 2026-12-22 | `FnosAuthorizedPicker` 中文名定为「飞牛授权picker组件」，所有场景统一显示「文件与文件夹」；新增纯函数 `applyPickerSelection` 过滤只选文件夹时的文件；禁用光标仅落到条目文字、不落到展开图标；非网关右键可用且复制走共享回退。 |

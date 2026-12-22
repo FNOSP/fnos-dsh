@@ -1479,12 +1479,12 @@ img.dsh-fnos-file-manager-icon {
   }
 
   /*
-    不可选中的条目（如证书选择器里后缀不匹配的文件、只允许选文件夹时的文件）：
-    Semi 只把文字置灰，行本身仍是 pointer 光标。这里显式改成禁用光标，让用户
-    悬停时就知道点不了；仍可展开的目录若自身可选则不受影响（disabled 只打在
-    不可选节点上）。
+    不可选中的文件（如证书选择器里后缀不匹配的文件）：
+    Semi 只把文字置灰，行本身仍是 pointer 光标。这里把禁用光标只作用在条目
+    文字区，不作用在整行，更不作用在展开/收起图标上——目录只负责导航，
+    即使当前只允许选文件，也不会被标成 disabled 或让图标继承禁用样式。
   */
-  .semi-tree-option.semi-tree-option-disabled {
+  .semi-tree-option.semi-tree-option-disabled > .semi-tree-option-label {
     cursor: not-allowed;
   }
 }

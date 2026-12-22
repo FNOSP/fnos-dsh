@@ -26,8 +26,8 @@ export function FnosInputPickerButton({ useInput, sessionId, store, t }: InputPi
     <button
       type="button"
       className={`dsh-fnos-input-picker-trigger${busy ? ' is-busy' : ''}`}
-      aria-label={t('inputPicker')}
-      title={t('inputPicker')}
+      aria-label={t('inputPickerTitle')}
+      title={t('inputPickerTitle')}
       aria-expanded={open}
       aria-haspopup="dialog"
       disabled={busy}

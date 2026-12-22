@@ -536,19 +536,17 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
         {pickerTarget === undefined ? null : (
           <FnosAuthorizedPicker
             t={t}
-            title={pickerTarget === 'cert' ? t('webConfigTlsSelectCert') : t('webConfigTlsSelectKey')}
             selectionMode="single"
             selectionType="file"
             allowedExtensions={pickerTarget === 'cert' ? TLS_CERT_EXTENSIONS : TLS_KEY_EXTENSIONS}
             showAuthorizeButton={false}
             allowContextMenu={false}
             disabled={pickerLoading}
-            /* 嵌套在标题为「选择证书文件」的弹框内：去掉选择器自身投影与重复标题栏。 */
+            /* 嵌套在证书/私钥弹框内：外层标题已是「文件与文件夹」，去掉选择器自身投影与重复标题栏。 */
             hideShadow
             hideHeader
             width="100%"
             height={420}
-            ariaLabel={t('webConfigTlsPickerTitle')}
             onSelect={(entry) => { void chooseNasFile(entry) }}
             onFloatingChange={() => undefined}
           />

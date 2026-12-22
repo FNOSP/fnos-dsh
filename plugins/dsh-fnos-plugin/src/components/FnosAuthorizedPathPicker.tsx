@@ -257,7 +257,6 @@ export function FnosAuthorizedPathPanel({ useInput, inputActions, sessionId, sto
       <div aria-hidden="true" className="dsh-fnos-path-panel-material" />
       <FnosAuthorizedPicker
         t={t}
-        title={t('inputPickerTitle')}
         selectionMode="multiple"
         selectionType="both"
         showAuthorizeButton

@@ -8,6 +8,7 @@
 
 import type { ReactNode } from 'react'
 import type { AuthorizedEntry } from '../../contracts/authorized-directories-contract.ts'
+import { isPickerEntrySelectable, type FnosAuthorizedPickerSelectionType } from './picker-selection.ts'
 
 /** Semi Tree 的节点形状（只列本插件用到的字段）。 */
 export interface PickerTreeNode {
@@ -34,6 +35,33 @@ export function toTreeNode(entry: AuthorizedEntry, label: ReactNode): PickerTree
     label,
     isLeaf: entry.kind === 'file',
   }
+}
+
+/**
+ * 按选择类型与后缀规则整理树：只选文件夹时直接过滤掉文件；
+ * 只选文件时目录仍保留（可展开/收起），不给目录打禁用样式。
+ */
+export function applyPickerSelection(
+  nodes: readonly PickerTreeNode[],
+  entries: ReadonlyMap<string, AuthorizedEntry>,
+  selectionType: FnosAuthorizedPickerSelectionType,
+  allowedExtensions: readonly string[],
+): PickerTreeNode[] {
+  return nodes.flatMap((node) => {
+    const entry = entries.get(node.key)
+    // 只允许选择文件夹时，文件不应出现在树里，而不是灰掉让用户点。
+    if (selectionType === 'folder' && entry?.kind === 'file') return []
+    const selectable = entry === undefined ? true : isPickerEntrySelectable(entry, selectionType, allowedExtensions)
+    // 目录只用于导航：即使只允许选文件，也不能把 disabled 打在可展开的目录上。
+    const disabled = !selectable && !(entry?.kind === 'directory' && selectionType === 'file')
+    return [{
+      ...node,
+      ...(disabled ? { disabled: true } : {}),
+      ...(node.children === undefined
+        ? {}
+        : { children: applyPickerSelection(node.children, entries, selectionType, allowedExtensions) }),
+    }]
+  })
 }
 
 /**

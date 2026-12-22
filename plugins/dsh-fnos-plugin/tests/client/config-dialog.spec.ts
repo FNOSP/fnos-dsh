@@ -442,7 +442,7 @@ describe('fnOS 配置弹框', () => {
     expect(picker).toContain('touchstart')
     expect(picker).toContain('setTimeout')
     // 复制走真实路径
-    expect(picker).toMatch(/clipboard\.writeText\(target\.path\)/u)
+    expect(picker).toContain('writeClipboard(target.path)')
     expect(picker).toContain("t('copyFullPath')")
   })
 
@@ -996,9 +996,10 @@ describe('插件卡片：没有自备图标时用官方默认图形', () => {
 
   it('授权管理按钮只在网关环境显示：卡片与选择器同口径，独立 Web 不依赖宿主桥', () => {
     /*
-      FNOS-076：所有授权目录的管理按钮（添加授权、刷新、取消授权、右键菜单）只在
-      网关环境显示；独立 Web 没有宿主桥但有网关 base，NAS Web 的添加授权改走
-      openURL 新标签页打开系统授权页。非网关只展示目录数据。
+      FNOS-076：授权卡片的添加/刷新/取消授权只在网关环境显示；选择器内的新增授权
+      按钮同样只在网关显示，独立 Web 没有宿主桥但有网关 base，NAS Web 的添加授权走
+      openURL 新标签页打开系统授权页。右键菜单改由 allowContextMenu 单独控制，
+      非网关也可用；依赖宿主桥的「打开」单独隐藏。
     */
     const dialog = readFileSync(new URL('../../src/components/FnosConfigDialog.tsx', import.meta.url), 'utf8')
     expect(dialog).not.toContain('HAS_FNOS_HOST_BRIDGE')
