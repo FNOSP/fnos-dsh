@@ -1,12 +1,12 @@
 ---
 id: FNOS-076
 title: FNOS-076 全 Web 刷新重启、授权与 Web 参数全环境可见测试用例
-description: 验证所有 DSH Web 环境刷新/重启与自定义菜单、授权目录和 Web 参数全环境展示与网关限定按钮、openURL 新标签授权、升级不再清理清单外插件、移动端气泡与选择器/TLS 细节；10.1.18 已在真实 NAS iframe 复验选择器命名/禁用样式/会话右键与升级，10.1.19 已复验 TLS 来源记忆与托管路径，10.1.20 以包级与真实进程回归覆盖非网关保存 404 修复，真机升级复验待补。
+description: 验证所有 DSH Web 环境刷新/重启与自定义菜单、授权目录和 Web 参数全环境展示与网关限定按钮、openURL 新标签授权、升级不再清理清单外插件、移动端气泡与选择器/TLS 细节；10.1.18 已在真实 NAS iframe 复验选择器命名/禁用样式/会话右键与升级，10.1.19 已复验 TLS 来源记忆与托管路径，10.1.20 以包级与真实进程回归覆盖非网关保存 404 修复，10.1.21 补充去掉「菜单配置」来源文案与对外访问地址按输入原样保存（不自动补尾斜杠）的包级回归；真机升级复验待补。
 requirement: /requirements/FNOS-076-fnos-settings-all-web-and-web-actions
 plan: /plans/PLAN-FNOS-076-fnos-settings-all-web-and-web-actions
 status: in-progress
 owner: tnnevol
-targetVersion: 10.1.20
+targetVersion: 10.1.21
 lastVerified: 2026-12-22
 verifiedAt: 2026-12-22
 ---
@@ -74,6 +74,9 @@ verifiedAt: 2026-12-22
 | TC-076-28 | 10 | 客户端收到 202 后轮询最终结果：兼容重启期瞬断、区分最终失败与超时、不假成功 | `web-runtime-card.spec.ts`：stub `fetch`、`sleep` 递减注入时钟 | 202 + operationId → pending → succeeded；轮询中依次 404 HTML、502、503、200 非 JSON、TypeError、pending → succeeded；最终 failed 422 带回滚快照与 failed 400 字段错误；一直 pending/404/503 到超时；同步 200、同步 4xx 与 202 缺 operationId | GET 同源 `/plugins/dsh-fnos/web-config?operation=<id>` 带 `accept`/`x-requested-with`、`same-origin`、`no-store`；最终返回 `succeeded` 的完整快照；瞬断继续轮询；422 抛 `DshWebConfigSaveError{status:422, code:'dsh-web-restart-failed', snapshot}`，400 保留字段错误；超时抛 `status:504, code:'web-config-save-timeout'` 且文案为「确认保存结果超时…」不提示旧参数仍生效；同步路径与缺 id 不进入轮询 | P0 | 通过（新增 5 条） |
 | TC-076-29 | 10 | 真实进程回归：旧宿主同步保存断流、202 后台保存后旧宿主被杀仍由新实例确认成功 | `web-config-handoff.spec.ts`：真实 `WebProcessController`、假 DSH 子进程、真实网关 Unix socket | 先让旧宿主经同步 `/config` 保存切到 portB（旧宿主被 SIGTERM，页面请求连接断开）；再让 portB 宿主按新协议先回 202 后经 `/config/async` 保存切到 portC；轮询网关 `/operation` 并由最终状态读取快照 | 旧同步保存的调用方观察到连接错误而非结果（与线上旧版现象一致），但新实例在 portB 健康、上游已切换；新协议下页面立即拿到 202，旧宿主被替换后同一 operationId 查询为 `succeeded`、`restarted:true`、新端口与运行实例快照 | P0 | 通过（1 条，实测约 1.8 秒） |
 
+| TC-076-30 | 11 | Web 参数卡片不再显示「菜单配置」来源标签，其余来源标签保留 | `web-runtime-card.spec.ts` 静态契约 + 九语言文件 | 检查 `WebRuntimeCard` 的 `SOURCE_LABEL_KEY`、`sourceTag` 与各字段渲染；检查九份 locale 文件的来源键 | `sourceTag('config')` 返回 `null`，模板不含 `webConfigSourceConfig`/`config:` 映射；`env`/`default`/`runtime` 标签与只读提示仍在；九语言不含 `webConfigSourceConfig` 键及「菜单配置」文案；已保存字段不渲染来源标签 | P1 | 通过（包级） |
+| TC-076-31 | 11 | 对外访问地址（`publicUrl`）保存与回显按输入原样保留，不强制或自动补尾斜杠 | 网关 `dsh-web-tls.spec.ts` 纯函数/控制用例 + 宿主 `web-config-routes.spec.ts` 本地保存用例 | 分别以 `https://nas.example.test/prefix`、无路径域名、带尾 `/`、非法值验证 `parseDshWebPublicUrl`/`validateDshWebConfigInput`/`parseDshWebConfigDocument`；网关保存后检查 `--public-url` 参数、落盘与快照；宿主本地保存无 `/` 与带 `/` 并回读 | 无尾 `/` 的输入保存、落盘、快照与 `args` 均为原文本；带 `/` 时保留 `/`；非法查询串/凭据/空白等仍被拒绝；旧版带 `/` 配置读取不受影响 | P1 | 通过（包级） |
+
 > 边界说明：包级单测、类型检查与插件构建在本机执行；另已通过应用中心页面在真实 x86 NAS 从 10.1.17 升级到 10.1.18，并在应用中心 iframe 复验选择器统一命名、TLS 只选文件禁用样式与会话右键（详见 `docs/validation/FNOS-076-nas-release-10.1.18-2026-12-22.md`）。只选文件夹过滤、直连非网关页面、NAS App/独立页、右键动作真实执行与其余真机项未覆盖，等待后续测试或用户验收。
 
 ## 测试执行结果
@@ -91,6 +94,10 @@ verifiedAt: 2026-12-22
 | 网关应用构建 | `pnpm --filter @tnnevol/fnos-gateway build:app` | 通过（10.1.20 重新生成 `gateway-proxy.mjs` 386.65 kB、`install-callback-helper.mjs` 208.25 kB 等）；；产物不再含 `orphanOwnPlugins`/`danglingBundledOwnPlugins`/`remove_unsatisfiable_own_plugins` 等清理符号 |
 | 全仓检查 | `git diff --check` | 通过（无空白错误） |
 
+| 插件单测（10.1.21） | `pnpm --filter @tnnevol/dsh-fnos test` | **74 文件 / 1133 条通过**（更新 `web-runtime-card.spec.ts` 静态契约：不再引用 `webConfigSourceConfig`、九语言移除「菜单配置」；宿主 `web-config-routes.spec.ts` 增加本地保存对外访问地址无尾斜杠/带尾斜杠回读断言） |
+| 网关单测（10.1.21） | `pnpm --filter @tnnevol/fnos-gateway test` | **37 文件 / 269 条通过**（更新 `dsh-web-tls.spec.ts`：`publicUrl` 无尾斜杠原样保留、带尾斜杠保留、落盘与 `--public-url` 参数原样） |
+| 类型检查（10.1.21） | 插件/网关 `tsc -p tsconfig.json --noEmit` | 通过 |
+
 ## Bug 记录
 
 | 编号 | 描述 | 状态 |
@@ -104,6 +111,7 @@ verifiedAt: 2026-12-22
 | BUG-08 | 本轮自查：`readLocalWebConfigSnapshot` 新增 `tlsSource`/`tlsManaged` 后宿主测试夹具缺少 `readFile` 导入；已补导入并验证本地保存回读。另 `web-runtime-card.spec.ts` 旧断言仍期待 keep 与上传显示 `file.name`，已按新行为更新。 | 已修复（相关测试通过） |
 | BUG-07 | 10.1.18 真机复验未发现命名/样式缺陷；本轮自查发现禁用样式曾对目录展开图标加了全局颜色与 cursor 覆盖，已改为只对 label 设 `not-allowed` 并加测试拒绝展开图标禁用规则，避免只选文件模式目录被灰掉 | 已在功能提交 `26d4598f` 修复（真机 iframe 目录折叠图标颜色与 pointer 光标正常、仅 zip 文件 label not-allowed） |
 | BUG-09 | 非网关直连页面保存 Web 参数报 `POST https://deepseek-xiaomi.tnnevol.cn/plugins/dsh-fnos/web-config` 404，但网关实际已重启 DSH Web。定位为旧宿主同步等待网关响应，网关 `apply→reconfigure` 先 SIGTERM 旧宿主导致回包断流，外部反代对关闭中的上游返回 404 | 10.1.20 修复（网关异步保存+操作查询、宿主先 202 后触发、客户端轮询最终结果；真实进程回归覆盖旧同步断流与新协议成功；真实 NAS 升级复验待补） |
+| BUG-10 | 用户 2026-12-22 截图反馈：Web 参数卡片字段标签旁显示「菜单配置」，且对外访问地址保存后输入值被自动补上尾 `/`（`https://deepseek-xiaomi.tnnevol.cn/`），用户不希望强制补尾斜杠 | 10.1.21 修复：已保存字段不再渲染「菜单配置」来源标签并删除九语言对应键；`publicUrl` 校验/保存/回读原样保留输入，不再自动补尾 `/`（带不带 `/` 均可）；包级回归与本地构建通过，真机复验待补 |
 
 ## 最终结论
 
@@ -123,3 +131,9 @@ verifiedAt: 2026-12-22
 - 包级结果：插件 **74 文件 1133 条**、网关 **37 文件 269 条**全部通过（新增网关 `web-config-async.spec.ts` 8 条、`web-config-handoff.spec.ts` 1 条，宿主测试新增 6 条、客户端卡片测试新增 5 条；真实进程回归覆盖旧同步保存断流与新协议旧宿主被杀后查询成功）；插件/网关 `tsc --noEmit`、插件构建与网关 `build:app` 通过；`git diff --check` 通过。
 - **尚未真机复验**：当前只在包级、typecheck、构建、真实子进程回归与本地 x86 FPK 构建中验证；用户告知本次无需部署、等通知统一部署，未在真实 NAS 升级到 10.1.20，也未从外部非网关门面实际点保存。升级后需从非网关入口验证「保存先 202、无 404 失败提示、最终 Toast 已保存并回填新快照」，再验证非法参数可读失败与回滚，验证后恢复原配置；真实 NAS 配置验证记录待执行后补写。
 - 本地版本：功能提交 `af3dcf92`，版本提交 `dab10d72`（`chore: release v10.1.20`）；Tag `v10.1.20` 仅在本地，未推送、未部署。
+
+### 10.1.21 来源文案与对外访问地址原样保存（本轮追加，挂靠进行中的 FNOS-076）
+
+- 用户截图反馈两点：已配置字段标题旁显示「菜单配置」来源标签；对外访问地址保存后总是带尾 `/`。
+- 修复：`WebRuntimeCard` 对 `config` 来源不渲染标签（其余环境/默认/运行来源保留），九语言删除 `webConfigSourceConfig`；`parseDshWebPublicUrl` 仍做合法性校验但原样返回输入，配置保存、快照回填、`--public-url` 参数与 `dsh-web.json` 不再自动补尾 `/`。上游 DSH 自身解析 `--public-url` 时仍会按上游规则规范化内部公布链接，本仓库不改上游、不写回用户输入。
+- 包级结果：插件 **74 文件 1133 条**、网关 **37 文件 269 条**通过；插件/网关 `tsc --noEmit` 通过；真实 NAS 真机复验待用户统一部署后进行。

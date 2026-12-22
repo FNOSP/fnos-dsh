@@ -349,7 +349,6 @@ export const ko: { [Key in FnosLocaleKey]: string } = {
   webConfigFieldPortHint: "1–65535.",
   webConfigFieldTrusted: "신뢰할 수 있는 접근 주소",
   webConfigFieldTrustedHint: "Comma-separated host or host:port. No scheme or path.",
-  webConfigSourceConfig: "메뉴 설정",
   webConfigSourceEnv: "환경 변수 기본값",
   webConfigSourceDefault: "내장 기본값",
   webConfigSourceRuntime: '실행 중 값',

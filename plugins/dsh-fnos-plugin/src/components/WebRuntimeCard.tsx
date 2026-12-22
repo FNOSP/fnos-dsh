@@ -68,17 +68,20 @@ const TLS_KEY_EXTENSIONS = ['.pem', '.key'] as const
 const TLS_CERT_ACCEPT = TLS_CERT_EXTENSIONS.join(',')
 const TLS_KEY_ACCEPT = TLS_KEY_EXTENSIONS.join(',')
 
+/**
+ * 字段来源标签：FNOS-076-11 按用户要求不再显示「菜单配置」，已配置字段留空；
+ * 其余默认/环境/运行来源仍显示，便于判断清空后的回落值。
+ */
+const SOURCE_LABEL_KEY: Record<Exclude<DshWebConfigSource, 'config'>, FnosLocaleKey> = {
+  env: 'webConfigSourceEnv',
+  default: 'webConfigSourceDefault',
+  runtime: 'webConfigSourceRuntime',
+}
+
 /** 证书/私钥两行的标题、选择按钮文案与可接受后缀；两行共用同一套渲染。 */
 const FILE_ROW_META: Record<PickerTarget, { labelKey: FnosLocaleKey, selectKey: FnosLocaleKey, accept: string }> = {
   cert: { labelKey: 'webConfigTlsCertLabel', selectKey: 'webConfigTlsSelectCert', accept: TLS_CERT_ACCEPT },
   key: { labelKey: 'webConfigTlsKeyLabel', selectKey: 'webConfigTlsSelectKey', accept: TLS_KEY_ACCEPT },
-}
-
-const SOURCE_LABEL_KEY: Record<DshWebConfigSource, FnosLocaleKey> = {
-  config: 'webConfigSourceConfig',
-  env: 'webConfigSourceEnv',
-  default: 'webConfigSourceDefault',
-  runtime: 'webConfigSourceRuntime',
 }
 
 function fieldErrorText(t: Translate, error: DshWebConfigFieldError): string {
@@ -329,11 +332,15 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
     )
   }
 
-  const sourceTag = (source: DshWebConfigSource): React.ReactNode => (
-    <DshTag size="small" color={source === 'config' ? 'blue' : source === 'env' ? 'green' : source === 'runtime' ? 'cyan' : 'grey'}>
-      {t(SOURCE_LABEL_KEY[source])}
-    </DshTag>
-  )
+  const sourceTag = (source: DshWebConfigSource): React.ReactNode => {
+    // 「菜单配置」文案全部去除：字段已保存时不再显示来源标签。
+    if (source === 'config') return null
+    return (
+      <DshTag size="small" color={source === 'env' ? 'green' : source === 'runtime' ? 'cyan' : 'grey'}>
+        {t(SOURCE_LABEL_KEY[source])}
+      </DshTag>
+    )
+  }
 
   const resetSelection = (): void => { setCert(undefined); setKey(undefined) }
 

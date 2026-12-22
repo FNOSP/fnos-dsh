@@ -50,13 +50,25 @@ describe('FNOS-069 Web 参数菜单静态契约', () => {
   })
 
   it('卡片提供真实值字段（含 publicUrl 与 TLS）、来源标记、保存/放弃/恢复默认与 Toast 反馈', () => {
-    for (const token of ['DshInput', 'DshButton', 'DshTag', 'DshEmpty', 'DshUpload', 'DshSelect', 'DshModal', 'FnosEmptyIllustration', 'FnosAuthorizedPicker']) expect(CARD, token).toContain(token)
+    for (const token of ['DshInput', 'DshButton', 'DshEmpty', 'DshUpload', 'DshSelect', 'DshModal', 'FnosEmptyIllustration', 'FnosAuthorizedPicker']) expect(CARD, token).toContain(token)
     // FNOS-072：去掉独立 TLS 开关，TLS 来源直接内联在来源下拉中。
     expect(CARD).not.toContain('DshSwitch')
     for (const token of ['webConfigFieldHost', 'webConfigFieldPort', 'webConfigFieldTrusted', 'webConfigPublicUrl', 'webConfigTls', 'webConfigTlsSource', 'webConfigTlsSourceUpload', 'webConfigTlsSourceNas']) {
       expect(CARD, token).toContain(`t('${token}')`)
     }
+    // FNOS-076-11：不再显示「菜单配置」来源标签；默认/环境变量/运行值来源标签保留。
     expect(CARD).toContain('SOURCE_LABEL_KEY')
+    expect(CARD).toContain("if (source === 'config') return null")
+    expect(CARD).not.toContain("config: 'webConfigSourceConfig'")
+    expect(CARD).not.toContain('webConfigSourceConfig')
+    for (const key of ['webConfigSourceEnv', 'webConfigSourceDefault', 'webConfigSourceRuntime']) {
+      expect(CARD).toContain(key)
+    }
+    expect(CARD).toContain('{sourceTag(resolved.sources.host)}')
+    expect(CARD).toContain('{sourceTag(resolved.sources.port)}')
+    expect(CARD).toContain('{sourceTag(resolved.sources.trustedHosts)}')
+    expect(CARD).toContain("sourceTag(resolved.sources.publicUrl ?? 'default')")
+    expect(CARD).toContain("sourceTag(resolved.sources.tls ?? 'default')")
     expect(CARD).toContain("t('webConfigRestoreDefaults')")
     expect(CARD).toContain("t('discard')")
     expect(CARD).toContain("t('save')")
@@ -125,7 +137,7 @@ describe('FNOS-069 Web 参数菜单静态契约', () => {
   it('英文/中文/其余七种语言都有全部新增键', async () => {
     const keys = [
       'configSectionWeb', 'webConfigIntro', 'webConfigFieldHost', 'webConfigFieldHostHint', 'webConfigFieldPort', 'webConfigFieldPortHint',
-      'webConfigFieldTrusted', 'webConfigFieldTrustedHint', 'webConfigSourceConfig', 'webConfigSourceEnv', 'webConfigSourceDefault',
+      'webConfigFieldTrusted', 'webConfigFieldTrustedHint',
       'webConfigLoading', 'webConfigUnavailableTitle', 'webConfigUnavailableHint', 'webConfigSaved', 'webConfigRestored', 'webConfigSavedHint',
       'webConfigRestoreDefaults', 'webConfigInvalidHost', 'webConfigInvalidLocalHost', 'webConfigInvalidPort', 'webConfigInvalidTrusted',
       'webConfigSaveFailed', 'webConfigAdminOnly', 'webConfigLastError', 'webConfigWarnings',
@@ -610,21 +622,31 @@ describe('FNOS-076 Web 参数全环境读取与只读提示', () => {
     expect(dshWebConfigRequestUrl(false)).toBe('/plugins/dsh-fnos/web-config')
   })
 
-  it('卡片在只读环境显示只读提示，来源含 runtime，保存/恢复/放弃仍按 editable 禁用', () => {
+  it('卡片在只读环境显示只读提示，来源含 runtime，保存/恢复/放弃仍按 editable 禁用；九语言移除「菜单配置」键', () => {
+    expect(CARD).toContain('SOURCE_LABEL_KEY')
     expect(CARD).toContain("runtime: 'webConfigSourceRuntime'")
     expect(CARD).toContain("t('webConfigReadonlyHint')")
     expect(CARD).toContain('editable ? null : (')
-    for (const key of ['webConfigReadonlyHint', 'webConfigSourceRuntime']) {
+    for (const key of ['webConfigReadonlyHint', 'webConfigSourceEnv', 'webConfigSourceDefault', 'webConfigSourceRuntime']) {
       expect(EN, key).toContain(`${key}:`)
     }
     for (const suffix of ['de', 'es', 'fr', 'it', 'ja', 'ko', 'ru']) {
       const content = readFileSync(new URL(`../../src/client/locales.${suffix}.ts`, import.meta.url), 'utf8')
-      for (const key of ['webConfigReadonlyHint', 'webConfigSourceRuntime']) {
+      for (const key of ['webConfigReadonlyHint', 'webConfigSourceEnv', 'webConfigSourceDefault', 'webConfigSourceRuntime']) {
         expect(content, `${suffix}:${key}`).toContain(`${key}:`)
       }
     }
     expect(EN).toContain('webConfigReadonlyHint: "只读预览')
     expect(EN).toContain('webConfigSourceRuntime: "实时运行值"')
+    for (const content of [EN, ...['de', 'es', 'fr', 'it', 'ja', 'ko', 'ru'].map(suffix => readFileSync(new URL(`../../src/client/locales.${suffix}.ts`, import.meta.url), 'utf8'))]) {
+      expect(content).not.toContain('webConfigSourceConfig')
+      expect(content).not.toContain('菜单配置')
+      expect(content).not.toContain('"Menu setting"')
+    }
+    // 中文块也在 locales.ts 中，检查整份文件不含旧键与旧文案。
+    expect(EN).not.toContain('webConfigSourceConfig')
+    expect(EN).not.toContain('菜单配置')
+    expect(EN).not.toContain('"Menu setting"')
   })
 
   it('上传/选择后显示文件路径：NAS 用语义化路径，上传显示完整托管语义路径，不再显示「未选择」或多余提示', () => {

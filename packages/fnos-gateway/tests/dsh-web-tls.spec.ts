@@ -68,9 +68,11 @@ describe('FNOS-070 全量参数拼装与校验', () => {
     expect(buildDshWebArgs({ host: '127.0.0.1', port: 3080, trustedHosts: [], tls: true, tlsCert: '/a', tlsKey: '/b' })).toContain('--tls-key')
   })
 
-  it('publicUrl 规则与上游一致并自动补尾斜杠', () => {
-    expect(parseDshWebPublicUrl('https://nas.example.test/prefix')).toEqual({ ok: true, value: 'https://nas.example.test/prefix/' })
-    expect(parseDshWebPublicUrl('http://192.168.1.10:5666')).toEqual({ ok: true, value: 'http://192.168.1.10:5666/' })
+  it('publicUrl 校验保留输入原样，不自动补尾斜杠', () => {
+    expect(parseDshWebPublicUrl('https://nas.example.test/prefix')).toEqual({ ok: true, value: 'https://nas.example.test/prefix' })
+    expect(parseDshWebPublicUrl('https://nas.example.test/prefix/')).toEqual({ ok: true, value: 'https://nas.example.test/prefix/' })
+    expect(parseDshWebPublicUrl('http://192.168.1.10:5666')).toEqual({ ok: true, value: 'http://192.168.1.10:5666' })
+    expect(parseDshWebPublicUrl('https://deepseek-xiaomi.tnnevol.cn')).toEqual({ ok: true, value: 'https://deepseek-xiaomi.tnnevol.cn' })
     for (const bad of ['ftp://nas', '/relative', 'https://user@nas', 'https://nas/?a=1', 'https://nas/#x', 'https://nas /x', 'https:///ui', '']) {
       expect(parseDshWebPublicUrl(bad).ok, bad).toBe(false)
     }
@@ -95,7 +97,9 @@ describe('FNOS-070 全量参数拼装与校验', () => {
     const cert = await fixture('server-cert.pem')
     const key = await fixture('server-key.pem')
     const other = await fixture('other-cert.pem')
-    expect(validateDshWebConfigInput({ publicUrl: 'https://nas.example.test/ui' }).document).toEqual({ version: 1, publicUrl: 'https://nas.example.test/ui/' })
+    expect(validateDshWebConfigInput({ publicUrl: 'https://nas.example.test/ui' }).document).toEqual({ version: 1, publicUrl: 'https://nas.example.test/ui' })
+    expect(validateDshWebConfigInput({ publicUrl: 'https://nas.example.test/ui/' }).document).toEqual({ version: 1, publicUrl: 'https://nas.example.test/ui/' })
+    expect(validateDshWebConfigInput({ publicUrl: 'https://nas.example.test' }).document).toEqual({ version: 1, publicUrl: 'https://nas.example.test' })
     expect(validateDshWebConfigInput({ publicUrl: 'https://nas.example.test/?q=1' }).errors[0]?.field).toBe('publicUrl')
     expect(validateDshWebConfigInput({ tls: true }).errors[0]?.code).toBe('tls-material-required')
     expect(validateDshWebConfigInput({ tls: true, tlsCertPem: cert }).errors[0]?.code).toBe('tls-pair-required')
@@ -141,9 +145,11 @@ describe('FNOS-070 TLS 托管与解析', () => {
     expect(syncResolved.tlsMaterialReady).toBe(false)
   })
 
-  it('parseDshWebConfigDocument 保留新字段并忽略非法 publicUrl', () => {
+  it('parseDshWebConfigDocument 保留新字段与 publicUrl 原样（含无尾斜杠），忽略非法 publicUrl', () => {
     const parsed = parseDshWebConfigDocument({ version: 1, publicUrl: 'https://nas.example.test/x', tls: true, trustedHosts: 'nas.local', trustedHostsExplicit: true })
-    expect(parsed.document).toEqual({ version: 1, publicUrl: 'https://nas.example.test/x/', tls: true, trustedHosts: 'nas.local', trustedHostsExplicit: true })
+    expect(parsed.document).toEqual({ version: 1, publicUrl: 'https://nas.example.test/x', tls: true, trustedHosts: 'nas.local', trustedHostsExplicit: true })
+    const legacySlash = parseDshWebConfigDocument({ version: 1, publicUrl: 'https://nas.example.test/x/' })
+    expect(legacySlash.document.publicUrl).toBe('https://nas.example.test/x/')
     const bad = parseDshWebConfigDocument({ version: 1, publicUrl: 'javascript:alert(1)' })
     expect(bad.document.publicUrl).toBeUndefined()
     expect(bad.warnings.join('\n')).toContain('对外访问地址')
@@ -278,7 +284,7 @@ describe('FNOS-070 控制逻辑：TLS 保存、关闭与回滚', () => {
     expect(webProcess.calls).toHaveLength(1)
     const args = webProcess.calls[0]?.args ?? []
     expect(args).toContain('--public-url')
-    expect(args).toContain('https://nas.example.test/ui/')
+    expect(args).toContain('https://nas.example.test/ui')
     expect(args).toContain('--tls-cert')
     expect(args).toContain(tlsPaths.certPath)
     expect(args).toContain('--tls-key')
@@ -287,7 +293,7 @@ describe('FNOS-070 控制逻辑：TLS 保存、关闭与回滚', () => {
     expect((await stat(tlsPaths.keyPath)).mode & 0o777).toBe(0o600)
     const raw = JSON.parse(await readFile(paths.configPath, 'utf8')) as Record<string, unknown>
     expect(raw.tls).toBe(true)
-    expect(raw.publicUrl).toBe('https://nas.example.test/ui/')
+    expect(raw.publicUrl).toBe('https://nas.example.test/ui')
     expect(JSON.stringify(raw)).not.toContain('BEGIN')
 
     // 仅开关实体：沿用已托管证书不重新上传

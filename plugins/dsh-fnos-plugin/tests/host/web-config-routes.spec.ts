@@ -454,6 +454,25 @@ describe('FNOS-076 web-config through gateway control socket', () => {
     expect(saved.json.editable).toBe(true)
     expect(JSON.parse(await import('node:fs/promises').then(fs => fs.readFile(configPath, 'utf8'))).webHost).toBe('10.0.0.5')
 
+    // FNOS-076-11：对外访问地址不强制尾斜杠，保存后原样落盘并回显。
+    const savedPublicUrl = await request(port, 'POST', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE, {
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ publicUrl: 'https://deepseek-xiaomi.tnnevol.cn' }),
+    })
+    expect(savedPublicUrl.status).toBe(200)
+    expect((savedPublicUrl.json.resolved as Record<string, unknown>).publicUrl).toBe('https://deepseek-xiaomi.tnnevol.cn')
+    const storedPublicUrl = JSON.parse(await readFile(configPath, 'utf8')) as Record<string, unknown>
+    expect(storedPublicUrl.publicUrl).toBe('https://deepseek-xiaomi.tnnevol.cn')
+    const withSlash = await request(port, 'POST', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE, {
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ publicUrl: 'https://deepseek-xiaomi.tnnevol.cn/' }),
+    })
+    expect(withSlash.status).toBe(200)
+    expect((withSlash.json.resolved as Record<string, unknown>).publicUrl).toBe('https://deepseek-xiaomi.tnnevol.cn/')
+    const reread = await request(port, 'GET', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE)
+    expect(reread.status).toBe(200)
+    expect((reread.json.resolved as Record<string, unknown>).publicUrl).toBe('https://deepseek-xiaomi.tnnevol.cn/')
+
     const tooLarge = await request(port, 'POST', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE, {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ padding: 'x'.repeat(513 * 1024) }),

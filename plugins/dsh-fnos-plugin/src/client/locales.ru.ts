@@ -340,7 +340,6 @@ export const ru: { [Key in FnosLocaleKey]: string } = {
   webConfigFieldPortHint: "1–65535.",
   webConfigFieldTrusted: "Доверенные адреса доступа",
   webConfigFieldTrustedHint: "Comma-separated host or host:port. No scheme or path.",
-  webConfigSourceConfig: "Настройка меню",
   webConfigSourceEnv: "Значение по умолчанию из среды",
   webConfigSourceDefault: "Встроенное значение по умолчанию",
   webConfigSourceRuntime: 'Текущее значение',

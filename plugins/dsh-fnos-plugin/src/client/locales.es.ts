@@ -341,7 +341,6 @@ export const es: { [Key in FnosLocaleKey]: string } = {
   webConfigFieldPortHint: "1–65535.",
   webConfigFieldTrusted: "Direcciones de acceso de confianza",
   webConfigFieldTrustedHint: "Comma-separated host or host:port. No scheme or path.",
-  webConfigSourceConfig: "Ajuste del menú",
   webConfigSourceEnv: "Valor por defecto del entorno",
   webConfigSourceDefault: "Valor por defecto integrado",
   webConfigSourceRuntime: 'Valor en ejecución',

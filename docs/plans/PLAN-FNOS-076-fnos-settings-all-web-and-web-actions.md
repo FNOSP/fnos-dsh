@@ -1,12 +1,12 @@
 ---
 id: PLAN-FNOS-076
 title: PLAN-FNOS-076 全 Web 刷新重启、授权与 Web 参数全环境可见
-description: "在客户端按 DSH 运行时与统一环境判据放开刷新/重启与自定义菜单，新增宿主 Web 参数代理与只读快照，授权管理按钮仅网关显示且独立页用 buildAppAuthUrl + openURL 新标签页授权；移除安装回调与 helper 的 @tnnevol/* 清理并收敛清单内 file: spec；补齐选择器详情与测试文档；10.1.18 patch 统一选择器命名「文件与文件夹」、只选文件禁用样式与非网关右键；10.1.20 非网关直连保存 Web 参数改为宿主先受理、网关后台执行、页面轮询最终结果。"
+description: "在客户端按 DSH 运行时与统一环境判据放开刷新/重启与自定义菜单，新增宿主 Web 参数代理与只读快照，授权管理按钮仅网关显示且独立页用 buildAppAuthUrl + openURL 新标签页授权；移除安装回调与 helper 的 @tnnevol/* 清理并收敛清单内 file: spec；补齐选择器详情与测试文档；10.1.18 patch 统一选择器命名「文件与文件夹」、只选文件禁用样式与非网关右键；10.1.20 非网关直连保存 Web 参数改为宿主先受理、网关后台执行、页面轮询最终结果；10.1.21 去掉「菜单配置」来源文案，对外访问地址不再自动补尾斜杠、按输入原样保存与回显。"
 requirement: /requirements/FNOS-076-fnos-settings-all-web-and-web-actions
 status: in-progress
 owner: tnnevol
 planDate: 2026-12-21
-targetVersion: 10.1.20
+targetVersion: 10.1.21
 lastVerified: 2026-12-22
 ---
 
@@ -17,7 +17,7 @@ lastVerified: 2026-12-22
 | 计划编号 | PLAN-FNOS-076 |
 | 计划日期 | 2026-12-21 |
 | 对应需求 | [FNOS-076](/requirements/FNOS-076-fnos-settings-all-web-and-web-actions) |
-| 计划状态 | 真机复核修复中（10.1.12 已在真实 NAS 部署；10.1.13 修复右键遮挡与 Tooltip 折行；10.1.17 修复主题缓存回摆；10.1.18 统一选择器命名、文件过滤与禁用样式并完成真实 NAS iframe 复验；10.1.19 去掉 keep、持久化来源、完整托管路径与再次替换已在真实 NAS 升级复验；10.1.20 修复非网关直连保存被重启断流误报 404，改为受理后轮询最终结果，待真机复验；NAS 实际选文件替换与非网关直连页面待补验） |
+| 计划状态 | 真机复核修复中（10.1.12 已在真实 NAS 部署；10.1.13 修复右键遮挡与 Tooltip 折行；10.1.17 修复主题缓存回摆；10.1.18 统一选择器命名、文件过滤与禁用样式并完成真实 NAS iframe 复验；10.1.19 去掉 keep、持久化来源、完整托管路径与再次替换已在真实 NAS 升级复验；10.1.20 修复非网关直连保存被重启断流误报 404，改为受理后轮询最终结果；10.1.21 去掉「菜单配置」来源文案并让对外访问地址按输入原样保存（不自动补尾斜杠），待真机复验；NAS 实际选文件替换与非网关直连页面待补验） |
 
 ## 计划目标
 
@@ -91,6 +91,12 @@ lastVerified: 2026-12-22
 - **客户端（`web-config-client.ts`、`WebRuntimeCard.tsx`）**：`saveDshWebConfig` 识别 `202 { accepted:true, operationId }` 后进入轮询（可注入定时器、轮询间隔与总超时以便测试，默认间隔约 600–1000ms、总时限覆盖网关 120 秒健康检查并留余量，如 150 秒；每轮请求设超时）。轮询 GET 同源代理 `/plugins/dsh-fnos/web-config?operation=<encoded>`（带 `cache:'no-store'`、`credentials:'same-origin'`、`accept:'application/json'`，可带 `x-requested-with:'fetch'`）；期间网络错误、404（旧实例/反代短暂）、502/503、HTML/非 JSON 或 `pending` 继续，直到 `succeeded`（校验快照后返回）或 `failed`（抛 `DshWebConfigSaveError`，422 带回滚快照与字段）。超时抛 `DshWebConfigSaveError(504, 'web-config-save-timeout', 可读消息)` 或等价错误，不假成功。卡片在等待期间保持保存按钮 loading/禁用其他操作；收到成功快照后 `applySnapshot` 并 Toast 已保存；422/400 按既有文案展示并回填快照。同步成功/失败响应行为不变。
 - **测试**：网关新增异步控制单测：管理员/缺标记 403、非法 JSON 400、先 202 后后台成功（含 `restarted:true` 与快照）、后台校验 400 字段错误、后台 422 回滚快照、未知 id 404、操作表有界淘汰；保留同步契约测试。宿主新增：POST 有网关时先返回 202 且不等待网关保存响应（桩延迟/永不回包）、响应发出后才收到网关异步保存请求（带管理员标记）、查询 `?operation=` 转发与本地失败记录、未知 operation 400、GET 无 operation 仍读快照；真实套接字集成测试验证旧宿主式请求在被网关停止前已收到 202（或至少宿主先写响应）。客户端新增：202→轮询 pending→succeeded 返回快照；轮询期间模拟 404/502/HTML/网络错误仍成功；failed 422 带快照抛错；400 字段错误；超时抛可读错误不假成功；同步 200/4xx 既有用例保持。卡片静态契约允许新文案/状态。
 
+### 10. Web 参数来源文案与对外访问地址保留输入（FNOS-076-11，10.1.21）
+
+- **去掉「菜单配置」来源标签**：`WebRuntimeCard` 不再为 `sources.* === 'config'` 渲染来源标签与「菜单配置」文案（`sourceTag` 对 `config` 返回 `null`），保留 `env`/`default`/`runtime` 的来源标签；九语言移除 `webConfigSourceConfig` 键，其余三个来源键与只读提示保留；字段标签仅显示字段名。
+- **对外访问地址原样保存**：`parseDshWebPublicUrl` 仍校验绝对 http(s)、无空白/控制字符、无 query/fragment/凭据与主机名，但不再追加尾 `/` 并原样返回输入文本；`validateDshWebConfigInput`/`parseDshWebConfigDocument`/`resolveDshWebConfigFromFiles` 与 `writeDshWebConfigFile` 原样落盘和回显 `publicUrl`，`buildDshWebArgs` 原样传给 `--public-url`。说明：上游 DSH 0.3.0-rc.2 启动解析时仍会将内部公布地址规范化为尾斜杠，本仓库不写回用户配置，界面与 `dsh-web.json` 保留用户填写形式。
+- **测试**：网关 `dsh-web-tls.spec.ts` 更新 publicUrl 规则/校验/解析/保存与回滚断言（无尾斜杠保留、带尾斜杠保留）；宿主 `web-config-routes.spec.ts` 本地保存 `publicUrl` 无尾斜杠后落盘/回读均原样、带斜杠亦正常；客户端 `web-runtime-card.spec.ts` 静态契约断言不再引用 `webConfigSourceConfig`，九语言无「菜单配置」文案。
+
 ## 影响范围分析
 
 | 文件 | 变更 |
@@ -139,6 +145,7 @@ flowchart LR
 | PLAN-FNOS-076-T07 | 全部 / AC-07 | 补齐需求/计划/测试文档、索引/sidebar、插件文档与应用说明；按流程版本与构建；包级全量检查 | T01–T06 | 插件/网关全量单测、typecheck、build、`git diff --check`、`pnpm run version -- patch --yes` | 已完成（10.1.18 版本与真机复验见 validation 记录） |
 | PLAN-FNOS-076-T08 | FNOS-076-09 / AC-07 | 去掉 keep 来源；`tlsSource` 持久化/恢复与契约同步；`tlsManaged` 快照路径；客户端语义化展示与可替换保存；九语言清理；文档与测试 | T06 | 插件/网关全量单测、typecheck、插件与网关 build、`git diff --check`；真实 NAS 待升级复验 | 已完成（包级与真实 NAS 升级复验；见 validation 10.1.19） |
 | PLAN-FNOS-076-T09 | FNOS-076-10 / AC-09 | 网关异步保存与操作状态查询、宿主先 202 后触发并代理状态、客户端轮询成功/失败/超时；回归测试与文档 | T08 | 插件/网关全量单测（含真实进程回归）、typecheck、插件/网关 build、`git diff --check`；真实 NAS 待升级复验 | 包级完成，真机待复验 |
+| PLAN-FNOS-076-T10 | FNOS-076-11 / AC-10 | 去掉「菜单配置」来源标签与九语言键；`publicUrl` 保留输入不自动补 `/`；更新网关/宿主/客户端测试与文档 | T09 | 插件/网关全量单测、typecheck、插件/网关 build、`git diff --check`、本地 x86 FPK；真实 NAS 待升级复验 | 进行中 |
 
 ## 验证层次与环境
 
@@ -165,3 +172,4 @@ flowchart LR
 | 2026-12-22 | `FnosAuthorizedPicker` 中文名定为「飞牛授权picker组件」，所有场景统一显示「文件与文件夹」；新增纯函数 `applyPickerSelection` 过滤只选文件夹时的文件；禁用光标仅落到条目文字、不落到展开图标；非网关右键可用且复制走共享回退。 |
 | 2026-12-22 | 10.1.19：去掉「沿用已安装的证书」；`dsh-web.json` 持久化 `tlsSource`（upload/nas）并恢复；已有材料可只保存来源或成对替换；快照新增 `tlsManaged`，上传后立即展示完整 NAS 托管语义路径；补网关/宿主/客户端用例。 |
 | 2026-12-22 | 10.1.20：非网关直连保存 Web 参数因旧宿主同步等待网关重启响应而断流误报 404；新增网关异步保存与操作状态查询，宿主先 202 后触发并代理状态，客户端轮询最终结果并容忍重启期瞬断；保留同步保存、管理员校验与 422 回滚。 |
+| 2026-12-22 | 10.1.21：按用户截图反馈去掉 Web 参数卡片的「菜单配置」来源标签及九语言键；`publicUrl` 不再自动补尾斜杠，校验、保存、读取与回显原样保留用户输入（含无 `/` 与带 `/`）。 |

@@ -341,7 +341,6 @@ export const de: { [Key in FnosLocaleKey]: string } = {
   webConfigFieldPortHint: "1–65535.",
   webConfigFieldTrusted: "Vertrauenswürdige Zugriffsadressen",
   webConfigFieldTrustedHint: "Kommagetrennt: Host oder Host:Port, ohne Schema/Pfad.",
-  webConfigSourceConfig: "Menüeinstellung",
   webConfigSourceEnv: "Umgebungsstandardwert",
   webConfigSourceDefault: "Eingebauter Standardwert",
   webConfigSourceRuntime: "Laufzeitsystemwert",

@@ -349,7 +349,6 @@ export const ja: { [Key in FnosLocaleKey]: string } = {
   webConfigFieldPortHint: "1〜65535。",
   webConfigFieldTrusted: "信頼するアクセス先",
   webConfigFieldTrustedHint: "カンマ区切りの host または host:port。スキーム・パスなし。",
-  webConfigSourceConfig: "メニュー設定",
   webConfigSourceEnv: "環境変数の既定値",
   webConfigSourceDefault: "組み込みの既定値",
   webConfigSourceRuntime: '実行時の値',

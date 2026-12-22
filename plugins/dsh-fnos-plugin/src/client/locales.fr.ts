@@ -341,7 +341,6 @@ export const fr: { [Key in FnosLocaleKey]: string } = {
   webConfigFieldPortHint: "1–65535.",
   webConfigFieldTrusted: "Adresses d'accès approuvées",
   webConfigFieldTrustedHint: "Comma-separated host or host:port. No scheme or path.",
-  webConfigSourceConfig: "Paramètre du menu",
   webConfigSourceEnv: "Valeur par défaut d’environnement",
   webConfigSourceDefault: "Valeur par défaut intégrée",
   webConfigSourceRuntime: 'Valeur d’exécution',

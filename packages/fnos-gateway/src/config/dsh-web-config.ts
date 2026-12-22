@@ -235,11 +235,12 @@ export function formatTrustedAuthority(address: string): string {
 }
 
 /**
- * 校验并规范化对外访问地址（`--public-url`），规则与上游 `dsh-web-app/src/public-url.ts` 一致：
+ * 校验对外访问地址（`--public-url`），规则与上游校验一致但保留用户输入：
  * - 不能含 ASCII 空白或控制字符；
  * - 必须是绝对 http(s) URL；
  * - 不能带 `?query` 或 `#fragment`、不能带凭据；
- * - 路径自动补尾 `/`；只影响公布链接，不授予信任。
+ * - 路径不自动补尾 `/`，保存与回显原样保留用户输入；只影响公布链接，不授予信任。
+ *   上游 `dsh web` 启动时会按自己的规则规范化它内部使用的公布地址，本仓库不写回用户配置。
  */
 export function parseDshWebPublicUrl(value: string): { ok: true, value: string } | { ok: false, message: string } {
   for (let index = 0; index < value.length; index += 1) {
@@ -261,8 +262,7 @@ export function parseDshWebPublicUrl(value: string): { ok: true, value: string }
   if (url.protocol !== 'http:' && url.protocol !== 'https:' || url.hostname === '') {
     return { ok: false, message: '对外访问地址不是合法的 http(s) URL' }
   }
-  if (!url.pathname.endsWith('/')) url.pathname += '/'
-  return { ok: true, value: url.href }
+  return { ok: true, value }
 }
 
 /** 解析安装/升级写入的 `KEY=VALUE` 文本；只认四个约定键与代际标记，忽略空行与注释。 */
