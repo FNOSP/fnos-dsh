@@ -78,6 +78,22 @@ describe('fnOS theme persistence', () => {
     await settle()
   })
 
+  it('re-evaluates the latest target after an in-flight write settles', async () => {
+    let resolve!: () => void
+    const host = makeScope({ value: { systemTheme: 'light' }, revision: 10 })
+    host.unset.mockImplementation(() => new Promise<boolean>(done => { resolve = () => done(true) }))
+    const persistence = createThemePersistence(host.scope)
+
+    persistence.sync('light', null)
+    expect(host.unset).toHaveBeenCalledTimes(1)
+    // 写入在途时 fnOS 主题变化：不能因为 pending 直接丢弃新目标。
+    persistence.sync('system', 'dark')
+    expect(host.set).not.toHaveBeenCalled()
+    resolve()
+    await settle()
+    expect(host.set).toHaveBeenCalledWith('systemTheme', 'dark')
+  })
+
   it('does not resend after a request resolves before the snapshot updates', async () => {
     let resolve!: () => void
     const host = makeScope()
@@ -113,54 +129,56 @@ describe('fnOS theme persistence', () => {
   })
 
   /**
-   * 宿主「接受但未收敛」：unset 返回 true，revision 不前进或视图仍返回原值。
-   * 旧实现每轮都重发；新实现以 revision 收敛为依据，不重发。
+   * 宿主接受写入并推进 revision，但视图在两层配置之间回摆：unset 后 describe
+   * 时而出 systemTheme、时而不出（10.1.16 真机每 3–4 秒重发一次 unset 的根因）。
+   * 同一目标值在本会话内只能写一次，revision 增长不能放行重发。
    */
-  it('does not resend when the host accepts but the snapshot never converges', async () => {
+  it('does not resend when the host advances revision but the snapshot flaps (10.1.16 regression)', async () => {
     const host = makeScope({ value: { systemTheme: 'light' }, revision: 10 })
     const persistence = createThemePersistence(host.scope)
 
     persistence.sync('light', null)
     await settle()
-    // 通知 10 次，revision 始终停在同一值（宿主未真正落盘）
+    // 模拟真机：每次 describe revision 都涨，systemTheme 在「无」与「light」之间回摆。
     for (let round = 0; round < 10; round++) {
+      host.publish(round % 2 === 0 ? {} : { systemTheme: 'light' }, 11 + round)
       persistence.sync('light', null)
       await settle()
     }
     expect(host.unset).toHaveBeenCalledTimes(1)
   })
 
-  it('allows a new write once the host revision advances', async () => {
+  it('allows a new write once the target actually changes', async () => {
     vi.useFakeTimers()
     try {
       const host = makeScope({ value: { systemTheme: 'light' }, revision: 10 })
       const persistence = createThemePersistence(host.scope)
 
+      // 用户切到显式主题：清缓存写一次。
       persistence.sync('light', null)
       await vi.advanceTimersByTimeAsync(0)
-      // 宿主推进 revision：说明上一次写入已生效，允许新的目标写入
-      host.publish({ systemTheme: 'light' }, 11)
+      expect(host.unset).toHaveBeenCalledTimes(1)
+
+      // fnOS 主题真实变化：unset 之后缓存又回摆成 light，仍需把新目标 dark 写进去。
+      host.publish({ systemTheme: 'light' }, 12)
+      persistence.sync('system', 'dark')
+      expect(host.set).toHaveBeenCalledWith('systemTheme', 'dark')
+      await vi.advanceTimersByTimeAsync(0)
+
+      // 快照回摆（缓存又变空）但目标仍是 dark：同一目标不重发。
+      host.publish({}, 14)
       vi.setSystemTime(Date.now() + 2_000)
       persistence.sync('system', 'dark')
+      expect(host.set).toHaveBeenCalledTimes(1)
 
-      expect(host.set).toHaveBeenCalledWith('systemTheme', 'dark')
+      // fnOS 主题继续变化：dark → light 是新的目标值。
+      host.publish({ systemTheme: 'dark' }, 16)
+      vi.setSystemTime(Date.now() + 4_000)
+      persistence.sync('system', 'light')
+      expect(host.set).toHaveBeenLastCalledWith('systemTheme', 'light')
     } finally {
       vi.useRealTimers()
     }
-  })
-
-  it('keeps the cache updateable when the fnOS theme really changes', async () => {
-    const host = makeScope({ value: { systemTheme: 'light' }, revision: 10 })
-    const persistence = createThemePersistence(host.scope)
-
-    persistence.sync('system', 'light')
-    await settle()
-    expect(host.set).not.toHaveBeenCalled() // 已是目标值
-
-    // 主题真实变化：必须写入
-    persistence.sync('system', 'dark')
-    expect(host.set).toHaveBeenCalledWith('systemTheme', 'dark')
-    await settle()
   })
 
   it('does not block a different field when one is unwritable', async () => {
