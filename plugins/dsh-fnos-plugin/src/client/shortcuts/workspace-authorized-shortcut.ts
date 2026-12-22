@@ -9,6 +9,7 @@ import {
 import { FnosAuthorizedPicker } from '../../components/FnosAuthorizedPicker.tsx'
 import { FnosMonoLogo } from '../../components/FnosLogo.tsx'
 import type { FnosLocaleKey } from '../locales.ts'
+import { WORKSPACE_PICKER_Z_INDEX } from '../picker-layers.ts'
 
 type Translate = (key: FnosLocaleKey) => string
 
@@ -121,6 +122,7 @@ interface AuthorizedDirectoryPickerProps {
  */
 function AuthorizedDirectoryPicker({ dialog, t }: AuthorizedDirectoryPickerProps) {
   const [open, setOpen] = useState(false)
+  const [floatingOpen, setFloatingOpen] = useState(false)
   const [position, setPosition] = useState<{ left: number, top: number }>({ left: 0, top: 0 })
   const buttonRef = useRef<HTMLSpanElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -151,12 +153,17 @@ function AuthorizedDirectoryPicker({ dialog, t }: AuthorizedDirectoryPickerProps
   }, [open, updatePosition])
 
   // 浮层打开期间：点击浮层/按钮之外或按 Esc 关闭。
+  // 右键菜单、新建/重命名弹框、删除确认与 Tooltip 都经 Portal 挂在 body 直下，
+  // 不在 panelRef 子树里；不豁免的话，点菜单项的 pointerdown 会先把整个选择器
+  // 关掉（菜单随之卸载），表现为「右键菜单点不了」。floatingOpen 由通用选择器通过
+  // onFloatingChange 报告，选择器类名再做一次兜底。
   useEffect(() => {
-    if (!open) return
+    if (!open || floatingOpen) return
     const onPointerDown = (event: PointerEvent): void => {
       if (!(event.target instanceof Node)) return
       if (panelRef.current?.contains(event.target) === true) return
       if (buttonRef.current?.contains(event.target) === true) return
+      if (event.target instanceof Element && event.target.closest('.dsh-fnos-path-context-menu, .dsh-fnos-create-dialog, .semi-popconfirm, .semi-popconfirm-popover, .semi-modal-wrap, .semi-tooltip-wrapper') !== null) return
       setOpen(false)
     }
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -168,7 +175,7 @@ function AuthorizedDirectoryPicker({ dialog, t }: AuthorizedDirectoryPickerProps
       document.removeEventListener('pointerdown', onPointerDown, true)
       document.removeEventListener('keydown', onKeyDown)
     }
-  }, [open])
+  }, [open, floatingOpen])
 
   const button = createElement(
     IconButton,
@@ -200,7 +207,7 @@ function AuthorizedDirectoryPicker({ dialog, t }: AuthorizedDirectoryPickerProps
           position: 'fixed',
           left: position.left,
           top: position.top,
-          zIndex: 10000,
+          zIndex: WORKSPACE_PICKER_Z_INDEX,
           width: '320px',
           maxWidth: 'calc(100vw - 16px)',
           maxHeight: 'min(360px, calc(100vh - 16px))',
@@ -225,6 +232,7 @@ function AuthorizedDirectoryPicker({ dialog, t }: AuthorizedDirectoryPickerProps
         selectionType: 'folder',
         showAuthorizeButton: true,
         allowContextMenu: true,
+        onFloatingChange: setFloatingOpen,
         onSelect: (selection: { path: string }) => {
           setOpen(false)
           fillAfterOpening(dialog, selection.path)

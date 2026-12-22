@@ -471,7 +471,7 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
                     )}
                     {/* 选择/上传后在按钮右侧显示文件路径；NAS 显示语义化路径，过长省略并悬停看全称。 */}
                     {selectedFile === undefined ? null : (
-                      <DshTooltip content={selectedFile.path}>
+                      <DshTooltip content={selectedFile.path} className="dsh-fnos-webconfig-path-tip">
                         <span className="dsh-fnos-webconfig-file-path">{selectedFile.path}</span>
                       </DshTooltip>
                     )}

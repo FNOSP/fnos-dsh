@@ -58,9 +58,29 @@ describe('工作区快捷入口复用独立授权目录选择器（FNOS-072）',
     expect(SHORTCUT).toContain('event.preventDefault()')
   })
 
+  it('工作区选择器浮层的层级高于官方弹框，右键菜单等 Portal 子层又高于选择器', () => {
+    expect(SHORTCUT).toContain('zIndex: WORKSPACE_PICKER_Z_INDEX')
+    expect(SHORTCUT).not.toContain('zIndex: 10000')
+    const layers = readFileSync(new URL('../../src/client/picker-layers.ts', import.meta.url), 'utf8')
+    expect(layers).toContain('WORKSPACE_PICKER_Z_INDEX = 10000')
+    // 右键菜单、Modal、Popconfirm、Tooltip 必须严格递增，才能压住工作区选择器。
+    const values = ['WORKSPACE_PICKER_Z_INDEX = 10000', '+ 10', '+ 20', '+ 30', '+ 40']
+    let last = -1
+    for (const token of values) { const i = layers.indexOf(token); expect(i).toBeGreaterThan(last); last = i }
+  })
+
+  it('工作区浮层的外点关闭豁免 Portal 出来的菜单/弹框，并由 onFloatingChange 让路', () => {
+    expect(SHORTCUT).toContain('onFloatingChange: setFloatingOpen')
+    expect(SHORTCUT).toMatch(/if \(!open \|\| floatingOpen\) return/u)
+    expect(SHORTCUT).toContain('.dsh-fnos-path-context-menu')
+    expect(SHORTCUT).toContain('.dsh-fnos-create-dialog')
+    expect(SHORTCUT).toContain('.semi-popconfirm')
+    expect(SHORTCUT).toContain('.semi-modal-wrap')
+  })
+
   it('省略与气泡仍由 Semi Typography 的 ellipsis 承载，不手写宽度判断', () => {
     expect(PICKER).toContain('Typography.Text')
-    expect(PICKER).toContain('ellipsis={{ showTooltip: true, rows: 1 }}')
+    expect(PICKER).toContain('ellipsis={{ showTooltip: { opts: { zIndex: PICKER_TOOLTIP_Z_INDEX } }, rows: 1 }}')
     expect(SHORTCUT_CODE).not.toContain('scrollWidth')
     expect(SHORTCUT_CODE).not.toContain('setVisible')
     expect(SHORTCUT_CODE).not.toContain("trigger: 'custom'")

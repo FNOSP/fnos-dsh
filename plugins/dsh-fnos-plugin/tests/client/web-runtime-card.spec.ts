@@ -374,7 +374,8 @@ describe('FNOS-072 选择器组件、工作区入口与 Docker 可信地址过�
     expect(WORKSPACE).toContain('createPortal')
     expect(WORKSPACE).toContain('onMouseDown')
     expect(WORKSPACE).toContain('event.preventDefault()')
-    expect(WORKSPACE).toContain('zIndex: 10000')
+    expect(WORKSPACE).toContain('zIndex: WORKSPACE_PICKER_Z_INDEX')
+    expect(WORKSPACE).toContain('onFloatingChange: setFloatingOpen')
     expect(WORKSPACE).not.toContain('DshDropdown')
     expect(WORKSPACE).not.toContain('DshTypography')
     expect(WORKSPACE).not.toContain('installSemiDshTheme')
@@ -468,6 +469,13 @@ describe('FNOS-076 Web 参数全环境读取与只读提示', () => {
     for (const cls of ['dsh-fnos-webconfig-file-path', 'dsh-fnos-webconfig-readonly']) {
       expect(SCSS, cls).toContain(`.${cls}`)
     }
+    // 路径 Tooltip 单行展示：专用类 + nowrap，不沿用 Semi 默认 240px 折行。
+    expect(CARD).toContain('className="dsh-fnos-webconfig-path-tip"')
+    expect(SCSS).toContain('.semi-tooltip-wrapper.dsh-fnos-webconfig-path-tip')
+    const tip = /\.semi-tooltip-wrapper\.dsh-fnos-webconfig-path-tip \{([^}]*)\}/u.exec(SCSS)?.[1] ?? ''
+    expect(tip).toMatch(/white-space:\s*nowrap;/u)
+    expect(tip).toMatch(/max-width:\s*calc\(100vw - 24px\);/u)
+    expect(tip).toMatch(/overflow-wrap:\s*normal;/u)
     // 嵌套在弹框内的证据选择器去掉外层阴影与标题栏。
     expect(CARD).toContain('hideShadow')
     expect(CARD).toContain('hideHeader')

@@ -250,7 +250,20 @@ describe('FNOS-034 面板可新建文件夹与文件', () => {
     // Semi Dropdown 的定位依赖锚点 rect 与容器坐标系，喂零尺寸锚点会被算到
     // 面板角落；custom 触发下它也不注册外部点击关闭。两点都必须自己接管。
     expect(GENERIC).toContain('dsh-fnos-path-context-menu')
-    expect(GENERIC).toContain('style={{ left: contextMenu.x, top: contextMenu.y }}')
+    expect(GENERIC).toContain('style={{ left: contextMenu.x, top: contextMenu.y, zIndex: PICKER_CONTEXT_MENU_Z_INDEX }}')
+    // 右键菜单层级必须高于宿主选择器浮层（工作区入口 10000），否则 DOM 有菜单也会被面板盖住。
+    expect(GENERIC).toContain('import {\n  PICKER_CONTEXT_MENU_Z_INDEX,')
+    expect(GENERIC).toContain('PICKER_TOOLTIP_Z_INDEX')
+    const layers = read('../../src/client/picker-layers.ts')
+    expect(layers).toContain('WORKSPACE_PICKER_Z_INDEX = 10000')
+    expect(layers).toContain('PICKER_CONTEXT_MENU_Z_INDEX = WORKSPACE_PICKER_Z_INDEX + 10')
+    expect(layers).toContain('PICKER_MODAL_Z_INDEX = WORKSPACE_PICKER_Z_INDEX + 20')
+    expect(layers).toContain('PICKER_POPCONFIRM_Z_INDEX = WORKSPACE_PICKER_Z_INDEX + 30')
+    expect(layers).toContain('PICKER_TOOLTIP_Z_INDEX = WORKSPACE_PICKER_Z_INDEX + 40')
+    // 新建/重命名弹框与删除确认也在 body 直下，同样抬到工作区浮层之上。
+    expect(GENERIC).toContain('zIndex={PICKER_MODAL_Z_INDEX}')
+    expect(GENERIC).toContain('zIndex={PICKER_POPCONFIRM_Z_INDEX}')
+    expect(GENERIC).toContain('zIndex={PICKER_TOOLTIP_Z_INDEX}')
     expect(ruleBody('.dsh-fnos-path-context-menu')).toMatch(/position:\s*fixed;/u)
   })
 
@@ -564,7 +577,7 @@ describe('FNOS-034 气泡提示只在文本被省略时出现', () => {
     // 不再手写 scrollWidth 判定：Typography 内部用 isOverflowed 判断，
     // 只有真正溢出时才挂 tooltip（`noExpandText && overflowed && showTooltip`）。
     expect(GENERIC).toContain('Typography.Text')
-    expect(GENERIC).toContain('ellipsis={{ showTooltip: true, rows: 1 }}')
+    expect(GENERIC).toContain('ellipsis={{ showTooltip: { opts: { zIndex: PICKER_TOOLTIP_Z_INDEX } }, rows: 1 }}')
   })
 
   it('不再自己量 scrollWidth，也不手写 Tooltip 分支', () => {

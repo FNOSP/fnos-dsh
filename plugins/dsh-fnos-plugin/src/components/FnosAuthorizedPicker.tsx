@@ -43,6 +43,12 @@ import { pickAuthorizedDirectory } from '../client/services/authorized-directory
 import { isFnosGatewayEnvironment, showsFnosFileManagerEntry } from '../client/services/environment.ts'
 import { useFnosEnvironment } from '../client/services/use-fnos-environment.ts'
 import { openFnosEntry } from '../client/services/file-opener.ts'
+import {
+  PICKER_CONTEXT_MENU_Z_INDEX,
+  PICKER_MODAL_Z_INDEX,
+  PICKER_POPCONFIRM_Z_INDEX,
+  PICKER_TOOLTIP_Z_INDEX,
+} from '../client/picker-layers.ts'
 import { createTrimApp } from '../client/services/sdk.ts'
 import { FnosEmptyIllustration } from './FnosEmptyIllustration.tsx'
 import { displayName, selectedPaths, toTreeNode, updateChildren, type PickerTreeNode } from '../client/input-references/picker-tree.ts'
@@ -143,7 +149,7 @@ function nodeLabel(entry: AuthorizedEntry, showFullPath = false): ReactNode {
       <Icon size="small" />
       <Typography.Text
         className="dsh-fnos-tree-node-label-text"
-        ellipsis={{ showTooltip: true, rows: 1 }}
+        ellipsis={{ showTooltip: { opts: { zIndex: PICKER_TOOLTIP_Z_INDEX } }, rows: 1 }}
       >
         {name}
       </Typography.Text>
@@ -744,7 +750,7 @@ export function FnosAuthorizedPicker({
           NAS Web 独立页用 `openURL` 在新标签页打开系统授权页；非网关隐藏。
         */}
         {showAuthorizeButton && canManageDirectories ? (
-          <Tooltip content={t('authorizeNewDirectory')}>
+          <Tooltip content={t('authorizeNewDirectory')} zIndex={PICKER_TOOLTIP_Z_INDEX}>
             <button
               type="button"
               className="dsh-fnos-path-panel-new"
@@ -809,7 +815,7 @@ export function FnosAuthorizedPicker({
         <div
           ref={menuRef}
           className="dsh-fnos-path-context-menu"
-          style={{ left: contextMenu.x, top: contextMenu.y }}
+          style={{ left: contextMenu.x, top: contextMenu.y, zIndex: PICKER_CONTEXT_MENU_Z_INDEX }}
           role="menu"
           aria-label={t('createFolder')}
         >
@@ -872,6 +878,7 @@ export function FnosAuthorizedPicker({
           {contextMenu.removable ? (
           <Popconfirm
             icon={null}
+            zIndex={PICKER_POPCONFIRM_Z_INDEX}
             title={t('deleteDialogTitle')}
             content={deleteConfirmContent}
             okText={t('deleteDialogConfirm')}
@@ -897,6 +904,7 @@ export function FnosAuthorizedPicker({
       <Modal
         title={createTarget?.kind === 'file' ? t('createDialogFileTitle') : t('createDialogTitle')}
         visible={createTarget !== undefined}
+        zIndex={PICKER_MODAL_Z_INDEX}
         onCancel={() => { setCreateTarget(undefined) }}
         onOk={() => { void submitCreate() }}
         okText={t('createDialogConfirm')}
@@ -928,6 +936,7 @@ export function FnosAuthorizedPicker({
       <Modal
         title={t('renameDialogTitle')}
         visible={renameTarget !== undefined}
+        zIndex={PICKER_MODAL_Z_INDEX}
         onCancel={() => { setRenameTarget(undefined) }}
         onOk={() => { void submitRename() }}
         okText={t('createDialogConfirm')}

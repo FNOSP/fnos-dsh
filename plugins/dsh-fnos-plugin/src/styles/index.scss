@@ -5301,6 +5301,19 @@ body[theme-mode='dark'] .dsh-fnos-loganchor {
   line-height: 18px;
 }
 
+/* 路径 Tooltip：单行展示完整路径，不折行。Semi 默认 max-width 240px 且允许
+   break-word，长路径会被折成两三行；这里用专用类放宽到视口宽并在极端情况下
+   才省略，正常路径始终一行显示。 */
+.semi-tooltip-wrapper.dsh-fnos-webconfig-path-tip {
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
 .dsh-fnos-webconfig-tls-warn {
   color: var(--dsw-alias-state-warning-primary);
 }

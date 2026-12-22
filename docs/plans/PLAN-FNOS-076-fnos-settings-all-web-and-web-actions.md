@@ -6,8 +6,8 @@ requirement: /requirements/FNOS-076-fnos-settings-all-web-and-web-actions
 status: in-progress
 owner: tnnevol
 planDate: 2026-12-21
-targetVersion: 10.1.12
-lastVerified: 2026-12-21
+targetVersion: 10.1.13
+lastVerified: 2026-12-22
 ---
 
 # PLAN-FNOS-076 全 Web 刷新重启、授权与 Web 参数全环境可见
@@ -17,7 +17,7 @@ lastVerified: 2026-12-21
 | 计划编号 | PLAN-FNOS-076 |
 | 计划日期 | 2026-12-21 |
 | 对应需求 | [FNOS-076](/requirements/FNOS-076-fnos-settings-all-web-and-web-actions) |
-| 计划状态 | 实施完成待部署验收（包级测试与构建通过；版本 10.1.12；真实环境待统一部署） |
+| 计划状态 | 真机复核修复中（10.1.12 已在真实 NAS 部署；10.1.13 修复工作区选择器右键菜单遮挡与 TLS 路径 Tooltip 折行并复验） |
 
 ## 计划目标
 
@@ -62,9 +62,9 @@ lastVerified: 2026-12-21
 ### 6. 选择器细节与 TLS 文件路径
 
 - `FnosAuthorizedPicker` 新增 `hideShadow?: boolean`、`hideHeader?: boolean`（默认 false）：`hideShadow` 拼入 `dsh-fnos-picker--flat`（去阴影与透明底），`hideHeader` 不渲染 `.dsh-fnos-path-panel-header`。`WebRuntimeCard` 嵌套选择证书/私钥时传入两者。
-- 工作区选择器 `onMouseDown` 仅处理左键（`event.button === 0`），右键放行使 `contextmenu` 正常弹出。
+- 工作区选择器 `onMouseDown` 仅处理左键（`event.button === 0`），右键放行使 `contextmenu` 正常弹出；同时由 `picker-layers.ts` 统一层级：工作区选择器 10000、右键菜单 10010、Modal 10020、Popconfirm 10030、Tooltip 10040，右键菜单/Modal/Popconfirm/Tooltip 显式取对应 zIndex；工作区入口把 `onFloatingChange` 接到 `floatingOpen`，外点关闭在 `floatingOpen` 为真或点击落在 `.dsh-fnos-path-context-menu`、`.dsh-fnos-create-dialog`、`.semi-popconfirm`、`.semi-popover`、`.semi-modal-wrap`、`.semi-tooltip-wrapper` 内时让路。
 - 样式 `.dsh-fnos-path-panel-tree .semi-tree-option.semi-tree-option-disabled { cursor: not-allowed; }`。
-- `WebRuntimeCard`：`SelectedFile` 改为 `{ path, content }`；NAS 选择成功存 `entry.semanticPath || result.name`，电脑上传存 `file.name`；证书/私钥两行由 `FILE_ROW_META` 统一渲染，行内只有标签、上传/选择按钮与成功后的路径（`.dsh-fnos-webconfig-file-path`，过长省略并 Tooltip 全称），不再渲染「未选择」占位、PEM 说明与成对提示。
+- `WebRuntimeCard`：`SelectedFile` 改为 `{ path, content }`；NAS 选择成功存 `entry.semanticPath || result.name`，电脑上传存 `file.name`；证书/私钥两行由 `FILE_ROW_META` 统一渲染，行内只有标签、上传/选择按钮与成功后的路径（`.dsh-fnos-webconfig-file-path`，过长省略并 Tooltip 全称），不再渲染「未选择」占位、PEM 说明与成对提示；Tooltip 用专用类 `.dsh-fnos-webconfig-path-tip`（`white-space: nowrap`、`width: max-content`、`max-width: calc(100vw - 24px)`、`overflow-wrap: normal`）单行展示，不再沿用 Semi 默认 240px 折行。
 
 ## 影响范围分析
 
@@ -75,7 +75,7 @@ lastVerified: 2026-12-21
 | `apps/fn-deepseek-harness/cmd/install_callback` | 删除清理函数与调用、去重安装函数、`file:` spec 收敛 |
 | `plugins/dsh-fnos-plugin/src/host/{web-config-routes.ts,web-actions-routes.ts,local-web-restart.ts}` | Web 参数宿主代理/只读快照、全 Web 重启路由与独立自重启助手 |
 | `plugins/dsh-fnos-plugin/src/client/services/{web-config-client.ts,web-actions.ts,app-auth.ts,authorized-directory-picker.ts}` | 环境切换地址、轮询重载、`buildAppAuthUrl`+`openURL` 授权 |
-| `plugins/dsh-fnos-plugin/src/client/{index.ts,shortcuts/workspace-authorized-shortcut.ts}` | 运行时判据、移动端气泡禁用、工作区右键放行 |
+| `plugins/dsh-fnos-plugin/src/client/{index.ts,shortcuts/workspace-authorized-shortcut.ts,picker-layers.ts}` | 运行时判据、移动端气泡禁用、工作区右键放行与选择器浮层层级/外点豁免 |
 | `plugins/dsh-fnos-plugin/src/components/{FnosConfigDialog,AuthorizedDirectoriesCard,FnosAuthorizedPicker,WebRuntimeCard,FnosFooterEntry,FnosSessionLogHeaderAction}.tsx` | 全环境渲染、网关限定按钮、嵌套 props、路径展示、只读提示 |
 | `plugins/dsh-fnos-plugin/src/client/locales*.ts` | 新增 `webConfigSourceRuntime`、`webConfigReadonlyHint`，更新 `webConfigUnavailableHint` |
 | `plugins/dsh-fnos-plugin/src/styles/index.scss` | 嵌套透明/去阴影、路径与只读提示样式、禁用光标 |
@@ -130,3 +130,4 @@ flowchart LR
 | 日期 | 变更 |
 | --- | --- |
 | 2026-12-21 | 初始计划：落地 T01–T06 源码与包级用例，T07 文档与版本收尾。 |
+| 2026-12-22 | 10.1.12 真机复核后追加修复：选择器浮层层级常量与工作区入口外点豁免；TLS 路径 Tooltip 单行；补静态契约测试；目标版本 10.1.13。 |

@@ -6,9 +6,9 @@ requirement: /requirements/FNOS-076-fnos-settings-all-web-and-web-actions
 plan: /plans/PLAN-FNOS-076-fnos-settings-all-web-and-web-actions
 status: in-progress
 owner: tnnevol
-targetVersion: 10.1.12
-lastVerified: 2026-12-21
-verifiedAt: 2026-12-21
+targetVersion: 10.1.13
+lastVerified: 2026-12-22
+verifiedAt: 2026-12-22
 ---
 
 # FNOS-076 全 Web 刷新重启、授权与 Web 参数全环境可见测试用例
@@ -58,9 +58,9 @@ verifiedAt: 2026-12-21
 | TC-076-14 | 04 | 授权页地址用 `buildAppAuthUrl` 生成、`sdk.openURL(url, '_blank')` 打开并保留回调 | 假 SDK 记录调用 | 调用 `openFnosAppAuth`/`pickAuthorizedDirectory`（nas-web）；检查参数与返回状态 | 生成授权地址后传 `_blank` 给 `openURL`、不传 features；`redirectUri` 同源、`state` 校验；取消/错误分类不变；回调 `postMessage` 通知原页 | P0 | 通过（包级 `authorized-directory-picker.spec.ts`、`app-auth-callback.spec.ts` 与静态契约） |
 | TC-076-15 | 05 | 安装回调不再清理清单外插件，helper 无对应子命令 | `install_callback` 源码与构建产物 | 运行 `bundled-plugin-install.spec.ts`；`rg` 检查 `mjs` 产物 | 不含 `remove_unsatisfiable_own_plugins`、`orphan-own-plugins`、`dangling-bundled-own-plugins`、`orphanOwnPlugins`、`danglingBundledOwnPlugins`；`bash -n` 通过 | P0 | 通过（包级） |
 | TC-076-16 | 05 | 清单内插件新增/更新/同版本跳过/内置归档覆盖与 `file:` spec 收敛 | 抽取真实 shell 函数与 helper CLI | 运行 `bundled-plugin-install.spec.ts` 17 条 | 缺失时 add；版本不同时 add；registry 同版本跳过；归档存在时 force remove→add；`file:` spec 即便版本一致也按清单重装；第三方不处理 | P0 | 通过（包级） |
-| TC-076-17 | 07 | 工作区选择器允许右键（左键才 preventDefault） | 静态源码检查 | 检查 `onMouseDown` 与 `allowContextMenu: true` | `event.button !== 0` 先 return，再对左键 `preventDefault()`；工作区入口允许右键 | P1 | 通过（包级静态契约） |
+| TC-076-17 | 07 | 工作区选择器允许右键，菜单层级高于宿主选择器且外点不提前关闭 | 静态源码检查 + 真实 NAS 复核 | 检查 `onMouseDown`、`allowContextMenu: true`、`picker-layers.ts` 层级常量、右键菜单 style zIndex、`onFloatingChange` 与外点豁免选择器；真机在 10.1.12/10.1.13 中右键检查 `elementFromPoint` | `event.button !== 0` 先 return，再对左键 `preventDefault()`；菜单 zIndex 10010 > 面板 10000，Modal 10020、Popconfirm 10030、Tooltip 10040 同向；`floatingOpen` 为真或点击落在 Portal 子层选择器内时不关闭工作区选择器 | P1 | 10.1.12 真机失败（菜单 z-index 1000 被面板 10000 盖住）；10.1.13 已修复，待部署复验 |
 | TC-076-18 | 07 | 嵌套使用 `hideShadow`/`hideHeader`；不可选条目禁用光标 | 静态源码与 SCSS | 检查选择器 props 默认 false、WebRuntimeCard TLS 弹框传入；检查 `.semi-tree-option-disabled` 光标 | 仅嵌套时去阴影/透明底并隐藏标题栏；`cursor: not-allowed` 作用于不可选节点 | P1 | 通过（包级静态契约） |
-| TC-076-19 | 08 | TLS 证书/私钥不再显示「未选择」与提示，成功后显示文件名/语义化路径 | 静态源码与 SCSS | 检查 `SelectedFile.path`、`FILE_ROW_META`、NAS 分支 `entry.semanticPath`、上传分支 `file.name` | NAS 显示语义化路径、上传显示文件名；路径过长省略并悬停全称；NAS/上传行下无 PEM 说明与成对提示；沿用证书缺材料说明保留 | P1 | 通过（包级静态契约） |
+| TC-076-19 | 08 | TLS 证书/私钥不再显示「未选择」与提示，成功后显示文件名/语义化路径，Tooltip 单行不折行 | 静态源码与 SCSS + 页面 DOM 样式 | 检查 `SelectedFile.path`、`FILE_ROW_META`、NAS 分支 `entry.semanticPath`、上传分支 `file.name`、`dsh-fnos-webconfig-path-tip` 与 `.semi-tooltip-wrapper.dsh-fnos-webconfig-path-tip` 的 `white-space: nowrap` / `max-width: calc(100vw - 24px)` / `overflow-wrap: normal` | NAS 显示语义化路径、上传显示文件名；路径过长省略并悬停全称且单行显示；NAS/上传行下无 PEM 说明与成对提示；沿用证书缺材料说明保留 | P1 | 10.1.12 真机提示折行；10.1.13 静态契约通过，待部署复验 |
 | TC-076-20 | 01–04 | 真实 NAS 全 Web 环境：刷新/重启、更多操作菜单、授权添加（NAS Web 独立页新标签打开系统授权页）、授权目录与 Web 参数展示 | 用户统一部署 10.1.12 后，fnOS 应用中心 iframe、NAS App、NAS Web 独立页、直连 DSH Web 端口分别打开 | 各环境执行刷新/重启；检查更多操作菜单及宿主桥条目；NAS Web 独立页点击添加授权观察新标签与回调；本地 `dsh web` 查看授权/Web 参数只读；Desktop 检查不显示刷新重启与自定义菜单；检查无整组「当前环境不支持」缺省页 | 全部符合需求；独立 `dsh web` 重启后按原参数恢复并自动刷新 | P0 | 待执行（等待用户统一部署） |
 | TC-076-21 | 05 | 真实 NAS 升级：用户自行安装的 `@tnnevol/*` 插件保留，内置清单插件更新 | 测试机 profile 装有清单外 `@tnnevol/dsh-opencode` 等与清单内 `@tnnevol/dsh-fnos`，升级到 10.1.12 | 应用中心升级；检查 profile `package.json` 与已安装插件；再安装/升级内置插件验证 | 清单外插件不再被卸载、仍可在插件列表看到；内置 `@tnnevol/dsh-fnos` 按新版本/归档更新；第三方插件保留 | P0 | 待执行（等待用户统一部署与升级验证） |
 
@@ -70,7 +70,7 @@ verifiedAt: 2026-12-21
 
 | 范围 | 命令 | 结果 |
 | --- | --- | --- |
-| 插件单测 | `pnpm --filter @tnnevol/dsh-fnos test` | **74 文件 / 1113 条通过**（含新增 `web-config-routes.spec.ts` 9 条与 `web-actions`/`local-web-restart`/`web-actions-routes` 等；原有 1100 条更新为当前行为契约） |
+| 插件单测 | `pnpm --filter @tnnevol/dsh-fnos test` | **74 文件 / 1115 条通过**（10.1.13 修复后：新增选择器层级/外点豁免与 Tooltip 单行断言）（含新增 `web-config-routes.spec.ts` 9 条与 `web-actions`/`local-web-restart`/`web-actions-routes` 等；原有 1100 条更新为当前行为契约） |
 | 插件类型检查 | `pnpm --filter @tnnevol/dsh-fnos exec tsc -p tsconfig.json --noEmit` | 通过 |
 | 网关单测 | `pnpm --filter @tnnevol/fnos-gateway test` | **35 文件 / 257 条通过**（含 `web-restart.spec.ts` 4 条、`bundled-plugin-install.spec.ts` 17 条） |
 | 网关类型检查 | `pnpm --filter @tnnevol/fnos-gateway exec tsc -p tsconfig.json --noEmit` | 通过 |
@@ -86,7 +86,9 @@ verifiedAt: 2026-12-21
 | BUG-01 | 首版 `web-config-routes.ts` 在 `sources` 类型中直接写 `'runtime'` 与网关解析模型的来源枚举冲突，`tsc` 报 TS2322；改用插件契约的 `DshWebConfigSource` 记录运行时来源 | 已修复（类型检查通过） |
 | BUG-02 | 首版新增德语等语言包文案使用单引号且德国文案含 `fnOS` 子串，违反「非中文语言包统一用 Fygo」既有守卫；改为双引号与 `Fygo`/`DSH Web` 措辞 | 已修复（语言包守卫通过） |
 | BUG-03 | 旧静态测试断言 `hasBridge` 门控与网关直连地址，与新行为不符；已按新行为更新并补充只读/开放按钮/路径展示/嵌套/禁用光标用例 | 已修复（相关测试通过） |
+| BUG-04 | 10.1.12 真机：工作区选择器右键后 `.dsh-fnos-path-context-menu` 已在 DOM 出现（z-index 1000），但被工作区选择器浮层（内联 zIndex 10000）盖住，`elementFromPoint` 落在树节点上；且工作区入口的 `pointerdown` 外点关闭未豁免 Portal 菜单，点击菜单项会先关闭整个选择器。上次只放行了右键 mousedown，未处理层级与外点关闭 | 10.1.13 修复（`picker-layers.ts` 统一层级，菜单/Modal/Popconfirm/Tooltip 显式 zIndex，`onFloatingChange` + 选择器豁免） |
+| BUG-05 | 10.1.12 真机：TLS 证书/私钥路径的 Tooltip 被 Semi 默认 `max-width: 240px` 与 `overflow-wrap: break-word` 折成两行 | 10.1.13 修复（专用类 `.dsh-fnos-webconfig-path-tip` 单行，视口宽内才省略） |
 
 ## 最终结论
 
-包级检查与本地构建全部通过，源码改动已按 FNOS-076 需求落地；**真实 NAS、真实浏览器与真实升级验收未执行**（用户要求本轮不测试、不部署），等待统一安排后补验并回填真机证据。任务状态保持 `in-review`，未推送到远端。
+10.1.12 已在真实 NAS 升级部署并完成基础验证（见 `docs/validation/FNOS-076-nas-release-10.1.12-2026-12-22.md`），真机复核发现 BUG-04/05 两项选择器细节缺陷；10.1.13 修复后包级单测 1115 条、类型检查与插件构建通过，待在真实 NAS 部署复验。任务状态保持 `in-review`，未推送到远端。
