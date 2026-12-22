@@ -7,7 +7,7 @@ DSH 的 OpenCode Console 账号登录、模型目录与套餐用量插件。登�
 插件发布在 npm，要求 DSH `0.3.0-rc.2`。安装命令如下。
 
 ```sh
-dsh plugin --profile web add @tnnevol/dsh-opencode@10.1.16
+dsh plugin --profile web add @tnnevol/dsh-opencode@10.1.17
 ```
 
 装完重启 DSH Web profile。插件详情页在「插件 → OpenCode」，账号、套餐额度、模型目录和设置都在这一页。
