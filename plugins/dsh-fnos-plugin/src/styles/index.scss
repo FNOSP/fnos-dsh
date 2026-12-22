@@ -5361,3 +5361,72 @@ body[data-ds-dark-theme] .dsh-fnos-webconfig .semi-select-selection {
 .dsh-fnos-webconfig-tls-warn {
   color: var(--dsw-alias-state-warning-primary);
 }
+
+/*
+ * FNOS-077「高级设置 → 出向反向代理」卡片。
+ *
+ * 与「Web 参数」共用字段/标签/提示类名，避免再写一套字号层级；这里只补
+ * 卡片内部布局、错误与继承提示。所有颜色走语义变量，字号保持偶数。
+ */
+.dsh-fnos-outbound {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dsh-fnos-outbound-loading {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.dsh-fnos-outbound-inherited {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-3);
+  color: var(--dsw-alias-state-warning-primary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.dsh-fnos-outbound-restart-needed {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-3);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.dsh-fnos-outbound-error {
+  margin: 0;
+  color: var(--dsw-alias-state-danger-primary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* 「不走代理的地址」多行输入与可信地址输入同样的宽度约束与等宽字体。 */
+.dsh-fnos-outbound-noproxy {
+  width: 100%;
+}
+
+.dsh-fnos-outbound-noproxy textarea {
+  resize: vertical;
+  min-height: 66px;
+  font-family: var(--dsw-font-family-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.dsh-fnos-outbound-actions {
+  padding-top: 4px;
+}
+
+/* 暗色主题下与弹框同底色（与 Web 参数表单一致）。 */
+body[data-ds-dark-theme] .dsh-fnos-outbound .semi-input-wrapper,
+body[data-ds-dark-theme] .dsh-fnos-outbound .semi-input-textarea-wrapper {
+  background-color: var(--dsw-alias-bg-layer-3);
+}

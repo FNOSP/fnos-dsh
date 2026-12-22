@@ -470,7 +470,7 @@ describe('反代面板：能力不可用走缺省页', () => {
     for (const key of ['gatewayProxyUnavailableTitle', 'gatewayProxyUnavailableHint', 'retry']) {
       expect(LOCALES).toContain(`${key}:`)
     }
-    expect(LOCALES).toContain("gatewayProxyUnavailableTitle: '当前环境不支持反代配置'")
+    expect(LOCALES).toContain("gatewayProxyUnavailableTitle: '当前环境不支持统一网关配置'")
     expect(LOCALES).toContain("retry: '重试'")
   })
 

@@ -56,10 +56,9 @@ export function FnosConfigDialog({ visible, onClose, t }: FnosConfigDialogProps)
   const sections: readonly { id: SectionId, label: string, icon: UsedIconName }[] = [
     { id: 'directories', label: t('configSectionDirectories'), icon: 'lucide:folder' },
     /*
-      「插件管理」紧跟授权目录：两者都是「哪些东西能进来」的配置。
-      它内部再用 tab 分成「插件反代 / 插件安装异常 / 已安装的插件」三块——
-      原先「插件安装修复」是并列的一级菜单项，但它只服务于插件安装这一件事，
-      与反代、已装列表同属「插件」，摊平在一级菜单里会让左列显得比实际更碎。
+      「工具箱」紧跟授权目录：它集合了插件相关的设置、管理与统一网关配置。
+      内部用 tab 分成「高级设置 / 插件管理 / 统一网关」三块——原先一级菜单同时
+      叫「插件管理」、内部首个 tab 又叫「工具箱」，名称互相重叠、层级不清（FNOS-077）。
     */
     { id: 'plugins', label: t('configSectionPlugins'), icon: 'lucide:blocks' },
     // FNOS-069：DSH Web 的监听地址、监听端口、可信访问地址统一在这里管理。
@@ -114,7 +113,7 @@ export function FnosConfigDialog({ visible, onClose, t }: FnosConfigDialogProps)
             | 分组 | 数据来源 |
             | --- | --- |
             | 授权目录 | 插件宿主路由（读取当前授权/持久化列表）；管理按钮只在网关环境显示 |
-            | 插件管理 | 插件自己的网关代理路由 |
+            | 工具箱 | npm 镜像/依赖修复/自定义索引、出向反向代理（宿主同源路由）、统一网关与插件管理 |
             | Web 参数 | 网关环境走网关控制接口；直连 DSH Web 走插件宿主代理/只读快照 |
             | 运行 | 插件自己的 runtime-status 路由 |
             | 日志 | 插件自己的 runtime-logs 路由 |

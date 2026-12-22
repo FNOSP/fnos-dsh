@@ -27,6 +27,7 @@ import type { GatewayAutoPathsStatus } from '../contracts/gateway-proxy-contract
 import { DependencyRepairCard } from './DependencyRepairCard.tsx'
 import { IconifyIcon } from './IconifyIcon.tsx'
 import { InstalledPluginsPanel } from './InstalledPluginsPanel.tsx'
+import { OutboundProxyCard } from './OutboundProxyCard.tsx'
 import { PluginIndexPanel } from './PluginIndexPanel.tsx'
 import { NpmMirrorCard } from './NpmMirrorCard.tsx'
 import {
@@ -302,6 +303,11 @@ export function GatewayProxyCard({ t }: GatewayProxyCardProps): React.ReactNode 
               修复之后。
             */}
             <PluginIndexPanel t={t} />
+            {/*
+              FNOS-077：出向反向代理（模型请求、插件接口与插件安装经 HTTP(S) 代理出网）。
+              放「高级设置」末尾，与排查工具同一列卡片、共用统一外壳。
+            */}
+            <OutboundProxyCard t={t} />
           </div>
         </DshTabs.TabPane>
         <DshTabs.TabPane tab={t('gatewayProxyTabInstalled')} itemKey="installed">

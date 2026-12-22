@@ -13,6 +13,7 @@ import { registerDependencyRepairRoutes } from './host/dependency-repair-routes.
 import { registerRuntimeStatusRoutes } from './host/runtime-status-routes.ts'
 import { registerWebActionsRoutes } from './host/web-actions-routes.ts'
 import { registerWebConfigRoutes } from './host/web-config-routes.ts'
+import { registerOutboundProxyRoutes } from './host/outbound-proxy-routes.ts'
 import { registerAccountLoginRelay } from './host/account-login-relay.ts'
 import { registerLogCollector } from './host/runtime-logs.ts'
 import { registerStaticAssetRoute } from './host/static-assets.ts'
@@ -62,6 +63,7 @@ export function apply(ctx: Context, config?: FnosConfig): void {
   registerWebActionsRoutes(ctx)
   const webProfile = resolveRepairEnvironment()?.profileDirectory
   registerWebConfigRoutes(ctx, webProfile === undefined ? {} : { profileDirectory: webProfile })
+  registerOutboundProxyRoutes(ctx)
   registerAccountLoginRelay(ctx)
   registerStaticAssetRoute(ctx)
   registerPresentedPathRoute(ctx)
@@ -105,6 +107,7 @@ export {
 } from './contracts/authorized-directories-contract.ts'
 export { FNOS_SETTINGS_DOCUMENT_PATH } from './contracts/settings-document-contract.ts'
 export { FNOS_GATEWAY_PROXY_PATHS_ROUTE, normalizeGatewayProxyPaths, validateGatewayProxyPaths } from './contracts/gateway-proxy-contract.ts'
+export { FNOS_OUTBOUND_PROXY_ROUTE, isValidNoProxyEntry, isValidOutboundProxyUrl, noProxyListFromText, validateOutboundProxyInput } from './contracts/outbound-proxy-contract.ts'
 export {
   accessiblePathsFromEnvironment,
   convertPathsForDisplay,

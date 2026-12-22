@@ -198,8 +198,8 @@ describe('授权目录列表：不单独限高，滚动交给面板', () => {
 })
 
 describe('反代配置：文案、tip、placeholder、行数上限', () => {
-  it('标题文案改为「三方插件 proxy」', () => {
-    expect(zhCopy('gatewayProxyTitle')).toBe('三方插件 proxy')
+  it('标题文案改为「统一网关」', () => {
+    expect(zhCopy('gatewayProxyTitle')).toBe('统一网关')
     expect(LOCALES).not.toContain('三方插件 API URL 反代配置')
   })
 
@@ -221,10 +221,10 @@ describe('反代配置：文案、tip、placeholder、行数上限', () => {
     const lines = tip.split('\n')
 
     expect(lines).toHaveLength(3)
-    // 第一行：是什么——统一接入网关，而不是「转发给本机其它服务」。
+    // 第一行：是什么——三方接口自动或配置接入飞牛统一网关，而不是「转发给本机其它服务」。
     expect(lines[0]).toContain('是什么')
     expect(lines[0]).toMatch(/网关/)
-    expect(lines[0]).toMatch(/三方插件/)
+    expect(lines[0]).toContain('三方接口')
     // 第二行：怎么写——绝对路径前缀 + 一行一个。
     expect(lines[1]).toContain('怎么写')
     expect(lines[1]).toMatch(/每行|一行/)
@@ -241,10 +241,10 @@ describe('反代配置：文案、tip、placeholder、行数上限', () => {
     expect(zhCopy('gatewayProxyDescription')).toContain('\\n')
   })
 
-  it('说明点明 proxy 的作用是接入统一网关', () => {
-    // 这条是本次的语义修正：功能不是「转发给本机其它服务」，而是把三方插件的
-    // 绝对路径 API 统一接入应用网关。
-    expect(zhCopy('gatewayProxyDescription')).toMatch(/统一接入|接入.*网关|网关.*接入/)
+  it('说明点明统一网关的语义：三方接口自动或配置接入飞牛统一网关', () => {
+    // FNOS-077：文案统一为「将三方接口自动或配置接入飞牛统一网关」，并保留
+    // 是什么 / 怎么写 / 举例子三行结构。
+    expect(zhCopy('gatewayProxyDescription')).toContain('将三方接口自动或配置接入飞牛统一网关')
   })
 
   it('多行样式只作用于本 tip，不改动共用提示外观', () => {

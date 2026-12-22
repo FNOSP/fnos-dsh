@@ -515,6 +515,10 @@ const requirementsSidebar = [
       {
         text: 'FNOS-076 全 Web 刷新重启、授权与 Web 参数全环境可见',
         link: '/requirements/FNOS-076-fnos-settings-all-web-and-web-actions'
+      },
+      {
+        text: 'FNOS-077 飞牛设置菜单更名与高级设置新增出向反向代理',
+        link: '/requirements/FNOS-077-fnos-settings-toolbox-rename-outbound-proxy'
       }
     ]
   }
@@ -792,6 +796,10 @@ const plansSidebar = [
       {
         text: 'PLAN-FNOS-076 全 Web 刷新重启、授权与 Web 参数全环境可见',
         link: '/plans/PLAN-FNOS-076-fnos-settings-all-web-and-web-actions'
+      },
+      {
+        text: 'PLAN-FNOS-077 飞牛设置菜单更名与高级设置新增出向反向代理',
+        link: '/plans/PLAN-FNOS-077-fnos-settings-toolbox-rename-outbound-proxy'
       }
     ]
   }
@@ -1034,6 +1042,10 @@ const testsSidebar = [
       {
         text: 'FNOS-076 全 Web 刷新重启、授权与 Web 参数全环境可见',
         link: '/tests/FNOS-076-fnos-settings-all-web-and-web-actions'
+      },
+      {
+        text: 'FNOS-077 飞牛设置菜单更名与高级设置新增出向反向代理',
+        link: '/tests/FNOS-077-fnos-settings-toolbox-rename-outbound-proxy'
       }
     ]
   }

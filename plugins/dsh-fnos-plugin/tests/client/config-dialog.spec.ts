@@ -218,9 +218,9 @@ describe('fnOS 配置弹框', () => {
     expect(DIALOG).toContain('dsh-fnos-config-panel')
     expect(DIALOG).toContain("id: 'directories'")
     /*
-      「插件安装修复」不再是独立分组：它只服务于「装不上」这一件事，与反代、
+      「插件安装修复」不再是独立分组：它只服务于「装不上」这一件事，与统一网关、
       已装列表同属「插件」，摊在一级菜单里让左列显得更碎。现在收进
-      「插件管理」的三个 tab（反代 / 安装异常 / 已安装）。
+      「工具箱」的三个 tab（高级设置 / 插件管理 / 统一网关）。
     */
     expect(DIALOG).toContain("id: 'plugins'")
     expect(DIALOG).not.toContain("id: 'repair'")
@@ -281,12 +281,12 @@ describe('fnOS 配置弹框', () => {
     expect(card).toContain('color: splitColor')
   })
 
-  it('插件管理用三个 tab：工具箱 / 已安装插件 / 反代', () => {
+  it('工具箱用三个 tab：高级设置 / 插件管理 / 统一网关', () => {
     const PROXY = read('../../src/components/GatewayProxyCard.tsx')
     expect(PROXY).toContain('DshTabs')
     /*
-      顺序是产品决定的：工具箱（排查类）→ 已安装插件（日常查看）→ 反代（配置项）。
-      反代改动频率最低，排最后。
+      顺序是产品决定的：高级设置（排查类与代理配置）→ 插件管理（日常查看）→ 统一网关（配置项）。
+      统一网关改动频率最低，排最后。
 
       按**行号**比较：`indexOf` 会先命中顶部的 import 语句。
     */
@@ -298,14 +298,17 @@ describe('fnOS 配置弹框', () => {
     expect(toolboxAt).toBeLessThan(installedAt)
     expect(installedAt).toBeLessThan(proxyAt)
 
-    // 自定义插件索引并入工具箱，不再独占 tab；位置在修复之后。
+    // 自定义插件索引并入高级设置，不再独占 tab；位置在修复之后。
     expect(PROXY).not.toContain("tab={t('gatewayProxyTabIndex')}")
     const npmAt = lineOf('<NpmMirrorCard')
     const repairAt = lineOf('<DependencyRepairCard')
     const indexAt = lineOf('<PluginIndexPanel')
+    const outboundAt = lineOf('<OutboundProxyCard')
     expect(npmAt).toBeGreaterThan(-1)
     expect(npmAt).toBeLessThan(repairAt)
     expect(repairAt).toBeLessThan(indexAt)
+    // FNOS-077：出向反向代理卡片放在高级设置末尾。
+    expect(indexAt).toBeLessThan(outboundAt)
   })
 
   it('light 按钮的禁用态跟随主题，深色下不糊成灰块', () => {
@@ -575,7 +578,7 @@ describe('fnOS 配置弹框', () => {
 
   it('复用原组件，不复制实现', () => {
     expect(DIALOG).toContain('AuthorizedDirectoriesCard')
-    // 「插件安装修复」已收进「插件管理」的 tab，由 GatewayProxyCard 内部引用。
+    // 「插件安装修复」已收进「工具箱」的 tab，由 GatewayProxyCard 内部引用。
     const PROXY = read('../../src/components/GatewayProxyCard.tsx')
     expect(PROXY).toContain('DependencyRepairCard')
     expect(PROXY).toContain('InstalledPluginsPanel')
