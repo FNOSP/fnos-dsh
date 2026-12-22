@@ -150,4 +150,6 @@ verifiedAt: 2026-12-22
 - 本轮改动：共享包 `@tnnevol/dsh-semi-ui` 导出 `DshTextArea`/`DshTextAreaProps`；`WebRuntimeCard` 可信访问地址改用 `DshTextArea`（一行一个 `host[:port]`，placeholder 说明格式），快照用 `trustedTextFromComma` 拆行展示、保存用 `trustedCommaFromText` 按行去空行/去重后拼英文逗号提交；新增 `web-config-trusted.ts` 的 `checkPublicUrlTrusted`/`appendTrustedEntry`/`listenerSchemeForTls` 等纯函数，保存前检查对外访问地址域名与端口是否被可信列表覆盖，缺失时弹出 `DshModal` 确认框，确认后追加 authority 到列表并继续保存，取消只关闭弹框；九语言同步新键与「一行一个」文案。
 - 包级结果：插件 **75 文件 / 1142 条通过**（新增 `web-config-trusted.spec.ts` 8 条、`web-runtime-card.spec.ts` 增至 37 条），共享包 `@tnnevol/dsh-semi-ui` **5 文件 / 21 条通过**；插件、共享包 `tsc --noEmit` 通过；共享包与插件构建通过（`lib/client.js` 5.10 MB、`lib/style.css` 321.04 kB，样式中含 `.semi-input-textarea` 规则）；`git diff --check` 待收尾复核。
 - 尚未真机复验：用户告知本轮无需部署、等通知统一部署，未在真实 NAS 升级到 10.1.22，也未从浏览器实际点击验证 TextArea 行高/placeholder 展示、弹框确认后保存与取消保留输入；待统一部署后按既有 FNOS-076 真机记录方式补验并补充验证文档。
-- 本地版本：功能提交后接 `chore: release v10.1.22`，Tag `v10.1.22` 仅在本地，未推送、未部署。
+- 本地版本：功能提交 `00cc5c01`，版本提交 `2103a553`（`chore: release v10.1.22`）；Tag `v10.1.22` 仅在本地，未推送、未部署。
+- 本地 x86 FPK（10.1.22，未部署）：`pnpm run build -- --fpk --app fn-deepseek-harness --bundle-dsh-plugins --platform x86` 通过；输出 `apps/fn-deepseek-harness/dist/fn-deepseek-harness-x86-v10.1.22-dsh-0.3.0-rc.2/fn-deepseek-harness-x86-v10.1.22-dsh-0.3.0-rc.2.fpk`（1,506,816 字节，SHA-256 `4a5cb414599f0cae29707bd891b9d89b067dc956e171784085585d3e8706120b`）；产物 `lib/style.css` 已含 `.semi-input-textarea` 规则，`lib/client.js` 含新增九语言文案。
+- 自查：`git diff --check` 通过；`pnpm exec fnos-dsh-cli check --sdd` 通过（75 份需求、75 份计划、64 份测试文档）。
