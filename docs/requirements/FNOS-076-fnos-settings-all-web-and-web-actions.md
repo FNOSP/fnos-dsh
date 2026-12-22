@@ -4,7 +4,7 @@ title: FNOS-076 全 Web 刷新重启、授权与 Web 参数全环境可见
 description: 所有 DSH Web 环境的飞牛设置菜单显示自定义「更多操作」菜单与页面刷新/DSH Web 重启；授权目录与 Web 参数在所有环境展示真实数据，授权管理按钮只在网关环境显示且网关独立页用 openURL 新标签页打开系统授权页；嵌套选择器可隐藏外层阴影与标题栏、不可选条目显示禁用光标；升级不再清理任何清单外 @tnnevol/* 插件。
 status: in-progress
 owner: tnnevol
-targetVersion: 10.1.13
+targetVersion: 10.1.14
 lastVerified: 2026-12-22
 ---
 
@@ -18,7 +18,7 @@ lastVerified: 2026-12-22
 | 关联计划 | [PLAN-FNOS-076 全 Web 刷新重启、授权与 Web 参数全环境可见](/plans/PLAN-FNOS-076-fnos-settings-all-web-and-web-actions) |
 | 前序需求 | [FNOS-069](/requirements/FNOS-069-dsh-web-runtime-settings)、[FNOS-072](/requirements/FNOS-072-web-params-and-authorized-picker)、[FNOS-073](/requirements/FNOS-073-unified-fnos-environment)、[FNOS-075](/requirements/FNOS-075-fnos-settings-shortcut-all-environments) |
 | 影响应用 | `fn-deepseek-harness`（FPK、安装回调）、`@tnnevol/dsh-fnos`、`@tnnevol/fnos-gateway` |
-| 目标版本 | 10.1.13（patch） |
+| 目标版本 | 10.1.14（patch） |
 
 ## 需求背景
 
@@ -73,4 +73,5 @@ lastVerified: 2026-12-22
 | --- | --- |
 | 2026-12-21 | 初始登记：全 Web 刷新/重启与自定义菜单、授权与 Web 参数全环境展示、授权按钮网关限定与独立页 openURL 授权、移除升级插件清理、移动端气泡禁用、选择器嵌套/禁用光标与 TLS 文件路径展示。 |
 | 2026-12-22 | 10.1.12 真机部署后复核：修复工作区选择器右键菜单被宿主浮层遮挡、外点关闭提前关闭浮层导致菜单点不了；TLS 路径 Tooltip 改为单行不折行。目标版本推进到 10.1.13。 |
+| 2026-12-22 | 10.1.14：非网关 Web 参数支持本地保存与重启；右键菜单改由 props 单独控制；暗色主题弹框/表单背景对齐。 |
 | 2026-12-22 | 非网关 Web 参数改为可保存并支持本地重启；右键菜单改由 props 单独控制；补充暗色主题弹框/表单背景对齐。 |
