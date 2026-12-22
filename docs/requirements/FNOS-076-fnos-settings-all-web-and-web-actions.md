@@ -45,7 +45,7 @@ lastVerified: 2026-12-22
 
 - **全 Web 刷新/重启**：判据是 DSH 运行时（`ctx.shortcuts.runtime === 'web'`），不是页面 `<base>`；网关托管环境与独立 `dsh web` 都显示并可用。重启经 DSH 宿主同源路由（默认要求 DSH 登录态与同源校验）：网关托管时宿主经本机 Unix 套接字请求网关重启，网关重启接口不做网关管理员标记鉴权但在后台执行、立即回 202 并在成功后重置会话；独立 `dsh web` 由宿主拉起替代进程后优雅退出，等待新实例 PID 变化后再刷新页面。失败给可读反馈，不无限等待。DSH Desktop 不显示 Web 刷新/重启、不注册自定义会话菜单。
 - **自定义菜单**：所有 DSH Web 环境显示入口；仅宿主桥可用的条目按环境隐藏。移动端禁用 Tooltip 气泡（`condition={!isMobileDevice()}`），按钮本身、点击与 `aria-label` 不变。
-- **授权目录**：设置弹框所有环境渲染授权目录卡片并读取数据；非网关只读展示、不显示任何授权管理按钮（添加、刷新、取消授权、打开、右键）。网关环境按宿主桥显隐依赖宿主桥的「打开」；NAS Web 独立页显示添加授权并使用 `openURL(url, '_blank')` 打开系统授权页，保留 `opener` 供回调页 `postMessage`。回调按 `state` 与同源校验，错误/取消不误报成功，持久化失败给出提示。
+- **授权目录**：设置弹框所有环境渲染授权目录卡片并读取数据；非网关只读展示、不显示新增/刷新/取消授权等管理按钮；右键菜单只由 `allowContextMenu` 控制，允许时所有位置显示。网关环境按宿主桥显隐依赖宿主桥的「打开」；NAS Web 独立页显示添加授权并使用 `openURL(url, '_blank')` 打开系统授权页，保留 `opener` 供回调页 `postMessage`。回调按 `state` 与同源校验，错误/取消不误报成功，持久化失败给出提示。
 - **Web 参数**：网关环境仍直连网关控制接口；非网关走插件宿主同源路由（默认要求 DSH 登录态与同源校验）。宿主有 `GATEWAY_SOCKET` 时经套接字转发（POST 补管理员标记）；没有网关时读写本地 `gateway/dsh-web.json` 与 TLS 材料，独立 `dsh web` 进程保存后按原启动参数重启，DSH Desktop 保存后提示下次启动生效。网关控制接口返回 404 时客户端回退到插件同源代理。密钥与管理写边界不变。
 - **插件卸载清理移除**：`install_callback` 不再包含 `remove_unsatisfiable_own_plugins` 与任何孤儿/悬空自有插件清理；helper 移除 `orphan-own-plugins`、`dangling-bundled-own-plugins` 子命令；`published-dsh-plugins.json` 内容与版本不变，清单内插件的新增、版本更新、内置归档强制覆盖（先 remove 再 add）不变；清单内插件遗留 `file:` spec 且版本一致时改为按清单精确版本重新安装；清单外插件不被读取或删除。
 - **选择器细节**：工作区处选择器右键不因保持路径编辑焦点的 `mousedown` 处理而被拦截；右键菜单、新建/重命名弹框、删除确认与提示气泡的层级必须高于工作区选择器浮层（10000），工作区入口的外点关闭与 Esc 在浮层子层打开时让路，不因点击菜单/弹框而提前关闭选择器；嵌套 props `hideShadow`、`hideHeader` 默认关闭，证书/私钥弹框内使用；不可选节点（`.semi-tree-option-disabled`）光标为 `not-allowed`；TLS 证书/私钥行不再渲染「未选择」占位、PEM 说明与成对提示，上传成功显示文件名，NAS 选择成功显示语义化路径；路径 Tooltip 单行显示完整路径不折行。
