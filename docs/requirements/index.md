@@ -132,6 +132,6 @@ flowchart TD
 | FNOS-073 | [统一 fnOS 运行环境判定](/requirements/FNOS-073-unified-fnos-environment) | 待验收（唯一网关宏观判据 + ready 后 SDK 标志三态；包级 typecheck 与 1038 条测试通过；真实 NAS 验收待 10.1.9） |
 | FNOS-074 | [运行页接口拆分与日志、实时信息 SSE 化](/requirements/FNOS-074-runtime-sse-split) | 待部署验收（包级检查通过；运行接口拆分、日志/指标/进程 SSE、专业库替换与网关反代加固；10.1.10，等待用户统一部署） |
 | FNOS-075 | [全 Web 环境拦截飞牛设置快捷键](/requirements/FNOS-075-fnos-settings-shortcut-all-environments) | 待部署验收（包级 70 文件 1070 条与本地非网关浏览器检查通过；移除网关放行，macOS/Windows 保留可编辑命令、Linux Web 用官方固定操作兜底；10.1.11，等待统一部署与真实设备验收） |
-| FNOS-076 | [全 Web 刷新重启、授权与 Web 参数全环境可见](/requirements/FNOS-076-fnos-settings-all-web-and-web-actions) | 真机复核修复中（全 Web 刷新/重启与自定义菜单、授权目录与 Web 参数全环境展示、授权按钮仅网关与独立页 openURL 授权、升级不再清理清单外 @tnnevol/* 插件、移动端气泡/选择器嵌套/TLS 路径；10.1.12 已部署真实 NAS，复核发现工作区选择器右键菜单被遮挡与 TLS 路径 Tooltip 折行；10.1.13/10.1.17 修复，包级插件 74 文件 1115 条、网关 35 文件 257 条与构建通过；10.1.17 真机复验主题缓存回摆重发已收敛） |
+| FNOS-076 | [全 Web 刷新重启、授权与 Web 参数全环境可见](/requirements/FNOS-076-fnos-settings-all-web-and-web-actions) | 真机复核修复中（10.1.12 已部署真实 NAS；10.1.13/10.1.17 修复选择器右键遮挡/TLS 提示折行与主题缓存回摆；10.1.18 统一选择器命名「文件与文件夹」、只选文件禁用样式与非网关右键契约，包级插件 74 文件 1119 条与 x86 FPK 构建通过；真实 NAS 应用中心从 10.1.17 升级到 10.1.18，iframe 复验统一命名、TLS 只选文件禁用样式与会话右键；只选文件夹过滤、直连非网关页面等待补验） |
 
 新增需求先登记在本页和对应需求文档，确认进入实施后再创建或调整对应计划。

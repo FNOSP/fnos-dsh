@@ -1,12 +1,12 @@
 ---
 id: PLAN-FNOS-076
 title: PLAN-FNOS-076 全 Web 刷新重启、授权与 Web 参数全环境可见
-description: "在客户端按 DSH 运行时与统一环境判据放开刷新/重启与自定义菜单，新增宿主 Web 参数代理与只读快照，授权管理按钮仅网关显示且独立页用 buildAppAuthUrl + openURL 新标签页授权；移除安装回调与 helper 的 @tnnevol/* 清理并收敛清单内 file: spec；补齐选择器详情与测试文档，推进 10.1.14 patch。"
+description: "在客户端按 DSH 运行时与统一环境判据放开刷新/重启与自定义菜单，新增宿主 Web 参数代理与只读快照，授权管理按钮仅网关显示且独立页用 buildAppAuthUrl + openURL 新标签页授权；移除安装回调与 helper 的 @tnnevol/* 清理并收敛清单内 file: spec；补齐选择器详情与测试文档；10.1.18 patch 统一选择器命名「文件与文件夹」、只选文件禁用样式与非网关右键。"
 requirement: /requirements/FNOS-076-fnos-settings-all-web-and-web-actions
 status: in-progress
 owner: tnnevol
 planDate: 2026-12-21
-targetVersion: 10.1.14
+targetVersion: 10.1.18
 lastVerified: 2026-12-22
 ---
 
@@ -17,7 +17,7 @@ lastVerified: 2026-12-22
 | 计划编号 | PLAN-FNOS-076 |
 | 计划日期 | 2026-12-21 |
 | 对应需求 | [FNOS-076](/requirements/FNOS-076-fnos-settings-all-web-and-web-actions) |
-| 计划状态 | 真机复核修复中（10.1.12 已在真实 NAS 部署；10.1.13 修复工作区选择器右键菜单遮挡与 TLS 路径 Tooltip 折行并复验；本轮统一选择器命名、文件过滤与禁用样式，非网关右键待真机复验） |
+| 计划状态 | 真机复核修复中（10.1.12 已在真实 NAS 部署；10.1.13 修复右键遮挡与 Tooltip 折行；10.1.17 修复主题缓存回摆；10.1.18 统一选择器命名、文件过滤与禁用样式并完成真实 NAS iframe 复验；只选文件夹过滤与非网关直连页面待补验） |
 
 ## 计划目标
 
@@ -118,13 +118,13 @@ flowchart LR
 | PLAN-FNOS-076-T04 | FNOS-076-04 / AC-04 | 授权目录卡片/选择器按钮仅网关显示，`openFnosAppAuth` 改 `buildAppAuthUrl`+`openURL` | 网关判据 | `config-dialog`、`web-runtime-card`、`input-picker-geometry` 静态契约 | 已完成 |
 | PLAN-FNOS-076-T05 | FNOS-076-05 / AC-05 | 移除 `@tnnevol/*` 清理与 helper 子命令，清单内 `file:` 收敛 | 引用会话确认的方案 | `bundled-plugin-install` 17 条、`bash -n`、`build:app` 产物无清理符号 | 已完成 |
 | PLAN-FNOS-076-T06 | FNOS-076-06/07/08 / AC-06 | 移动端气泡、选择器右键/嵌套 props/禁用光标、TLS 路径与提示移除 | T04 | `web-runtime-card`、`config-dialog`、`input-picker-geometry`、插件构建 | 已完成 |
-| PLAN-FNOS-076-T07 | 全部 / AC-07 | 补齐需求/计划/测试文档、索引/sidebar、插件文档与应用说明；按流程版本与构建；包级全量检查 | T01–T06 | 插件/网关全量单测、typecheck、build、`git diff --check`、`pnpm run version -- patch --yes` | 实施中 |
+| PLAN-FNOS-076-T07 | 全部 / AC-07 | 补齐需求/计划/测试文档、索引/sidebar、插件文档与应用说明；按流程版本与构建；包级全量检查 | T01–T06 | 插件/网关全量单测、typecheck、build、`git diff --check`、`pnpm run version -- patch --yes` | 已完成（10.1.18 版本与真机复验见 validation 记录） |
 
 ## 验证层次与环境
 
 - **包级（Vitest/Node）**：插件宿主路由、客户端服务、静态契约与语言包；网关重启接口与安装回调/helper。
 - **构建**：`pnpm --filter @tnnevol/dsh-fnos build`、`pnpm --filter @tnnevol/fnos-gateway build:app`、`pnpm --filter @tnnevol/fnos-gateway build`；确认产物含新路由/文案且不含被删除的清理符号。
-- **真实验证（不在本轮执行）**：真实 fnOS NAS（NAS iframe/App/Web 独立页、直连端口）、真实 `dsh web`、DSH Desktop、真实升级流程；按用户要求统一部署后再执行。
+- **真实验证**：10.1.18 已在真实 x86 fnOS NAS 经应用中心升级并在应用中心 iframe 复验选择器统一命名、TLS 只选文件禁用样式与会话右键，见[真机记录](/validation/FNOS-076-nas-release-10.1.18-2026-12-22)；只选文件夹过滤、非网关直连页面、NAS App/独立页等其余环境仍待补验。
 
 ## 风险与回滚
 
@@ -139,4 +139,5 @@ flowchart LR
 | 2026-12-21 | 初始计划：落地 T01–T06 源码与包级用例，T07 文档与版本收尾。 |
 | 2026-12-22 | 10.1.12 真机复核后追加修复：选择器浮层层级常量与工作区入口外点豁免；TLS 路径 Tooltip 单行；补静态契约测试；目标版本 10.1.13。 |
 | 2026-12-22 | 10.1.16 真机排查发现主题缓存 `unset systemTheme` 每 2.3–2.6s 重发并放大模型/翻译/凭据刷新；10.1.17 改为按会话目标值抑制并补回归，真机复验通过。 |
+| 2026-12-22 | 10.1.18 真机复验（挂靠进行中的 FNOS-076）：应用中心从 10.1.17 升级成功；iframe 中验证输入区按钮/浮层/右键菜单/TLS 弹框统一「文件与文件夹」，只选文件时禁用类只在文件、样式只作用 label，目录及折叠图标保持正常；只选文件夹过滤、直连非网关页面与菜单写操作未覆盖。 |
 | 2026-12-22 | `FnosAuthorizedPicker` 中文名定为「飞牛授权picker组件」，所有场景统一显示「文件与文件夹」；新增纯函数 `applyPickerSelection` 过滤只选文件夹时的文件；禁用光标仅落到条目文字、不落到展开图标；非网关右键可用且复制走共享回退。 |
