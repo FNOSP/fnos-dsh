@@ -91,6 +91,7 @@ verifiedAt: 2026-12-22
 | 插件构建 | `pnpm --filter @tnnevol/dsh-fnos build` | 通过（10.1.20 重新构建 `lib`，`lib/client.js` 5.06 MB、`lib/style.css` 313.81 kB；10.1.19 为 5.05 MB）
 | FPK 构建与真机升级 | `pnpm run build -- --fpk --app fn-deepseek-harness --bundle-dsh-plugins --platform x86`；fnOS 应用中心升级 | 通过；x86 FPK 1,467,620 字节（SHA-256 `7d3472731d9f8159e0dfc8f7f5dd3274eb013d034a5a94d6c9db7c33901e7746`）；应用中心从 10.1.17 升级到 10.1.18，`GET /plugins/dsh-fnos/plugins/installed` 显示 `@tnnevol/dsh-fnos` 10.1.18 `enabled:true`，租户 iframe 真机复验通过 |；产物含 `applyPickerSelection`，样式为 `.semi-tree-option-disabled>.semi-tree-option-label{cursor:not-allowed}`，已不含旧 `webConfigTlsPickerTitle` |
 | 本地 x86 FPK（10.1.20，未部署） | `pnpm run build -- --fpk --app fn-deepseek-harness --bundle-dsh-plugins --platform x86` | 通过；输出 `apps/fn-deepseek-harness/dist/fn-deepseek-harness-x86-v10.1.20-dsh-0.3.0-rc.2/fn-deepseek-harness-x86-v10.1.20-dsh-0.3.0-rc.2.fpk`（1,485,618 字节，SHA-256 `ceff4bf67b6287f986c6f0ee468dfb25bfdc9c268a98afd415493ce60c44982c`）；仅本地构建，未上传/安装到 NAS（用户告知本次无需部署、待统一部署） |
+| 本地 x86 FPK（10.1.21，未部署） | `pnpm run build -- --fpk --app fn-deepseek-harness --bundle-dsh-plugins --platform x86` | 通过；输出 `apps/fn-deepseek-harness/dist/fn-deepseek-harness-x86-v10.1.21-dsh-0.3.0-rc.2/fn-deepseek-harness-x86-v10.1.21-dsh-0.3.0-rc.2.fpk`（1,496,512 字节，SHA-256 `a242b02489a082d44b2611c04af6164f4ed335641d3128397ad2fbbf36c075ee`）；仅本地构建，未上传/安装到 NAS（用户告知本次无需部署、待统一部署） |
 | 网关应用构建 | `pnpm --filter @tnnevol/fnos-gateway build:app` | 通过（10.1.20 重新生成 `gateway-proxy.mjs` 386.65 kB、`install-callback-helper.mjs` 208.25 kB 等）；；产物不再含 `orphanOwnPlugins`/`danglingBundledOwnPlugins`/`remove_unsatisfiable_own_plugins` 等清理符号 |
 | 全仓检查 | `git diff --check` | 通过（无空白错误） |
 
@@ -137,3 +138,5 @@ verifiedAt: 2026-12-22
 - 用户截图反馈两点：已配置字段标题旁显示「菜单配置」来源标签；对外访问地址保存后总是带尾 `/`。
 - 修复：`WebRuntimeCard` 对 `config` 来源不渲染标签（其余环境/默认/运行来源保留），九语言删除 `webConfigSourceConfig`；`parseDshWebPublicUrl` 仍做合法性校验但原样返回输入，配置保存、快照回填、`--public-url` 参数与 `dsh-web.json` 不再自动补尾 `/`。上游 DSH 自身解析 `--public-url` 时仍会按上游规则规范化内部公布链接，本仓库不改上游、不写回用户输入。
 - 包级结果：插件 **74 文件 1133 条**、网关 **37 文件 269 条**通过；插件/网关 `tsc --noEmit` 通过；真实 NAS 真机复验待用户统一部署后进行。
+- 本地版本：功能提交 `ed947fc5`，版本提交 `92e2a548`（`chore: release v10.1.21`）；Tag `v10.1.21` 仅在本地，未推送、未部署。
+- 边界：上游 DSH 0.3.0-rc.2 自己解析 `--public-url` 时仍可能把内部公布链接规范化为带尾 `/`；本仓库只保证 fnOS 设置界面的保存/回填、`dsh-web.json` 落盘与传给上游的参数保留用户输入，不改上游行为。
