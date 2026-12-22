@@ -4,9 +4,10 @@
  *
  * - 输入框直接回填当前生效的真实值（便于复制），不再用 placeholder 充当默认值；
  *   每项下方标注来源。
- * - TLS 用开关选择启用/关闭；启用后选择证书来源：从电脑上传 PEM 文件，或从 NAS
- *   已授权目录选择文件（经 host 的 read-file 路由读取文本）。只显示文件名，不在界面
- *   回显私钥内容，也不写入浏览器存储。
+ * - TLS 来源只有从电脑上传、从 NAS 授权目录选择与关闭；上次保存的来源由
+ *   `dsh-web.json` 的 `tlsSource` 记忆并在重新打开时恢复。已有托管材料时可只保存
+ *   来源或成对替换新文件；从电脑上传后展示实际写入的托管目录完整语义路径，不在
+ *   界面回显私钥内容，也不写入浏览器存储。
  * - 保存由应用网关完成：校验 → 写配置与托管证书 → 按新参数重启 DSH Web；失败自动
  *   回滚旧配置与旧证书。成功/失败等接口反馈统一用 Toast，不在页面堆叠状态文案。
  * - 执行中的主按钮只显示 loading，不叠加 disabled；禁用色使用主题的语义变量。
@@ -14,7 +15,7 @@
  * @module dsh-fnos/components/WebRuntimeCard
  */
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   DshButton,
   DshEmpty,
@@ -38,6 +39,8 @@ import {
   saveDshWebConfig,
 } from '../client/services/web-config-client.ts'
 import { requestAuthorizedFileRead } from '../client/services/authorized-directories-client.ts'
+import { restoredTlsSource, tlsSelectionIncomplete, tlsSourceForSave, type TlsSource } from '../client/services/tls-source-state.ts'
+import { tlsManagedDisplayPaths } from '../contracts/path-display.ts'
 import { notifyFailure, notifySuccess } from '../client/notify.ts'
 import { FnosEmptyIllustration } from './FnosEmptyIllustration.tsx'
 import { FnosAuthorizedPicker, type FnosAuthorizedPickerSelection } from './FnosAuthorizedPicker.tsx'
@@ -50,13 +53,11 @@ export interface WebRuntimeCardProps {
 
 /** 从电脑选择或从 NAS 选择的证书/私钥文件；内容只保存在组件状态里，不回显。 */
 interface SelectedFile {
-  /** 选中文件的展示路径：NAS 文件用语义化路径（`存储空间 2/…`），上传文件用文件名。 */
+  /** 选中文件的展示路径：NAS 文件为所选来源的语义化路径；上传文件为实际写入的托管语义路径。 */
   path: string
   content: string
 }
 
-/** TLS 证书来源/模式：关闭、沿用已托管证书、从电脑上传、从 NAS 选择。 */
-type TlsSource = 'off' | 'keep' | 'upload' | 'nas'
 /** 正在为哪个文件打开 NAS 选择器。 */
 type PickerTarget = 'cert' | 'key'
 
@@ -123,9 +124,8 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
 
   const applySnapshot = useCallback((next: DshWebConfigSnapshotResponse): void => {
     const tls = next.resolved.tls === true
-    const hasExisting = next.config.tls === true && next.resolved.tlsMaterialReady === true
-    // 已请求 TLS 且托管材料就绪时默认「沿用已安装的证书」；启用了但材料缺失时提示重新上传。
-    const source: TlsSource = !tls ? 'off' : hasExisting ? 'keep' : 'upload'
+    // 恢复上次保存的来源；旧配置没有 tlsSource 时按上传处理，已有托管材料继续有效。
+    const source = restoredTlsSource(tls, next.config.tlsSource)
     const values = {
       host: next.resolved.host,
       port: String(next.resolved.port),
@@ -183,6 +183,11 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
     }
   }, [closePicker, pickerLoading, pickerTarget, t])
 
+  const managedDisplay = useMemo(
+    () => tlsManagedDisplayPaths(snapshot?.tlsManaged, typeof navigator === 'undefined' ? 'en-US' : navigator.language),
+    [snapshot?.tlsManaged],
+  )
+
   const readUpload = useCallback(async (file: File | undefined, target: PickerTarget): Promise<boolean> => {
     if (file === undefined) return false
     if (file.size > MAX_TLS_FILE_BYTES) {
@@ -194,14 +199,16 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
     if (!allowed.some(extension => lower.endsWith(extension))) return false
     try {
       const content = await file.text()
-      if (target === 'cert') setCert({ path: file.name, content })
-      else setKey({ path: file.name, content })
+      // 上传的证书由网关写入托管目录，展示目标托管文件的完整语义路径，而不是本地文件名。
+      const shownPath = managedDisplay?.[target] ?? file.name
+      if (target === 'cert') setCert({ path: shownPath, content })
+      else setKey({ path: shownPath, content })
       return true
     } catch {
       notifyFailure(t('webConfigTlsReadFailed'))
       return false
     }
-  }, [t])
+  }, [managedDisplay, t])
 
   const submit = useCallback(async (input: DshWebConfigSaveInput, mode: 'save' | 'restore'): Promise<void> => {
     if (action !== undefined) return
@@ -235,12 +242,13 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
   const resolved = snapshot?.resolved
   const hasExistingTls = snapshot !== undefined && snapshot.config.tls === true && resolved?.tlsMaterialReady === true
   const tlsEnabled = tlsSource !== 'off'
-  // 需要文件时（上传/从 NAS 选择且未沿用已有托管证书）必须成对提供；沿用已托管证书则无需重选。
-  const tlsIncomplete = tlsEnabled && (
-    tlsSource === 'keep'
-      ? !hasExistingTls
-      : cert === undefined || key === undefined
-  )
+  // 已有托管材料可只保存来源；本次选择任一新文件后必须成对提供才能替换。
+  const tlsIncomplete = tlsSelectionIncomplete({
+    enabled: tlsEnabled,
+    hasExisting: hasExistingTls,
+    hasCert: cert !== undefined,
+    hasKey: key !== undefined,
+  })
   const editable = snapshot?.editable !== false
   const dirty = snapshot !== undefined && baseline !== undefined && (
     host !== baseline.host
@@ -261,12 +269,14 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
       publicUrl: publicUrl.trim(),
       tls: tlsEnabled,
     }
+    const source = tlsSourceForSave(tlsEnabled, tlsSource)
+    if (source !== undefined) input.tlsSource = source
     if (tlsEnabled && cert !== undefined && key !== undefined) {
       input.tlsCertPem = cert.content
       input.tlsKeyPem = key.content
     }
     return input
-  }, [cert, host, key, port, publicUrl, tlsEnabled, trusted])
+  }, [cert, host, key, port, publicUrl, tlsEnabled, tlsSource, trusted])
 
   const save = useCallback((): void => {
     if (!dirty || tlsIncomplete) return
@@ -406,7 +416,6 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
             value={tlsSource}
             disabled={busy || !editable}
             optionList={[
-              ...(hasExistingTls ? [{ value: 'keep', label: t('webConfigTlsSourceKeep') }] : []),
               { value: 'upload', label: t('webConfigTlsSourceUpload') },
               { value: 'nas', label: t('webConfigTlsSourceNas') },
               { value: 'off', label: t('webConfigTlsSourceOff') },
@@ -419,17 +428,13 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
             }}
           />
           </div>
-          {tlsSource === 'off' ? null : tlsSource === 'keep' ? (
-            <p className="dsh-fnos-webconfig-hint">
-              {hasExistingTls
-                ? t('webConfigTlsReady')
-                : t('webConfigTlsHint')}
-            </p>
-          ) : (
+          {tlsSource === 'off' ? null : (
             <div className="dsh-fnos-webconfig-files">
               {(Object.keys(FILE_ROW_META) as PickerTarget[]).map((target) => {
                 const meta = FILE_ROW_META[target]
                 const selectedFile = target === 'cert' ? cert : key
+                // 本次新选显示来源或目标托管路径；已保存且托管材料就绪时显示实际生效的托管路径。
+                const shownPath = selectedFile?.path ?? (hasExistingTls ? managedDisplay?.[target] : undefined)
                 const asNas = tlsSource === 'nas'
                 return (
                   <div key={target} className="dsh-fnos-webconfig-file">
@@ -469,10 +474,10 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
                         </DshButton>
                       </DshUpload>
                     )}
-                    {/* 选择/上传后在按钮右侧显示文件路径；NAS 显示语义化路径，过长省略并悬停看全称。 */}
-                    {selectedFile === undefined ? null : (
-                      <DshTooltip content={selectedFile.path} className="dsh-fnos-webconfig-path-tip">
-                        <span className="dsh-fnos-webconfig-file-path">{selectedFile.path}</span>
+                    {/* 选择/上传后在按钮右侧显示完整语义路径；过长省略并悬停看全称。 */}
+                    {shownPath === undefined ? null : (
+                      <DshTooltip content={shownPath} className="dsh-fnos-webconfig-path-tip">
+                        <span className="dsh-fnos-webconfig-file-path">{shownPath}</span>
                       </DshTooltip>
                     )}
                   </div>

@@ -35,6 +35,9 @@ import {
 import { FNOS_SETTINGS_DOCUMENT_PATH } from '../contracts/settings-document-contract.ts'
 import { FNOS_AUTHORIZED_DIRECTORIES_FIELD, type FnosSettings } from '../contracts/theme-contract.ts'
 import { FNOS_SESSION_LOG_EXPORT_PATH, type FnosSessionLogExportRequest } from '../contracts/session-log-export-contract.ts'
+import { readableFallbackPath } from '../contracts/path-display.ts'
+
+export { readableFallbackPath } from '../contracts/path-display.ts'
 
 const BODY_LIMIT = 64 * 1024
 
@@ -362,16 +365,6 @@ function requestLanguage(req: IncomingMessage): string {
   const value = header(req, 'accept-language')?.split(',')[0]?.trim().replace(/_/gu, '-')
   if (value !== undefined && /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})?$/u.test(value)) return value
   return 'en-US'
-}
-
-export function readableFallbackPath(path: string, language: string): string {
-  const volume = /^\/vol(\d+)(?:\/(.*))?$/u.exec(path)
-  if (volume !== null) {
-    const prefix = language.toLowerCase().startsWith('zh') ? `存储空间${volume[1]}` : `Storage ${volume[1]}`
-    return volume[2] === undefined || volume[2].length === 0 ? prefix : `${prefix}/${volume[2]}`
-  }
-  if (path === '/') return language.toLowerCase().startsWith('zh') ? '根目录' : 'Root'
-  return path
 }
 
 function convertedPathMap(value: unknown): Map<string, string> {

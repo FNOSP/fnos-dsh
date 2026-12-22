@@ -176,6 +176,7 @@ function toDocumentView(document: DshWebConfigDocument): DshWebConfigDocumentVie
     ...(document.trustedHostsExplicit === true ? { trustedHostsExplicit: true } : {}),
     ...(document.publicUrl === undefined ? {} : { publicUrl: document.publicUrl }),
     ...(document.tls === true ? { tls: true } : {}),
+    ...(document.tls === true && (document.tlsSource === 'upload' || document.tlsSource === 'nas') ? { tlsSource: document.tlsSource } : {}),
   }
 }
 
@@ -234,6 +235,7 @@ export function readLocalWebConfigSnapshot(options: WebConfigRouteOptions, ctx: 
       ready: resolved.tlsMaterialReady,
       protocol: resolved.tls && resolved.tlsMaterialReady ? 'https' : 'http',
     },
+    ...(paths.configPath === '' ? {} : { tlsManaged: dshWebTlsPaths(paths.configPath) }),
   }
 }
 

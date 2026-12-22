@@ -112,6 +112,9 @@ export type DshWebEnvKey = (typeof DSH_WEB_ENV_KEYS)[number]
 export type DshWebEnvValues = Partial<Record<DshWebEnvKey | typeof DSH_WEB_DEFAULTS_REVISION_KEY, string>>
 export type DshWebConfigSource = 'config' | 'env' | 'default'
 
+/** 用户上次保存的 TLS 证书来源：从电脑上传，或从 NAS 授权目录选择。 */
+export type DshWebTlsSource = 'upload' | 'nas'
+
 export interface DshWebConfigDocument {
   version: 1
   webHost?: string
@@ -123,6 +126,8 @@ export interface DshWebConfigDocument {
   publicUrl?: string
   /** 是否启用托管证书的 HTTPS 监听（`--tls-cert` / `--tls-key`）。 */
   tls?: boolean
+  /** 上次保存的 TLS 证书来源；仅在 `tls: true` 时有效，旧配置缺省按上传处理。 */
+  tlsSource?: DshWebTlsSource
 }
 
 export interface DshWebRuntimeDefaults {
@@ -168,6 +173,7 @@ export interface DshWebConfigFieldError {
     | 'invalid-trusted-hosts'
     | 'invalid-public-url'
     | 'invalid-tls-material'
+    | 'invalid-tls-source'
     | 'tls-material-required'
     | 'tls-pair-required'
   message: string
@@ -409,7 +415,11 @@ export function parseDshWebConfigDocument(value: unknown): { document: DshWebCon
     if (parsed.ok) document.publicUrl = parsed.value
     else warnings.push(`菜单配置的对外访问地址不合法，已忽略：${parsed.message}`)
   }
-  if (record.tls === true) document.tls = true
+  if (record.tls === true) {
+    document.tls = true
+    if (record.tlsSource === 'upload' || record.tlsSource === 'nas') document.tlsSource = record.tlsSource
+    else if (record.tlsSource !== undefined) warnings.push(`菜单配置的 TLS 证书来源不合法，已忽略：${String(record.tlsSource)}`)
+  }
   return { document, warnings }
 }
 
@@ -663,6 +673,14 @@ export function validateDshWebConfigInput(value: unknown, options: ValidateDshWe
 
   if (tlsRequested) {
     document.tls = true
+    const tlsSourceRaw = record.tlsSource
+    if (tlsSourceRaw !== undefined && tlsSourceRaw !== null && tlsSourceRaw !== '') {
+      if (tlsSourceRaw === 'upload' || tlsSourceRaw === 'nas') {
+        document.tlsSource = tlsSourceRaw
+      } else {
+        errors.push({ field: 'tls', code: 'invalid-tls-source', message: 'TLS 证书来源只能是从电脑上传或 NAS 授权目录' })
+      }
+    }
     const certPem = tlsMaterial?.certPem ?? options.existingTlsMaterial?.certPem
     const keyPem = tlsMaterial?.keyPem ?? options.existingTlsMaterial?.keyPem
     if (certPem === undefined || certPem.trim() === '' || keyPem === undefined || keyPem.trim() === '') {

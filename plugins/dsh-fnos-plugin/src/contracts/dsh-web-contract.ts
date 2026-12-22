@@ -25,6 +25,9 @@ export const FNOS_DSH_WEB_CONFIG_PROXY_ROUTE = '/plugins/dsh-fnos/web-config'
 /** `runtime` 表示本地回退时来自当前 DSH Web 监听器的真实运行值。 */
 export type DshWebConfigSource = 'config' | 'env' | 'default' | 'runtime'
 
+/** 上次保存的 TLS 证书来源：从电脑上传，或从 NAS 授权目录选择。 */
+export type DshWebTlsSource = 'upload' | 'nas'
+
 export interface DshWebRuntimeDefaults {
   host: string
   port: number
@@ -65,6 +68,8 @@ export interface DshWebConfigDocumentView {
   trustedHostsExplicit?: boolean
   publicUrl?: string
   tls?: boolean
+  /** 上次保存的 TLS 证书来源；仅在 `tls: true` 时持久化。 */
+  tlsSource?: DshWebTlsSource
 }
 
 /** TLS 开关与托管材料就绪状态（不含证书/私钥内容）。 */
@@ -74,12 +79,20 @@ export interface DshWebTlsStatus {
   protocol: 'http' | 'https'
 }
 
+/** 托管 TLS 证书/私钥的固定位置（不含 PEM 内容）。 */
+export interface DshWebTlsManagedPaths {
+  directory: string
+  certPath: string
+  keyPath: string
+}
+
 export interface DshWebConfigSnapshotResponse {
   resolved: DshWebRuntimeSnapshot
   config: DshWebConfigDocumentView
   editable: boolean
   hasConfig?: boolean
   tls?: DshWebTlsStatus
+  tlsManaged?: DshWebTlsManagedPaths
   web?: { state: 'running' | 'starting' | 'stopped' | 'error', pid?: number, error?: string }
   restarted?: boolean
 }
@@ -97,6 +110,8 @@ export interface DshWebConfigSaveInput {
   trustedHosts?: string
   publicUrl?: string
   tls?: boolean
+  /** 启用 TLS 时的证书来源；关闭 TLS 时不提交。 */
+  tlsSource?: DshWebTlsSource
   /** PEM 证书文本；仅本次更换 TLS 材料时与 `tlsKeyPem` 成对提交，不入库、不回显。 */
   tlsCertPem?: string
   /** PEM 私钥文本；仅本次更换 TLS 材料时与 `tlsCertPem` 成对提交，不落日志、不回显。 */

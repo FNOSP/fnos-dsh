@@ -1,5 +1,5 @@
 import { once } from 'node:events'
-import { mkdtemp, rm, writeFile, mkdir } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile, mkdir } from 'node:fs/promises'
 import { createServer as createHttpServer, request as httpRequest, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -375,5 +375,57 @@ describe('FNOS-076 local readonly snapshot', () => {
     expect(snapshot.resolved.host).toBe('127.0.0.1')
     expect(snapshot.hasConfig).toBe(false)
     expect(snapshot.config).toEqual({})
+    expect(snapshot.tlsManaged).toEqual({
+      directory: join(dir, 'dsh-web-tls'),
+      certPath: join(dir, 'dsh-web-tls', 'server-cert.pem'),
+      keyPath: join(dir, 'dsh-web-tls', 'server-key.pem'),
+    })
+  })
+
+  it('FNOS-076-09 本地保存 TLS 来源后回读快照并保留来源；关闭 TLS 后来源与托管材料移除', async () => {
+    const dir = await tempDir()
+    const { configPath, envPath } = await writeRuntimeFiles(dir)
+    const cert = await readFile(new URL('../../../../packages/fnos-gateway/tests/fixtures/tls/server-cert.pem', import.meta.url), 'utf8')
+    const key = await readFile(new URL('../../../../packages/fnos-gateway/tests/fixtures/tls/server-key.pem', import.meta.url), 'utf8')
+    const { route } = register({ env: {}, configPath, envPath, availableHosts: new Set(['10.0.0.5']) })
+    const port = await serve(route)
+    const saved = await request(port, 'POST', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE, {
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ tls: true, tlsSource: 'nas', tlsCertPem: cert, tlsKeyPem: key }),
+    })
+    expect(saved.status).toBe(200)
+    expect(saved.json.tls).toEqual({ enabled: true, ready: true, protocol: 'https' })
+    expect((saved.json.config as Record<string, unknown>).tlsSource).toBe('nas')
+    const stored = JSON.parse(await readFile(configPath, 'utf8')) as Record<string, unknown>
+    expect(stored).toMatchObject({ tls: true, tlsSource: 'nas' })
+    expect(JSON.stringify(saved.json)).not.toContain('PRIVATE KEY')
+    expect(saved.json.tlsManaged).toEqual({
+      directory: join(dir, 'gateway', 'dsh-web-tls'),
+      certPath: join(dir, 'gateway', 'dsh-web-tls', 'server-cert.pem'),
+      keyPath: join(dir, 'gateway', 'dsh-web-tls', 'server-key.pem'),
+    })
+
+    const reread = await request(port, 'GET', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE)
+    expect(reread.status).toBe(200)
+    expect((reread.json.config as Record<string, unknown>).tlsSource).toBe('nas')
+    expect((reread.json.resolved as Record<string, unknown>).tlsMaterialReady).toBe(true)
+
+    // 只改来源不重传 PEM：材料沿用且来源更新。
+    const switched = await request(port, 'POST', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE, {
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ tls: true, tlsSource: 'upload' }),
+    })
+    expect(switched.status).toBe(200)
+    expect((switched.json.config as Record<string, unknown>).tlsSource).toBe('upload')
+    expect((switched.json.tls as Record<string, unknown>).ready).toBe(true)
+    expect(await readFile(join(dir, 'gateway', 'dsh-web-tls', 'server-cert.pem'), 'utf8')).toBe(cert)
+
+    const off = await request(port, 'POST', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE, {
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ tls: false }),
+    })
+    expect(off.status).toBe(200)
+    expect(JSON.parse(await readFile(configPath, 'utf8'))).not.toHaveProperty('tlsSource')
+    expect(JSON.parse(await readFile(configPath, 'utf8'))).not.toHaveProperty('tls')
   })
 })

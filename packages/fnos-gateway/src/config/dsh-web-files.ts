@@ -177,6 +177,7 @@ export async function writeDshWebConfigFile(configPath: string, document: DshWeb
   if (document.trustedHostsExplicit === true && document.trustedHosts !== undefined && document.trustedHosts !== '') clean.trustedHostsExplicit = true
   if (document.publicUrl !== undefined && document.publicUrl !== '') clean.publicUrl = document.publicUrl
   if (document.tls === true) clean.tls = true
+  if (document.tls === true && (document.tlsSource === 'upload' || document.tlsSource === 'nas')) clean.tlsSource = document.tlsSource
   await writeFileAtomic(configPath, `${JSON.stringify(clean, null, 2)}\n`)
 }
 

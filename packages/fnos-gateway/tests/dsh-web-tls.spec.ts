@@ -148,6 +148,50 @@ describe('FNOS-070 TLS 托管与解析', () => {
     expect(bad.document.publicUrl).toBeUndefined()
     expect(bad.warnings.join('\n')).toContain('对外访问地址')
   })
+
+  it('FNOS-076-09 tlsSource 只接受 upload/nas 且随 tls:true 解析；关闭 TLS 或非法值忽略', async () => {
+    expect(parseDshWebConfigDocument({ version: 1, tls: true, tlsSource: 'nas' }).document).toEqual({ version: 1, tls: true, tlsSource: 'nas' })
+    expect(parseDshWebConfigDocument({ version: 1, tls: true, tlsSource: 'upload' }).document).toEqual({ version: 1, tls: true, tlsSource: 'upload' })
+    const off = parseDshWebConfigDocument({ version: 1, tlsSource: 'nas' })
+    expect(off.document).toEqual({ version: 1 })
+    const keep = parseDshWebConfigDocument({ version: 1, tls: true, tlsSource: 'keep' })
+    expect(keep.document).toEqual({ version: 1, tls: true })
+    expect(keep.warnings.join('\n')).toContain('TLS 证书来源不合法')
+
+    const dir = await directory()
+    const paths = dshWebFilePaths(dir)
+    await writeDshWebConfigFile(paths.configPath, { version: 1, tls: true, tlsSource: 'nas' })
+    expect(JSON.parse(await readFile(paths.configPath, 'utf8'))).toEqual({ version: 1, tls: true, tlsSource: 'nas' })
+    const back = await resolveDshWebConfigFromFiles({ configPath: paths.configPath, envPath: paths.envPath })
+    expect(back.resolved.config.tlsSource).toBe('nas')
+    // 关闭 TLS 时 tlsSource 不落盘。
+    await writeDshWebConfigFile(paths.configPath, { version: 1, tls: false, tlsSource: 'nas' })
+    expect(JSON.parse(await readFile(paths.configPath, 'utf8'))).toEqual({ version: 1 })
+  })
+
+  it('FNOS-076-09 校验 tlsSource：启用时接受 upload/nas，非法值报字段错误；沿用已有材料无需重传 PEM', async () => {
+    const certPem = await fixture('server-cert.pem')
+    const keyPem = await fixture('server-key.pem')
+    const existing = { existingTlsMaterial: { certPem, keyPem } }
+    const nas = validateDshWebConfigInput({ tls: true, tlsSource: 'nas' }, existing)
+    expect(nas.ok).toBe(true)
+    expect(nas.document).toMatchObject({ tls: true, tlsSource: 'nas' })
+    expect(nas.tlsMaterial).toBeUndefined()
+    const upload = validateDshWebConfigInput({ tls: true, tlsSource: 'upload', tlsCertPem: certPem, tlsKeyPem: keyPem })
+    expect(upload.ok).toBe(true)
+    expect(upload.document?.tlsSource).toBe('upload')
+    const legacy = validateDshWebConfigInput({ tls: true }, existing)
+    expect(legacy.ok).toBe(true)
+    expect(legacy.document?.tlsSource).toBeUndefined()
+    const bad = validateDshWebConfigInput({ tls: true, tlsSource: 'keep' }, existing)
+    expect(bad.ok).toBe(false)
+    expect(bad.errors).toEqual([expect.objectContaining({ field: 'tls', code: 'invalid-tls-source' })])
+    const half = validateDshWebConfigInput({ tls: true, tlsSource: 'nas', tlsCertPem: certPem }, { existingTlsMaterial: { certPem, keyPem } })
+    expect(half.ok).toBe(false)
+    const sourceOff = validateDshWebConfigInput({ tls: false, tlsSource: 'nas' }, existing)
+    expect(sourceOff.ok).toBe(true)
+    expect(sourceOff.document).toEqual({ version: 1 })
+  })
 })
 
 function fakeProcess(initial: WebProcessOptions, decide: (next: WebProcessOptions) => WebProcessSnapshot) {
@@ -228,6 +272,7 @@ describe('FNOS-070 控制逻辑：TLS 保存、关闭与回滚', () => {
       tlsKeyPem: key,
     })
     expect(saved.tls).toEqual({ enabled: true, ready: true, protocol: 'https' })
+    expect(saved.tlsManaged).toEqual(dshWebTlsPaths(paths.configPath))
     expect(saved.resolved.tlsMaterialReady).toBe(true)
     expect(JSON.stringify(saved)).not.toContain('PRIVATE KEY')
     expect(webProcess.calls).toHaveLength(1)
@@ -277,6 +322,43 @@ describe('FNOS-070 控制逻辑：TLS 保存、关闭与回滚', () => {
     expect(getUpstream()).toEqual({ host: '192.168.1.10', port: 45678 })
     expect(webProcess.options.args).not.toContain('--tls-cert')
     expect(error.snapshot?.tls).toEqual({ enabled: false, ready: false, protocol: 'http' })
+  })
+
+  it('FNOS-076-09 保存 tlsSource 后回读；切换来源只保存来源并沿用托管材料；替换后来源随新材料更新', async () => {
+    const { control, paths, tlsPaths, webProcess } = await controlSetup()
+    const cert = await fixture('server-cert.pem')
+    const key = await fixture('server-key.pem')
+    const savedUpload = await control.apply({
+      webHost: '192.168.1.10', webPort: '45678', trustedHosts: '192.168.1.10',
+      tls: true, tlsSource: 'upload', tlsCertPem: cert, tlsKeyPem: key,
+    })
+    expect(savedUpload.config.tlsSource).toBe('upload')
+    expect(savedUpload.tlsManaged).toEqual(tlsPaths)
+    expect(JSON.parse(await readFile(paths.configPath, 'utf8'))).toMatchObject({ tls: true, tlsSource: 'upload' })
+    // 刷新快照仍能读到来源。
+    expect((await control.read()).config.tlsSource).toBe('upload')
+
+    // 切到 NAS 来源但不重传 PEM：沿用现有材料，只更新来源。
+    const callsBefore = webProcess.calls.length
+    const savedNas = await control.apply({ tls: true, tlsSource: 'nas' })
+    expect(savedNas.config.tlsSource).toBe('nas')
+    expect(savedNas.tls).toEqual({ enabled: true, ready: true, protocol: 'https' })
+    expect(await readFile(tlsPaths.certPath, 'utf8')).toBe(cert)
+    expect(await readFile(tlsPaths.keyPath, 'utf8')).toBe(key)
+    expect((await control.read()).config).toMatchObject({ tls: true, tlsSource: 'nas' })
+    expect(webProcess.calls.length).toBeGreaterThan(callsBefore)
+    expect(JSON.stringify(savedNas)).not.toContain('PRIVATE KEY')
+
+    // 再次上传替换材料，来源与新材料一起保存。
+    const replaced = await control.apply({
+      tls: true, tlsSource: 'upload', tlsCertPem: cert, tlsKeyPem: key,
+    })
+    expect(replaced.config.tlsSource).toBe('upload')
+    expect(replaced.resolved.tlsMaterialReady).toBe(true)
+    // 关闭 TLS：两字段都移除。
+    const off = await control.apply({ tls: false })
+    expect(JSON.parse(await readFile(paths.configPath, 'utf8'))).toEqual({ version: 1 })
+    expect(off.tlsManaged).toEqual(tlsPaths)
   })
 
   it('已启用 TLS 后关闭 TLS 的切换失败：恢复旧配置与旧证书内容', async () => {

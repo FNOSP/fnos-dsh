@@ -35,6 +35,8 @@ export interface GatewayWebConfigSnapshot {
   web?: WebProcessSnapshot
   /** TLS 开关与托管材料就绪状态（不含证书/私钥内容）。 */
   tls?: { enabled: boolean, ready: boolean, protocol: 'http' | 'https' }
+  /** 托管 TLS 材料的固定位置（由 dsh-web.json 所在目录决定，不含文件内容）。 */
+  tlsManaged?: { directory: string, certPath: string, keyPath: string }
 }
 
 export interface GatewayOptions {

@@ -73,6 +73,16 @@ lastVerified: 2026-12-22
 - **禁用样式只作用于条目文字**：SCSS `.dsh-fnos-path-panel-tree .semi-tree-option.semi-tree-option-disabled > .semi-tree-option-label { cursor: not-allowed; }`；不再整行设 `not-allowed`，不覆盖展开/收起图标颜色或光标。`applyPickerSelection` 单测覆盖嵌套过滤、目录不带 `disabled`、后缀不匹配才禁用、双向选择不过滤。
 - **非网关右键**：`allowsContextMenu = allowContextMenu`（会话 `allowContextMenu`、工作区 `allowContextMenu: true`）；「打开」仅在 `showsFileManagerEntry`（`nas-iframe`/`nas-app`）渲染；「新增授权」仍按 `canManageDirectories = isFnosGatewayEnvironment()`；新建/重命名/删除走宿主同源路由，复制完整路径改用共享 `writeClipboard`（非安全上下文回退），不依赖 fnOS SDK。
 
+### 8. TLS 证书来源记忆、可替换与托管路径展示（FNOS-076-09，10.1.19）
+
+- **去掉 keep 来源**：`TlsSource` 改为 `'off' | 'upload' | 'nas'`；`DshSelect` 移除 `keep` 选项，删除 `keep` 分支与旧提示渲染；九语言文案移除 `webConfigTlsSourceKeep`、`webConfigTlsReady`，卡片不再渲染旧的说明文案。
+- **来源持久化与恢复**：网关 `DshWebConfigDocument` 新增 `tlsSource?: 'upload' | 'nas'`；`parseDshWebConfigDocument` 仅接受 `upload`/`nas` 且需 `tls === true`；`validateDshWebConfigInput` 在 `tls: true` 时接受合法来源写入文档，缺省不写（旧调用方保持兼容），非法值报 `field: 'tls'` 的 `invalid-tls-source`（或沿用 `invalid-tls-material` 编码）；`tls: false` 时忽略来源。`writeDshWebConfigFile` 仅在 `tls === true` 且来源合法时落盘 `tlsSource`。插件契约 `DshWebConfigDocumentView`、`DshWebConfigSaveInput` 同步；宿主 `toDocumentView` 透传。客户端 `applySnapshot`：`resolved.tls !== true` → `off`；否则 `config.tlsSource === 'nas' ? 'nas' : 'upload'`（旧配置默认上传，保留已有材料）。`buildInput` 在启用时携带 `tlsSource`，关闭或恢复默认不携带来源字段。
+- **已有材料复用与替换**：`tlsIncomplete` 改为 `tlsEnabled && (replacing ? !(cert && key) : !hasExistingTls)`，`replacing = cert !== undefined || key !== undefined`。已有材料就绪时选择 upload/nas 且不选新文件可直接保存来源；任一文件新选后必须成对。切换来源时清空未保存的新选择（`resetSelection`）；切换后按钮仍可用于再次上传/选择并覆盖，`DshUpload` 保持 `limit={1} showUploadList={false}`、成功后不隐藏按钮，NAS 选择按钮同理；不因 `cert`/`key` 已存在而禁用。`readUpload` 只保留内容到组件状态，从未上传的文件名改为按目标显示托管路径；`chooseNasFile` 保存前展示所选来源的语义路径，保存后 `applySnapshot` 回到托管路径展示。
+- **托管路径进快照**：`GatewayWebConfigSnapshot` 新增可选 `tlsManaged?: { directory: string, certPath: string, keyPath: string }`，由 `readWebConfigSnapshot` 调用 `dshWebTlsPaths(runtime.paths.configPath)` 填充（即使 TLS 关闭也给出，固定文件名不含 PEM）；插件契约 `DshWebConfigSnapshotResponse` 镜像同字段；`readLocalWebConfigSnapshot` 用本地 `paths.configPath` 生成 `dshWebTlsPaths`（configPath 为空时不填）；网关 socket 转发原样透传。
+- **语义路径纯函数**：新增客户端纯模块（如 `src/client/services/tls-managed-path.ts` 或共享 `src/shared/readable-path.ts`）导出与宿主 `readableFallbackPath` 一致的 `/volN` → `存储空间N`（zh）或 `Storage N`（其他）转换；同时提供 `resolveManagedTlsDisplay(snapshot, language)` 或等价函数，从 `tlsManaged.certPath/keyPath` 得出两行展示值，并在缺失 `tlsManaged` 时由配置目录回退或不显示。宿主 `authorized-directories.ts` 复用该纯函数保持同一语义；新增单测覆盖 `/vol2/@appdata/.../dsh-web-tls/server-cert.pem` 中英文输出、根路径、非 `/vol` 原样。客户端不依赖网络转换，保证新上传未落盘也立即完整。
+- **展示策略**：电脑上传选中后，证书行显示 `tlsManaged.certPath` 的完整语义路径、私钥行显示 `tlsManaged.keyPath`，而不是本地 `file.name`；NAS 选择后显示 `entry.semanticPath || result.name`（保存前表示来源文件）；已保存 TLS 材料就绪且本次未选新文件时，两行均显示托管路径（供确认当前生效位置）。`DshTooltip` 仍单行展示完整路径，CSS 省略不变。
+- **测试**：网关 `dsh-web-config.spec.ts`/`dsh-web-tls.spec.ts`/`dsh-web-control`（如有）补 `tlsSource` 校验、持久化回读、legacy 无字段默认、关闭移除、快照 `tlsManaged` 精确内容与沿用时保存来源；插件 `web-config-routes.spec.ts` 补本地保存回读与快照 `tlsManaged`/`tlsSource`；`web-runtime-card.spec.ts` 更新 keep 相关断言，补纯函数导出测试、静态与客户端请求体断言（恢复来源、上传显示托管路径、保持可替换）。
+
 ## 影响范围分析
 
 | 文件 | 变更 |
@@ -119,6 +129,7 @@ flowchart LR
 | PLAN-FNOS-076-T05 | FNOS-076-05 / AC-05 | 移除 `@tnnevol/*` 清理与 helper 子命令，清单内 `file:` 收敛 | 引用会话确认的方案 | `bundled-plugin-install` 17 条、`bash -n`、`build:app` 产物无清理符号 | 已完成 |
 | PLAN-FNOS-076-T06 | FNOS-076-06/07/08 / AC-06 | 移动端气泡、选择器右键/嵌套 props/禁用光标、TLS 路径与提示移除 | T04 | `web-runtime-card`、`config-dialog`、`input-picker-geometry`、插件构建 | 已完成 |
 | PLAN-FNOS-076-T07 | 全部 / AC-07 | 补齐需求/计划/测试文档、索引/sidebar、插件文档与应用说明；按流程版本与构建；包级全量检查 | T01–T06 | 插件/网关全量单测、typecheck、build、`git diff --check`、`pnpm run version -- patch --yes` | 已完成（10.1.18 版本与真机复验见 validation 记录） |
+| PLAN-FNOS-076-T08 | FNOS-076-09 / AC-07 | 去掉 keep 来源；`tlsSource` 持久化/恢复与契约同步；`tlsManaged` 快照路径；客户端语义化展示与可替换保存；九语言清理；文档与测试 | T06 | 插件/网关全量单测、typecheck、插件与网关 build、`git diff --check`；真实 NAS 待升级复验 | 进行中（包级实现） |
 
 ## 验证层次与环境
 
@@ -141,3 +152,4 @@ flowchart LR
 | 2026-12-22 | 10.1.16 真机排查发现主题缓存 `unset systemTheme` 每 2.3–2.6s 重发并放大模型/翻译/凭据刷新；10.1.17 改为按会话目标值抑制并补回归，真机复验通过。 |
 | 2026-12-22 | 10.1.18 真机复验（挂靠进行中的 FNOS-076）：应用中心从 10.1.17 升级成功；iframe 中验证输入区按钮/浮层/右键菜单/TLS 弹框统一「文件与文件夹」，只选文件时禁用类只在文件、样式只作用 label，目录及折叠图标保持正常；只选文件夹过滤、直连非网关页面与菜单写操作未覆盖。 |
 | 2026-12-22 | `FnosAuthorizedPicker` 中文名定为「飞牛授权picker组件」，所有场景统一显示「文件与文件夹」；新增纯函数 `applyPickerSelection` 过滤只选文件夹时的文件；禁用光标仅落到条目文字、不落到展开图标；非网关右键可用且复制走共享回退。 |
+| 2026-12-22 | 10.1.19：去掉「沿用已安装的证书」；`dsh-web.json` 持久化 `tlsSource`（upload/nas）并恢复；已有材料可只保存来源或成对替换；快照新增 `tlsManaged`，上传后立即展示完整 NAS 托管语义路径；补网关/宿主/客户端用例。 |

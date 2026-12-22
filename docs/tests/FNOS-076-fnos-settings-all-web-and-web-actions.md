@@ -26,13 +26,13 @@ verifiedAt: 2026-12-22
 | FNOS-076-05 | 移除 `@tnnevol/*` 孤儿/悬空清理与子命令；保留清单新增/更新/内置归档覆盖；`file:` spec 在版本一致时按清单重装；第三方不动 | 升级删除用户自行安装插件；清单内插件不再更新；悬空 `file:` 残留 |
 | FNOS-076-06 | 移动端「更多操作」气泡禁用，点击与 `aria-label` 不变 | 桌面端气泡回归或移动端仍弹 |
 | FNOS-076-07 | 所有场景名称统一「文件与文件夹」；只选文件夹过滤文件；禁用样式只作用条目文字、不落到展开图标；工作区/会话右键（含非网关）；嵌套 `hideShadow`/`hideHeader` | 标题/aria 不一致；文件百出；目录展开图标被灰/禁点；右键被拦截或非网关被隐藏；嵌套双层阴影 |
-| FNOS-076-08 | TLS 证书/私钥不再显示「未选择」与红框提示；上传显示文件名、NAS 显示语义化路径并省略悬停 | 内部 `/vol` 路径暴露；布局被长路径撑破；提示误删沿用证书说明 |
+| FNOS-076-08 | TLS 证书/私钥不再显示「未选择」与红框提示；上传显示文件名、从电脑上传显示托管目录的完整语义化路径，NAS 显示所选文件语义化路径，已保存 TLS 显示托管路径路径并省略悬停 | 内部 `/vol` 路径暴露；布局被长路径撑破；提示误删沿用证书说明 |
 
 ## 测试环境
 
 | 环境 | 用途 | 说明 |
 | --- | --- | --- |
-| 包级（Vitest，Node） | 宿主路由、客户端服务、静态契约、网关控制与安装回调 | 本轮实际执行：插件 74 文件 1113 条、网关 35 文件 257 条（`web-restart` 4 条、`bundled-plugin-install` 17 条）；`bash -n` 检查 `install_callback` |
+| 包级（Vitest，Node） | 宿主路由、客户端服务、静态契约、网关控制与安装回调 | 本轮实际执行：插件 74 文件 1124 条、网关 35 文件 260 条（`web-restart` 4 条、`bundled-plugin-install` 17 条）；`bash -n` 检查 `install_callback` |
 | 构建产物 | 插件 `lib/index.js`、`lib/client.js`、网关 `lib/index.js`、`apps/fn-deepseek-harness/app/{gateway-proxy.mjs,scripts/install-callback-helper.mjs}` | 本轮执行 `pnpm --filter @tnnevol/dsh-fnos build` 与 `pnpm --filter @tnnevol/fnos-gateway build:app`，确认新符号存在、被删除的清理符号不存在 |
 | 真实 fnOS NAS（部分执行） | 10.1.18 升级与应用中心 iframe 中输入区/会话/TLS 选择器与设置弹框 | 10.1.18 已升级并复验选择器命名、TLS 只选文件禁用样式、会话右键、五页签读取（见 validation 记录）；只选文件夹过滤、非网关直连、NAS App/独立页与右键动作真实执行未覆盖 |
 | DSH Desktop / 本地 `dsh web` / 直连非网关（未执行） | Desktop 不显示 Web 刷新重启与自定义菜单；本地独立 `dsh web` 重启、只读快照、非网关右键与移动端气泡 | 直连 33771 端口为 DSH 配对登录页，未登录该入口；由包级契约覆盖 |
@@ -61,9 +61,12 @@ verifiedAt: 2026-12-22
 | TC-076-17 | 07 | 工作区选择器允许右键，菜单层级高于宿主选择器且外点不提前关闭 | 静态源码检查 + 真实 NAS 复核 | 检查 `onMouseDown`、`allowContextMenu: true`、`picker-layers.ts` 层级常量、右键菜单 style zIndex、`onFloatingChange` 与外点豁免选择器；真机在 10.1.12/10.1.13 中右键检查 `elementFromPoint` | `event.button !== 0` 先 return，再对左键 `preventDefault()`；菜单 zIndex 10010 > 面板 10000，Modal 10020、Popconfirm 10030、Tooltip 10040 同向；`floatingOpen` 为真或点击落在 Portal 子层选择器内时不关闭工作区选择器 | P1 | 10.1.12 真机失败（菜单 z-index 1000 被面板 10000 盖住）；10.1.13 修复后 10.1.13 真机复验通过，10.1.18 会话右键再次验证通过（工作区入口本次未重验） |
 | TC-076-18 | 07 | 嵌套使用 `hideShadow`/`hideHeader`；禁用样式只作用于条目文字、不落到展开/收起图标 | 静态源码与 SCSS + 纯函数单测 | 检查选择器 props 默认 false、WebRuntimeCard TLS 弹框传入；检查 SCSS 的 `.semi-tree-option-disabled > .semi-tree-option-label` 光标；`applyPickerSelection` 只选文件时目录无 `disabled` | 仅嵌套时去阴影/透明底并隐藏标题栏；`cursor: not-allowed` 只在不可选条目文字；无针对 `.semi-tree-option-expand-icon` 的禁用规则，目录保持正常样式与展开交互 | P1 | 通过（包级静态契约与 `picker-selection.spec.ts`） |
 | TC-076-22 | 07 | 选择器统一命名「文件与文件夹」、只选文件夹时过滤文件、非网关右键可用 | 静态源码、纯函数单测与九语言检查 | 运行 `picker-selection.spec.ts`、`web-runtime-card.spec.ts`、`entry-actions-contract.spec.ts`、`config-dialog.spec.ts`；`pnpm --filter @tnnevol/dsh-fnos test` | 组件名 `FnosAuthorizedPicker`（中文名：飞牛授权picker组件）；标题/根节点与 Tree aria/输入区触发按钮气泡统一为 `inputPickerTitle`，无 `title`/`ariaLabel` 覆盖与旧键；只选文件夹时文件和嵌套子文件被过滤；非网关/所有允许右键的位置显示菜单，隐藏「打开」「新增授权」，复制走可回退 `writeClipboard` | P1 | 通过（包级 1119 条；真实 NAS iframe 复验通过，见 validation 记录；只选文件夹过滤与直连非网关待补验） |
-| TC-076-19 | 08 | TLS 证书/私钥不再显示「未选择」与提示，成功后显示文件名/语义化路径，Tooltip 单行不折行 | 静态源码与 SCSS + 页面 DOM 样式 | 检查 `SelectedFile.path`、`FILE_ROW_META`、NAS 分支 `entry.semanticPath`、上传分支 `file.name`、`dsh-fnos-webconfig-path-tip` 与 `.semi-tooltip-wrapper.dsh-fnos-webconfig-path-tip` 的 `white-space: nowrap` / `max-width: calc(100vw - 24px)` / `overflow-wrap: normal` | NAS 显示语义化路径、上传显示文件名；路径过长省略并悬停全称且单行显示；NAS/上传行下无 PEM 说明与成对提示；沿用证书缺材料说明保留 | P1 | 10.1.12 真机提示折行；10.1.13 修复并真机复验通过（见 10.1.13 validation 记录）；10.1.18 未重新走查路径展示 |
+| TC-076-19 | 08 | TLS 证书/私钥不再显示「未选择」与提示，成功后显示文件名/语义化路径，Tooltip 单行不折行 | 静态源码与 SCSS + 页面 DOM 样式 | 检查 `SelectedFile.path`、`FILE_ROW_META`、NAS 分支 `entry.semanticPath`、上传分支使用 `tlsManagedDisplayPaths`（不再用本地 `file.name`）、`dsh-fnos-webconfig-path-tip` 与 `.semi-tooltip-wrapper.dsh-fnos-webconfig-path-tip` 的 `white-space: nowrap` / `max-width: calc(100vw - 24px)` / `overflow-wrap: normal` | 从电脑上传显示托管目录的完整语义化路径，NAS 显示所选文件语义化路径，已保存 TLS 显示托管路径路径、上传显示文件名；路径过长省略并悬停全称且单行显示；NAS/上传行下无 PEM 说明与成对提示；沿用证书缺材料说明保留 | P1 | 10.1.12 真机提示折行；10.1.13 修复并真机复验通过（见 10.1.13 validation 记录）；10.1.18 未重新走查路径展示 |
 | TC-076-20 | 01–04 | 真实 NAS 全 Web 环境：刷新/重启、更多操作菜单、授权添加（NAS Web 独立页新标签打开系统授权页）、授权目录与 Web 参数展示 | 用户统一部署 10.1.12 后，fnOS 应用中心 iframe、NAS App、NAS Web 独立页、直连 DSH Web 端口分别打开 | 各环境执行刷新/重启；检查更多操作菜单及宿主桥条目；NAS Web 独立页点击添加授权观察新标签与回调；本地 `dsh web` 查看授权/Web 参数只读；Desktop 检查不显示刷新重启与自定义菜单；检查无整组「当前环境不支持」缺省页 | 全部符合需求；独立 `dsh web` 重启后按原参数恢复并自动刷新 | P0 | 待执行（等待用户统一部署） |
 | TC-076-21 | 05 | 真实 NAS 升级：用户自行安装的 `@tnnevol/*` 插件保留，内置清单插件更新 | 测试机 profile 装有清单外 `@tnnevol/dsh-opencode` 等与清单内 `@tnnevol/dsh-fnos`，升级到 10.1.12 | 应用中心升级；检查 profile `package.json` 与已安装插件；再安装/升级内置插件验证 | 清单外插件不再被卸载、仍可在插件列表看到；内置 `@tnnevol/dsh-fnos` 按新版本/归档更新；第三方插件保留 | P0 | 待执行（等待用户统一部署与升级验证） |
+| TC-076-23 | 09 | 证书来源去掉 keep，保存后恢复上传/NAS 来源，旧配置默认上传 | 纯函数与网关/宿主/客户端测试夹具 | 运行 `web-runtime-card.spec.ts`、`dsh-web-tls.spec.ts`、`web-config-routes.spec.ts`：`restoredTlsSource`、解析/校验 `tlsSource`、本地保存回读快照与网关 `apply({ tls:true, tlsSource })` | 下拉只剩 upload/nas/off，无 `keep`；`tls:true` 时持久化合法来源并在 `control.read()`/本地 GET 恢复；旧配置无来源按 `upload` 保留材料；`tls:false` 与恢复默认移除字段；非法来源返回 `invalid-tls-source` 字段错误 | P1 | 通过（包级） |
+| TC-076-24 | 09 | 已有托管材料只保存来源，成对替换；未选齐时不可保存 | 纯函数、网关控制与宿主保存用例 | 依次 `apply` 上传带 PEM、仅改 `tlsSource` 不重传、成对重传替换、关闭 TLS；`tlsSelectionIncomplete` 边界 | 已有材料时只保存来源可沿用证书；任一文件新选而另一未选时 `tlsIncomplete=true`；成对后可保存；关闭后托管材料与 `tlsSource` 移除；快照不含 PEM | P1 | 通过（包级） |
+| TC-076-25 | 09 | 上传/已保存显示完整 NAS 托管语义路径，按钮始终可再次替换 | 客户端纯函数与静态契约、网关/宿主快照 | 检查 `tlsManaged` 快照字段、`readableFallbackPath`/`tlsManagedDisplayPaths`（zh/en/ja、根路径、非 `/vol`）、卡片上传分支、`DshUpload` 与 NAS 按钮 disabled 条件 | 网关与本地快照均返回 `dsh-web-tls/server-cert.pem`/`server-key.pem` 实际路径；zh 显示 `存储空间2/@appdata/fn-deepseek-harness/gateway/dsh-web-tls/server-cert.pem`，en 显示 `Storage 2/…`；上传选中后显示该托管路径；已保存 TLS 两行显示托管路径；上传/选择按钮仅 busy/只读禁用，可反复替换 | P1 | 通过（包级，真实 NAS 待 10.1.19 升级复验） |
 
 > 边界说明：包级单测、类型检查与插件构建在本机执行；另已通过应用中心页面在真实 x86 NAS 从 10.1.17 升级到 10.1.18，并在应用中心 iframe 复验选择器统一命名、TLS 只选文件禁用样式与会话右键（详见 `docs/validation/FNOS-076-nas-release-10.1.18-2026-12-22.md`）。只选文件夹过滤、直连非网关页面、NAS App/独立页、右键动作真实执行与其余真机项未覆盖，等待后续测试或用户验收。
 
@@ -71,9 +74,9 @@ verifiedAt: 2026-12-22
 
 | 范围 | 命令 | 结果 |
 | --- | --- | --- |
-| 插件单测 | `pnpm --filter @tnnevol/dsh-fnos test` | **74 文件 / 1119 条通过**（10.1.18 提交 `26d4598f` 后最终一轮）（本轮新增 `picker-selection.spec.ts` 3 条树整理纯函数用例与 `web-runtime-card.spec.ts` 1 条非网关右键契约用例；命名/禁用样式断言同步更新） |
+| 插件单测 | `pnpm --filter @tnnevol/dsh-fnos test` | **74 文件 / 1124 条通过**（10.1.18 基线 1119 条；本轮新增 `web-runtime-card.spec.ts` 5 条 TLS 来源记忆/替换/托管路径用例与 `web-config-routes.spec.ts` 1 条本地保存回读用例，其余同步去 keep 与托管路径断言） |
 | 插件类型检查 | `pnpm --filter @tnnevol/dsh-fnos exec tsc -p tsconfig.json --noEmit` | 通过 |
-| 网关单测 | `pnpm --filter @tnnevol/fnos-gateway test` | **35 文件 / 257 条通过**（含 `web-restart.spec.ts` 4 条、`bundled-plugin-install.spec.ts` 17 条） |
+| 网关单测 | `pnpm --filter @tnnevol/fnos-gateway test` | **35 文件 / 260 条通过**（本轮在 `dsh-web-tls.spec.ts` 新增 3 条：`tlsSource` 解析/写入/关闭移除、校验与非法来源字段错误、网关保存来源回读/只用已有材料/再次替换/关闭移除） |
 | 网关类型检查 | `pnpm --filter @tnnevol/fnos-gateway exec tsc -p tsconfig.json --noEmit` | 通过 |
 | 安装回调语法 | `bash -n apps/fn-deepseek-harness/cmd/install_callback` | 通过（输出 `SYNTAX_OK`） |
 | 插件构建 | `pnpm --filter @tnnevol/dsh-fnos build` | 通过；本轮 `lib/client.js` 5.05 MB、`lib/style.css` 313.81 kB
@@ -91,8 +94,15 @@ verifiedAt: 2026-12-22
 | BUG-04 | 10.1.12 真机：工作区选择器右键后 `.dsh-fnos-path-context-menu` 已在 DOM 出现（z-index 1000），但被工作区选择器浮层（内联 zIndex 10000）盖住，`elementFromPoint` 落在树节点上；且工作区入口的 `pointerdown` 外点关闭未豁免 Portal 菜单，点击菜单项会先关闭整个选择器。上次只放行了右键 mousedown，未处理层级与外点关闭 | 10.1.13 修复（`picker-layers.ts` 统一层级，菜单/Modal/Popconfirm/Tooltip 显式 zIndex，`onFloatingChange` + 选择器豁免） |
 | BUG-05 | 10.1.12 真机：TLS 证书/私钥路径的 Tooltip 被 Semi 默认 `max-width: 240px` 与 `overflow-wrap: break-word` 折成两行 | 10.1.13 修复（专用类 `.dsh-fnos-webconfig-path-tip` 单行，视口宽内才省略） |
 | BUG-06 | 10.1.16 真机排查：活跃页每 2.3–2.6s 重发 `settings/mutate(unset systemTheme)`；旧 `isSettled` 以 revision 增长放行重发，但 describe 的 `systemTheme` 在缺失/light 间回摆；每次写入扇出 `models/catalog`、`cotTranslation/limits`、`settings/describe`、`credentials/describe` 重读 | 10.1.17 修复（按会话目标值抑制，同一目标只写一次；真机稳态 33s 内 API 增量 0） |
+| BUG-08 | 本轮自查：`readLocalWebConfigSnapshot` 新增 `tlsSource`/`tlsManaged` 后宿主测试夹具缺少 `readFile` 导入；已补导入并验证本地保存回读。另 `web-runtime-card.spec.ts` 旧断言仍期待 keep 与上传显示 `file.name`，已按新行为更新。 | 已修复（相关测试通过） |
 | BUG-07 | 10.1.18 真机复验未发现命名/样式缺陷；本轮自查发现禁用样式曾对目录展开图标加了全局颜色与 cursor 覆盖，已改为只对 label 设 `not-allowed` 并加测试拒绝展开图标禁用规则，避免只选文件模式目录被灰掉 | 已在功能提交 `26d4598f` 修复（真机 iframe 目录折叠图标颜色与 pointer 光标正常、仅 zip 文件 label not-allowed） |
 
 ## 最终结论
 
 10.1.12 已在真实 NAS 升级部署并完成基础验证（见 `docs/validation/FNOS-076-nas-release-10.1.12-2026-12-22.md`），真机复核发现 BUG-04/05 两项选择器细节缺陷，10.1.13 修复并复验；10.1.16 真机排查发现 BUG-06 主题缓存回摆重发，10.1.17 修复后包级单测 74 文件 1115 条、类型检查与插件构建通过，并在真实 x86 NAS 升级复验：稳态 33 秒窗口 API 增量为 0、仅 30s 市场通知轮询 1 次（见 `docs/validation/FNOS-076-nas-release-10.1.17-2026-12-22.md`）。10.1.18 进一步统一选择器命名、只选文件禁用样式与非网关右键，经应用中心从 10.1.17 升级并在真实 NAS 应用中心 iframe 复验：输入区触发按钮、浮层、右键菜单与 TLS 证书弹框均为「文件与文件夹」；只选文件时目录不带禁用类、折叠图标颜色与 `pointer` 光标正常，仅 `.zip` 等不匹配文件的 label 显示 `not-allowed` 且整行仍 `pointer`；会话面板右键菜单正常显示。该轮包级 74 文件 1119 条、类型检查、构建与 x86 FPK 通过（见 `docs/validation/FNOS-076-nas-release-10.1.18-2026-12-22.md`）。只选文件夹过滤、直连非网关页面与右键动作真实执行未覆盖，保留为待补验；任务状态保持 `in-review`，未推送到远端。
+
+### 10.1.19 TLS 来源记忆与托管路径（本轮追加，挂靠进行中的 FNOS-076）
+
+- 本轮改动只涉及包级与文档：`dsh-web.json` 支持 `tlsSource`（upload/nas，仅 `tls: true` 时写入）、网关与本机快照增加 `tlsManaged`、卡片去掉「沿用已安装的证书」并恢复记忆的来源、上传显示完整托管语义路径、已有材料可只保存来源或成对替换；九语言文案删除旧 keep/ready 键并更新应用 changelog。
+- 包级结果：插件 74 文件 1124 条、网关 35 文件 260 条通过；插件/网关 `tsc --noEmit`、插件构建与网关 `build:app` 通过；`git diff --check` 通过。
+- 未完成：真实 NAS 仍为 10.1.18，10.1.19 的 FPK 未构建/未部署，上传路径展示、来源恢复与再次替换的真机界面验证待用户统一安排；非网关直连、Desktop 与移动端真机项同样待补验。

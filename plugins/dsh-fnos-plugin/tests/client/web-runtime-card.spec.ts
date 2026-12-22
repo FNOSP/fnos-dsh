@@ -91,11 +91,12 @@ describe('FNOS-069 Web 参数菜单静态契约', () => {
     expect(CARD).toContain("const tls = next.resolved.tls === true")
     // 恢复默认提交空值 + tls:false（删除菜单值与托管证书）。
     expect(CARD).toContain("submit({ webHost: '', webPort: '', trustedHosts: '', publicUrl: '', tls: false }, 'restore')")
-    // FNOS-072：来源四态（关闭/沿用/上传/NAS）与不完整判定。
-    expect(CARD).toContain("type TlsSource = 'off' | 'keep' | 'upload' | 'nas'")
+    // FNOS-076-09：去掉「沿用已安装的证书」，来源只剩关闭/上传/NAS；不完整判定走纯函数。
+    expect(CARD).not.toContain("'keep'")
+    expect(CARD).toContain('restoredTlsSource(tls, next.config.tlsSource)')
+    expect(CARD).toContain('tlsSelectionIncomplete({')
     expect(CARD).toContain("webConfigTlsSourceOff")
-    expect(CARD).toContain("webConfigTlsSourceKeep")
-    expect(CARD).toContain("tlsSource === 'keep'")
+    expect(CARD).not.toContain('webConfigTlsSourceKeep')
     // 保存主按钮执行中只 loading，不叠加 disabled。
     expect(CARD).toContain("loading={action === 'save'}")
     expect(CARD).toContain("disabled={!editable || (busy && action !== 'save') || (!busy && (!dirty || tlsIncomplete))}")
@@ -129,8 +130,8 @@ describe('FNOS-069 Web 参数菜单静态契约', () => {
       'webConfigRestoreDefaults', 'webConfigInvalidHost', 'webConfigInvalidLocalHost', 'webConfigInvalidPort', 'webConfigInvalidTrusted',
       'webConfigSaveFailed', 'webConfigAdminOnly', 'webConfigLastError', 'webConfigWarnings',
       'webConfigPublicUrl', 'webConfigFieldPublicUrlHint', 'webConfigInvalidPublicUrl', 'webConfigTls', 'webConfigTlsHint',
-      'webConfigTlsSource', 'webConfigTlsSourceUpload', 'webConfigTlsSourceNas', 'webConfigTlsSourceOff', 'webConfigTlsSourceKeep', 'webConfigTlsSelectCert', 'webConfigTlsSelectKey',
-      'webConfigTlsCertLabel', 'webConfigTlsKeyLabel', 'webConfigTlsNotSelected', 'webConfigTlsReady', 'webConfigTlsNeedPair',
+      'webConfigTlsSource', 'webConfigTlsSourceUpload', 'webConfigTlsSourceNas', 'webConfigTlsSourceOff', 'webConfigTlsSelectCert', 'webConfigTlsSelectKey',
+      'webConfigTlsCertLabel', 'webConfigTlsKeyLabel', 'webConfigTlsNotSelected', 'webConfigTlsNeedPair',
       'webConfigTlsFileTooLarge', 'webConfigTlsReadFailed', 'webConfigTlsPickerRoots', 'webConfigTlsPickerBack',
       'webConfigTlsPickerEmpty', 'webConfigTlsPickerLoading', 'webConfigTlsClose', 'webConfigInvalidTls', 'webConfigRestartFailed', 'webConfigSavedToast',
     ]
@@ -435,7 +436,8 @@ describe('FNOS-072 选择器组件、工作区入口与 Docker 可信地址过�
   it('TLS 来源化：不再有独立开关，证书与私钥选择分别按后缀过滤且禁用右键', () => {
     expect(CARD).not.toContain('DshSwitch')
     expect(CARD).not.toContain('const [tlsEnabled')
-    expect(CARD).toContain("type TlsSource = 'off' | 'keep' | 'upload' | 'nas'")
+    expect(CARD).toContain("import { restoredTlsSource, tlsSelectionIncomplete, tlsSourceForSave, type TlsSource }")
+    expect(CARD).not.toContain("'keep'")
     expect(CARD).toContain('const tlsEnabled = tlsSource !== \'off\'')
     expect(CARD).toContain('TLS_CERT_EXTENSIONS = [\'.pem\', \'.crt\', \'.cer\'] as const')
     expect(CARD).toContain('TLS_KEY_EXTENSIONS = [\'.pem\', \'.key\'] as const')
@@ -443,14 +445,18 @@ describe('FNOS-072 选择器组件、工作区入口与 Docker 可信地址过�
     expect(CARD).toContain('allowContextMenu={false}')
     expect(CARD).toContain('selectionMode="single"')
     expect(CARD).toContain('selectionType="file"')
-    // 沿用已托管证书时不要求重新选择文件。
-    expect(CARD).toContain("tlsSource === 'keep'")
+    // 去掉沿用项后，旧配置默认按上传恢复且仍可复用已有托管材料。
+    expect(CARD).toContain('restoredTlsSource(tls, next.config.tlsSource)')
     expect(CARD).toContain('hasExistingTls')
     const sourceOptions = CARD.slice(CARD.indexOf('optionList={['), CARD.indexOf('onChange={(value) => {', CARD.indexOf('optionList={[')))
-    expect(sourceOptions).toContain("value: 'keep'")
+    expect(sourceOptions).not.toContain("value: 'keep'")
+    expect(sourceOptions).not.toContain('webConfigTlsSourceKeep')
     expect(sourceOptions).toContain("value: 'upload'")
     expect(sourceOptions).toContain("value: 'nas'")
     expect(sourceOptions).toContain("value: 'off'")
+    expect(sourceOptions.trim().startsWith("optionList={[")).toBe(true)
+    expect(sourceOptions.indexOf("value: 'upload'")).toBeLessThan(sourceOptions.indexOf("value: 'nas'"))
+    expect(sourceOptions.indexOf("value: 'nas'")).toBeLessThan(sourceOptions.indexOf("value: 'off'"))
     // 切换来源或关闭时清空已选文件，不残留到其它来源。
     expect(CARD).toContain('setTlsSource(next)\n              resetSelection()')
     // DshUpload 使用 customRequest 本地读取，不向服务器 POST。
@@ -459,15 +465,22 @@ describe('FNOS-072 选择器组件、工作区入口与 Docker 可信地址过�
     expect(CARD).toContain('limit={1}')
   })
 
-  it('九种语言补齐 TLS 来源关闭与沿用文案', () => {
+  it('九种语言保留 TLS 来源关闭/上传/NAS 文案并删除沿用与已安装提示键', () => {
     expect(EN).toContain('webConfigTlsSourceOff: "Disabled"')
-    expect(EN).toContain('webConfigTlsSourceKeep: "Keep installed certificate"')
+    expect(EN).toContain('webConfigTlsSourceUpload: "Upload from computer"')
+    expect(EN).toContain('webConfigTlsSourceNas: "NAS authorized folder"')
     expect(EN).toContain('webConfigTlsSourceOff: "关闭"')
-    expect(EN).toContain('webConfigTlsSourceKeep: "沿用已安装的证书"')
+    expect(EN).toContain('webConfigTlsSourceUpload: "从电脑上传"')
+    expect(EN).not.toContain('webConfigTlsSourceKeep')
+    expect(EN).not.toContain('webConfigTlsReady')
+    expect(EN).toContain('webConfigTlsSourceOff: "关闭"')
     for (const suffix of ['de', 'es', 'fr', 'it', 'ja', 'ko', 'ru']) {
       const content = readFileSync(new URL(`../../src/client/locales.${suffix}.ts`, import.meta.url), 'utf8')
       expect(content, suffix).toContain('webConfigTlsSourceOff:')
-      expect(content, suffix).toContain('webConfigTlsSourceKeep:')
+      expect(content, suffix).toContain('webConfigTlsSourceUpload:')
+      expect(content, suffix).toContain('webConfigTlsSourceNas:')
+      expect(content, suffix).not.toContain('webConfigTlsSourceKeep')
+      expect(content, suffix).not.toContain('webConfigTlsReady:')
     }
   })
 })
@@ -496,21 +509,32 @@ describe('FNOS-076 Web 参数全环境读取与只读提示', () => {
     expect(EN).toContain('webConfigSourceRuntime: "实时运行值"')
   })
 
-  it('上传/选择后显示文件路径：NAS 用语义化路径，上传用文件名，不再显示「未选择」或多余提示', () => {
+  it('上传/选择后显示文件路径：NAS 用语义化路径，上传显示完整托管语义路径，不再显示「未选择」或多余提示', () => {
     expect(CARD).toContain('entry.semanticPath || result.name')
     expect(CARD).toContain('setCert({ path: shownPath, content: result.content })')
     expect(CARD).toContain('setKey({ path: shownPath, content: result.content })')
-    expect(CARD).toContain('setCert({ path: file.name, content })')
+    // 上传成功后不再把本地 file.name 当展示路径，使用托管目标语义路径。
+    expect(CARD).not.toContain('setCert({ path: file.name, content })')
+    expect(CARD).not.toContain('setKey({ path: file.name, content })')
+    expect(CARD).toContain('tlsManagedDisplayPaths(snapshot?.tlsManaged')
+    expect(CARD).toContain('const shownPath = managedDisplay?.[target] ?? file.name')
+    expect(CARD).toContain('const shownPath = selectedFile?.path ?? (hasExistingTls ? managedDisplay?.[target] : undefined)')
+    // 哪怕已有已选/已保存文件，上传与 NAS 选择按钮都不受 cert/key 是否已存在的影响，可继续替换。
+    expect(CARD).toContain('disabled={busy || !editable}')
+    expect(CARD).not.toContain('disabled={busy || !editable || cert !== undefined')
+    expect(CARD).not.toContain('disabled={busy || !editable || key !== undefined')
+    expect(CARD).toContain('showUploadList={false}')
+    expect(CARD).toContain('setPickerTarget(target)')
     expect(CARD).toContain('dsh-fnos-webconfig-file-path')
-    expect(CARD).toContain('selectedFile === undefined ? null : (')
+    expect(CARD).toContain('shownPath === undefined ? null : (')
     expect(CARD).not.toContain("t('webConfigTlsNotSelected')")
     // 红框区域的提示文案（PEM 说明与成对提示）不再渲染。
     expect(CARD).not.toContain("t('webConfigTlsNeedPair')")
     expect(CARD).not.toContain('webConfigTlsNeedPair')
-    // webConfigTlsHint 仍用于「沿用已安装证书」缺材料时的说明；红框区域（NAS/上传行下方）不再渲染它。
-    // 「沿用已安装证书」缺材料时仍用 webConfigTlsHint 说明；NAS/上传来源下不再出现提示。
+    // 去掉沿用项后，上传/NAS 行下方也不再渲染任何说明文案。
     const nasRows = CARD.slice(CARD.indexOf('className="dsh-fnos-webconfig-files"'), CARD.indexOf('dsh-fnos-webconfig-actions'))
     expect(nasRows).not.toContain('webConfigTlsHint')
+    expect(nasRows).not.toContain('webConfigTlsReady')
     expect(nasRows).not.toContain('webConfigTlsNeedPair')
     expect(nasRows).not.toContain('webConfigTlsNotSelected')
     expect(CARD).not.toContain('dsh-fnos-webconfig-tls-warn')
@@ -546,5 +570,111 @@ describe('FNOS-076 Web 参数全环境读取与只读提示', () => {
     const style = workspace.slice(workspace.indexOf('onMouseDown'), workspace.indexOf('onMouseDown') + 500)
     expect(style.indexOf('event.button !== 0')).toBeLessThan(style.indexOf('event.preventDefault()'))
     expect(workspace).toContain("allowContextMenu: true")
+  })
+})
+
+describe('FNOS-076-09 TLS 来源记忆、替换与托管路径展示', () => {
+  it('来源状态纯函数：旧配置默认上传、无 TLS 为关闭、NAS 原样恢复', async () => {
+    const { restoredTlsSource, tlsSelectionIncomplete, tlsSourceForSave } = await import('../../src/client/services/tls-source-state.ts')
+    expect(restoredTlsSource(false, undefined)).toBe('off')
+    expect(restoredTlsSource(false, 'nas')).toBe('off')
+    expect(restoredTlsSource(true, 'nas')).toBe('nas')
+    expect(restoredTlsSource(true, 'upload')).toBe('upload')
+    // 旧配置没有 tlsSource：默认上传（不再出现 keep），已有托管材料继续复用。
+    expect(restoredTlsSource(true, undefined)).toBe('upload')
+    expect(tlsSelectionIncomplete({ enabled: false, hasExisting: false, hasCert: false, hasKey: false })).toBe(false)
+    expect(tlsSelectionIncomplete({ enabled: true, hasExisting: true, hasCert: false, hasKey: false })).toBe(false)
+    expect(tlsSelectionIncomplete({ enabled: true, hasExisting: false, hasCert: false, hasKey: false })).toBe(true)
+    // 任一文件新选后必须成对（即便已有托管材料），成对后才允许替换。
+    expect(tlsSelectionIncomplete({ enabled: true, hasExisting: true, hasCert: true, hasKey: false })).toBe(true)
+    expect(tlsSelectionIncomplete({ enabled: true, hasExisting: false, hasCert: true, hasKey: false })).toBe(true)
+    expect(tlsSelectionIncomplete({ enabled: true, hasExisting: false, hasCert: true, hasKey: true })).toBe(false)
+    expect(tlsSelectionIncomplete({ enabled: true, hasExisting: true, hasCert: true, hasKey: true })).toBe(false)
+    expect(tlsSourceForSave(true, 'upload')).toBe('upload')
+    expect(tlsSourceForSave(true, 'nas')).toBe('nas')
+    expect(tlsSourceForSave(false, 'off')).toBeUndefined()
+    expect(tlsSourceForSave(false, 'nas')).toBeUndefined()
+  })
+
+  it('托管路径纯函数：/volN 转中文「存储空间N/…」或其他语言「Storage N/…」，与宿主回退一致', async () => {
+    const { readableFallbackPath, tlsManagedDisplayPaths } = await import('../../src/contracts/path-display.ts')
+    const managed = {
+      directory: '/vol2/@appdata/fn-deepseek-harness/gateway/dsh-web-tls',
+      certPath: '/vol2/@appdata/fn-deepseek-harness/gateway/dsh-web-tls/server-cert.pem',
+      keyPath: '/vol2/@appdata/fn-deepseek-harness/gateway/dsh-web-tls/server-key.pem',
+    }
+    expect(tlsManagedDisplayPaths(managed, 'zh-CN')).toEqual({
+      cert: '存储空间2/@appdata/fn-deepseek-harness/gateway/dsh-web-tls/server-cert.pem',
+      key: '存储空间2/@appdata/fn-deepseek-harness/gateway/dsh-web-tls/server-key.pem',
+    })
+    expect(tlsManagedDisplayPaths(managed, 'en-US')).toEqual({
+      cert: 'Storage 2/@appdata/fn-deepseek-harness/gateway/dsh-web-tls/server-cert.pem',
+      key: 'Storage 2/@appdata/fn-deepseek-harness/gateway/dsh-web-tls/server-key.pem',
+    })
+    expect(tlsManagedDisplayPaths(managed, 'ja-JP')?.cert).toBe('Storage 2/@appdata/fn-deepseek-harness/gateway/dsh-web-tls/server-cert.pem')
+    expect(tlsManagedDisplayPaths(undefined, 'zh-CN')).toBeUndefined()
+    expect(readableFallbackPath('/vol1', 'zh-CN')).toBe('存储空间1')
+    expect(readableFallbackPath('/', 'en-US')).toBe('Root')
+    expect(readableFallbackPath('/home/user/cert.pem', 'zh-CN')).toBe('/home/user/cert.pem')
+    // 上传选中后展示的是托管目标路径，不是本地文件名。
+    const shown = tlsManagedDisplayPaths(managed, 'zh-CN')
+    expect(shown?.cert).not.toBe('first-cert.pem')
+    expect(shown?.key).not.toBe('first-key.pem')
+  })
+
+  it('客户端保存请求持久化 tlsSource，并可只提交来源或成对提交替换 PEM', async () => {
+    const { saveDshWebConfig } = await import('../../src/client/services/web-config-client.ts')
+    const managed = {
+      directory: '/vol2/@appdata/fn-deepseek-harness/gateway/dsh-web-tls',
+      certPath: '/vol2/@appdata/fn-deepseek-harness/gateway/dsh-web-tls/server-cert.pem',
+      keyPath: '/vol2/@appdata/fn-deepseek-harness/gateway/dsh-web-tls/server-key.pem',
+    }
+    const tlsSnapshot = {
+      ...snapshot(),
+      config: { tls: true, tlsSource: 'nas' },
+      tls: { enabled: true, ready: true, protocol: 'https' },
+      tlsManaged: managed,
+      resolved: { ...snapshot().resolved, tls: true, tlsMaterialReady: true },
+    }
+    const fetcher = vi.fn(async () => Response.json(tlsSnapshot))
+    vi.stubGlobal('fetch', fetcher)
+    const fetched = await fetchDshWebConfig()
+    expect(fetched.config.tlsSource).toBe('nas')
+    expect(fetched.tlsManaged).toEqual(managed)
+    // 只改来源：不携带 PEM，由网关沿用已有托管材料。
+    await saveDshWebConfig({ tls: true, tlsSource: 'upload' })
+    const [url, init] = fetcher.mock.calls.at(-1) as unknown as [string, RequestInit]
+    expect(url).toBe('/plugins/dsh-fnos/web-config')
+    expect(JSON.parse(String(init.body))).toEqual({ tls: true, tlsSource: 'upload' })
+    // 再次上传替换：成对 PEM + 来源一起提交。
+    await saveDshWebConfig({ tls: true, tlsSource: 'upload', tlsCertPem: 'CERT', tlsKeyPem: 'KEY' })
+    const replaced = fetcher.mock.calls.at(-1) as unknown as [string, RequestInit]
+    expect(JSON.parse(String(replaced[1].body))).toEqual({ tls: true, tlsSource: 'upload', tlsCertPem: 'CERT', tlsKeyPem: 'KEY' })
+    // 关闭 TLS 不提交来源。
+    await saveDshWebConfig({ tls: false })
+    const off = fetcher.mock.calls.at(-1) as unknown as [string, RequestInit]
+    expect(JSON.parse(String(off[1].body))).toEqual({ tls: false })
+  })
+
+  it('卡片从快照恢复来源、提交来源并显示已保存材料的托管语义路径；切换来源清空未保存选择', () => {
+    expect(CARD).toContain('restoredTlsSource(tls, next.config.tlsSource)')
+    expect(CARD).toContain("tlsSource: source")
+    expect(CARD).toContain('setTlsSource(baseline.tlsSource)')
+    expect(CARD).toContain('const source = tlsSourceForSave(tlsEnabled, tlsSource)')
+    expect(CARD).toContain('if (source !== undefined) input.tlsSource = source')
+    expect(CARD).toContain('const tlsIncomplete = tlsSelectionIncomplete({')
+    expect(CARD).toContain('hasCert: cert !== undefined')
+    expect(CARD).toContain('hasKey: key !== undefined')
+    expect(CARD).toContain('setTlsSource(next)\n              resetSelection()')
+    expect(CARD).toContain('const resetSelection = (): void => { setCert(undefined); setKey(undefined) }')
+    expect(CARD).toContain('shownPath === undefined ? null : (')
+    expect(CARD).toContain('<DshTooltip content={shownPath} className="dsh-fnos-webconfig-path-tip">')
+    expect(CARD).toContain('<span className="dsh-fnos-webconfig-file-path">{shownPath}</span>')
+    // 关闭 TLS / 恢复默认不提交来源字段。
+    expect(CARD).toContain("submit({ webHost: '', webPort: '', trustedHosts: '', publicUrl: '', tls: false }, 'restore')")
+    // 上传/NAS 选择按钮不因已选文件而隐藏或禁用（除 busy/!editable）。
+    expect(CARD).toContain('onClick={() => { setPickerTarget(target) }}')
+    expect(CARD).toContain('void readUpload(fileInstance, target)')
+    expect(CARD).toContain('limit={1}')
   })
 })

@@ -89,6 +89,7 @@ export async function readWebConfigSnapshot(runtime: DshWebConfigRuntime, web?: 
       ready: resolved.tlsMaterialReady,
       protocol: resolved.tls && resolved.tlsMaterialReady ? 'https' : 'http',
     },
+    tlsManaged: dshWebTlsPaths(runtime.paths.configPath),
     ...(web === undefined ? {} : { web }),
   }
 }
