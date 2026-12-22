@@ -346,10 +346,11 @@ describe('FNOS-072 选择器组件、工作区入口与 Docker 可信地址过�
     expect(isPickerEntrySelectable(dir, 'both', ['.pem'])).toBe(true)
     expect(normalizeAllowedExtensions([' PEM ', '.Key', ''])).toEqual(['.pem', '.key'])
     expect(normalizeAllowedExtensions(undefined)).toEqual([])
-    // 组件内使用该纯规则与规范化函数；不可选节点打 disabled，目录仍保留 children 以继续展开。
+    // 组件内使用该纯规则与规范化函数；只选文件夹时过滤文件，只选文件时目录不灰掉展开图标。
     expect(PICKER).toContain("from '../client/input-references/picker-selection.ts'")
     expect(PICKER).toContain('normalizeAllowedExtensions(allowedExtensions)')
-    expect(PICKER).toContain('...(selectable ? {} : { disabled: true })')
+    expect(PICKER).toContain("if (selectionType === 'folder' && entry?.kind === 'file') return []")
+    expect(PICKER).toContain("const disabled = !selectable && !(entry?.kind === 'directory' && selectionType === 'file')")
     expect(PICKER).toContain('children: applySelectable(node.children')
   })
 

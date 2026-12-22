@@ -75,7 +75,7 @@ export interface FnosAuthorizedPickerSelection {
 export interface FnosAuthorizedPickerProps {
   /** 文案翻译函数。 */
   t: Translate
-  /** 标题（缺省使用 `inputPickerTitle`）。 */
+  /** @deprecated 仅保留兼容；组件显示名称统一为 `inputPickerTitle`（文件与文件夹）。 */
   title?: ReactNode
   /** 浮层宽度，由外部定义。 */
   width?: number | string
@@ -244,14 +244,19 @@ function parentPathOf(path: string): string {
 
 /** 给树节点按选择规则打上 disabled 标记（目录即使不可选也要能展开）。 */
 function applySelectable(nodes: readonly PickerTreeNode[], entries: ReadonlyMap<string, AuthorizedEntry>, selectionType: FnosAuthorizedPickerSelectionType, allowedExtensions: readonly string[]): PickerTreeNode[] {
-  return nodes.map(node => {
+  return nodes.flatMap((node) => {
     const entry = entries.get(node.key)
+    // 只允许选择文件夹时，文件不应出现在树里，而不是灰掉让用户点。
+    if (selectionType === 'folder' && entry?.kind === 'file') return []
     const selectable = entry === undefined ? true : isPickerEntrySelectable(entry, selectionType, allowedExtensions)
-    return {
+    // 只允许选择文件时，目录仍要能展开/收起；不要把 disabled 样式打到
+    // 展开图标和整行上，真正的不可选由 onSelect 拦截。
+    const disabled = !selectable && !(entry?.kind === 'directory' && selectionType === 'file')
+    return [{
       ...node,
-      ...(selectable ? {} : { disabled: true }),
+      ...(disabled ? { disabled: true } : {}),
       ...(node.children === undefined ? {} : { children: applySelectable(node.children, entries, selectionType, allowedExtensions) }),
-    }
+    }]
   })
 }
 
@@ -260,7 +265,6 @@ function applySelectable(nodes: readonly PickerTreeNode[], entries: ReadonlyMap<
  */
 export function FnosAuthorizedPicker({
   t,
-  title,
   width,
   height,
   selectionMode = 'single',
@@ -386,19 +390,25 @@ export function FnosAuthorizedPicker({
   }, [expandedKeys, expandedKeysProp, onExpandProp])
 
   const handleTreeChange = useCallback((next: unknown) => {
-    const nextPaths = selectedPaths(next)
+    // 文件夹只作导航时，Semi 仍可能把它们带进选择结果；这里按选择规则过滤。
+    const nextPaths = selectedPaths(next).filter((path) => {
+      const entry = entries.current.get(path)
+      return entry === undefined || isPickerEntrySelectable(entry, selectionType, normalizedExtensions)
+    })
     if (valueProp === undefined) setInternalSelectedPaths(nextPaths)
     onChange?.(nextPaths)
-  }, [onChange, valueProp])
+  }, [normalizedExtensions, onChange, selectionType, valueProp])
 
   const handleNodeSelect = useCallback((selectedKey: string, selected: boolean) => {
     if (!multiple) {
       if (!selected) return
       const entry = entries.current.get(selectedKey)
-      if (entry !== undefined) onSelect?.({ path: entry.path, kind: entry.kind, semanticPath: entry.semanticPath, entry })
+      if (entry !== undefined && isPickerEntrySelectable(entry, selectionType, normalizedExtensions)) {
+        onSelect?.({ path: entry.path, kind: entry.kind, semanticPath: entry.semanticPath, entry })
+      }
     }
     // 多选在 `onChange` 里统一向外暴露；这里只处理单选点击。
-  }, [multiple, onSelect])
+  }, [multiple, normalizedExtensions, onSelect, selectionType])
 
   const loadData = useCallback(async (node: unknown) => {
     const key = typeof node === 'object' && node !== null && 'key' in node && typeof node.key === 'string'
@@ -739,12 +749,12 @@ export function FnosAuthorizedPicker({
         ? { display: 'contents' }
         : { ...(width === undefined ? {} : { width }), ...(height === undefined ? {} : { maxHeight: height, height }), ...style }}
       role={panelOnly ? undefined : 'dialog'}
-      aria-label={typeof title === 'string' ? title : (ariaLabel ?? t('inputPickerTitle'))}
+      aria-label={ariaLabel ?? t('inputPickerTitle')}
     >
       {panelOnly ? null : <div aria-hidden="true" className="dsh-fnos-path-panel-material" />}
       {hideHeader ? null : (
       <div className="dsh-fnos-path-panel-header">
-        <span className="dsh-fnos-path-panel-title">{title ?? t('inputPickerTitle')}</span>
+        <span className="dsh-fnos-path-panel-title">{t('inputPickerTitle')}</span>
         {/*
           「新增授权」只在网关环境显示：NAS iframe/App 直调宿主选择器，
           NAS Web 独立页用 `openURL` 在新标签页打开系统授权页；非网关隐藏。
@@ -787,7 +797,7 @@ export function FnosAuthorizedPicker({
           </div>
         ) : (
           <Tree
-            aria-label={typeof title === 'string' ? title : t('inputPickerTitle')}
+            aria-label={t('inputPickerTitle')}
             multiple={multiple}
             {...(multiple ? { checkRelation: 'unRelated' } : {})}
             treeData={treeData}
