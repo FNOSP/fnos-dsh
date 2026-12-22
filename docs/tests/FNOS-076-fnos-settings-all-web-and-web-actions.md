@@ -70,7 +70,7 @@ verifiedAt: 2026-12-22
 
 | 范围 | 命令 | 结果 |
 | --- | --- | --- |
-| 插件单测 | `pnpm --filter @tnnevol/dsh-fnos test` | **74 文件 / 1115 条通过**（10.1.13 修复后：新增选择器层级/外点豁免与 Tooltip 单行断言）（含新增 `web-config-routes.spec.ts` 9 条与 `web-actions`/`local-web-restart`/`web-actions-routes` 等；原有 1100 条更新为当前行为契约） |
+| 插件单测 | `pnpm --filter @tnnevol/dsh-fnos test` | **74 文件 / 1115 条通过**（10.1.17 主题缓存回摆重发修复后：新增 10 轮 revision 增长+值回摆只 unset 1 次、目标真实变化可写、在途目标变化结算后补写断言，`theme-persistence.spec.ts` 共 10 条） |
 | 插件类型检查 | `pnpm --filter @tnnevol/dsh-fnos exec tsc -p tsconfig.json --noEmit` | 通过 |
 | 网关单测 | `pnpm --filter @tnnevol/fnos-gateway test` | **35 文件 / 257 条通过**（含 `web-restart.spec.ts` 4 条、`bundled-plugin-install.spec.ts` 17 条） |
 | 网关类型检查 | `pnpm --filter @tnnevol/fnos-gateway exec tsc -p tsconfig.json --noEmit` | 通过 |
@@ -88,7 +88,8 @@ verifiedAt: 2026-12-22
 | BUG-03 | 旧静态测试断言 `hasBridge` 门控与网关直连地址，与新行为不符；已按新行为更新并补充只读/开放按钮/路径展示/嵌套/禁用光标用例 | 已修复（相关测试通过） |
 | BUG-04 | 10.1.12 真机：工作区选择器右键后 `.dsh-fnos-path-context-menu` 已在 DOM 出现（z-index 1000），但被工作区选择器浮层（内联 zIndex 10000）盖住，`elementFromPoint` 落在树节点上；且工作区入口的 `pointerdown` 外点关闭未豁免 Portal 菜单，点击菜单项会先关闭整个选择器。上次只放行了右键 mousedown，未处理层级与外点关闭 | 10.1.13 修复（`picker-layers.ts` 统一层级，菜单/Modal/Popconfirm/Tooltip 显式 zIndex，`onFloatingChange` + 选择器豁免） |
 | BUG-05 | 10.1.12 真机：TLS 证书/私钥路径的 Tooltip 被 Semi 默认 `max-width: 240px` 与 `overflow-wrap: break-word` 折成两行 | 10.1.13 修复（专用类 `.dsh-fnos-webconfig-path-tip` 单行，视口宽内才省略） |
+| BUG-06 | 10.1.16 真机排查：活跃页每 2.3–2.6s 重发 `settings/mutate(unset systemTheme)`；旧 `isSettled` 以 revision 增长放行重发，但 describe 的 `systemTheme` 在缺失/light 间回摆；每次写入扇出 `models/catalog`、`cotTranslation/limits`、`settings/describe`、`credentials/describe` 重读 | 10.1.17 修复（按会话目标值抑制，同一目标只写一次；真机稳态 33s 内 API 增量 0） |
 
 ## 最终结论
 
-10.1.12 已在真实 NAS 升级部署并完成基础验证（见 `docs/validation/FNOS-076-nas-release-10.1.12-2026-12-22.md`），真机复核发现 BUG-04/05 两项选择器细节缺陷；10.1.13 修复后包级单测 1115 条、类型检查与插件构建通过，待在真实 NAS 部署复验。任务状态保持 `in-review`，未推送到远端。
+10.1.12 已在真实 NAS 升级部署并完成基础验证（见 `docs/validation/FNOS-076-nas-release-10.1.12-2026-12-22.md`），真机复核发现 BUG-04/05 两项选择器细节缺陷，10.1.13 修复并复验；10.1.16 真机排查发现 BUG-06 主题缓存回摆重发，10.1.17 修复后包级单测 74 文件 1115 条、类型检查与插件构建通过，并在真实 x86 NAS 升级复验：稳态 33 秒窗口 API 增量为 0、仅 30s 市场通知轮询 1 次（见 `docs/validation/FNOS-076-nas-release-10.1.17-2026-12-22.md`）。任务状态保持 `in-review`，未推送到远端。
