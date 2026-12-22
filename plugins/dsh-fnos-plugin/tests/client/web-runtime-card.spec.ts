@@ -106,8 +106,8 @@ describe('FNOS-069 Web 参数菜单静态契约', () => {
   it('客户端服务走网关统一控制路径，保存带 fetch 标记与同源凭据', () => {
     expect(FNOS_DSH_WEB_CONFIG_ROUTE).toBe('/__fnos-gateway/control/web/config')
     expect(CLIENT).toContain('gatewayControlUrl(FNOS_DSH_WEB_CONFIG_ROUTE)')
-    expect(CLIENT).toContain("method: 'GET'")
-    expect(CLIENT).toContain("method: 'POST'")
+    expect(CLIENT).toContain("requestConfig('GET'")
+    expect(CLIENT).toContain("requestConfig('POST'")
     expect(CLIENT).toContain("'x-requested-with': 'fetch'")
     expect(CLIENT).toContain("credentials: 'same-origin'")
     expect(CLIENT).toContain('DshWebConfigSaveError')
@@ -317,8 +317,8 @@ describe('FNOS-072 选择器组件、工作区入口与 Docker 可信地址过�
     // FNOS-076：授权按钮只在网关环境（含无宿主桥的 NAS Web 独立页）显示，非网关隐藏。
     expect(PICKER).toContain('const canManageDirectories = isFnosGatewayEnvironment()')
     expect(PICKER).toContain('{showAuthorizeButton && canManageDirectories ? (')
-    // 关闭右键或非网关时不传 onContextMenu 且不挂长按监听。
-    expect(PICKER).toContain('const allowsContextMenu = allowContextMenu && canManageDirectories')
+    // 右键菜单只由 allowContextMenu 控制；关闭时不传 onContextMenu 且不挂长按监听。
+    expect(PICKER).toContain('const allowsContextMenu = allowContextMenu')
     expect(PICKER).toContain('{...(allowsContextMenu ? { onContextMenu: handleContextMenu } : {})}')
     expect(PICKER).toContain('if (!allowsContextMenu) return')
     expect(PICKER).toContain("if (environment !== 'nas-app') return")

@@ -51,10 +51,31 @@ export function dshWebConfigRequestUrl(gateway = isFnosGatewayEnvironment()): st
   return gateway ? gatewayControlUrl(FNOS_DSH_WEB_CONFIG_ROUTE) : FNOS_DSH_WEB_CONFIG_PROXY_ROUTE
 }
 
+/**
+ * 请求地址候选：网关控制接口在非网关/旧网关页面可能返回 404，
+ * 此时回退到插件宿主同源代理；代理会再按 GATEWAY_SOCKET 选择网关或本地保存。
+ */
+function dshWebConfigRequestUrls(gateway = isFnosGatewayEnvironment()): string[] {
+  const primary = dshWebConfigRequestUrl(gateway)
+  if (!gateway) return [primary]
+  const fallback = gatewayControlUrl(FNOS_DSH_WEB_CONFIG_PROXY_ROUTE)
+  return primary === fallback ? [primary] : [primary, fallback]
+}
+
+/** 带 404 回退的配置请求。 */
+async function requestConfig(method: 'GET' | 'POST', init: RequestInit): Promise<Response> {
+  const urls = dshWebConfigRequestUrls()
+  let response = await fetch(urls[0]!, { ...init, method })
+  for (const url of urls.slice(1)) {
+    if (response.status !== 404) break
+    response = await fetch(url, { ...init, method })
+  }
+  return response
+}
+
 /** 读取当前 DSH Web 运行参数。 */
 export async function fetchDshWebConfig(): Promise<DshWebConfigSnapshotResponse> {
-  const response = await fetch(dshWebConfigRequestUrl(), {
-    method: 'GET',
+  const response = await requestConfig('GET', {
     headers: requestHeaders(),
     credentials: 'same-origin',
     cache: 'no-store',
@@ -73,8 +94,7 @@ export async function fetchDshWebConfig(): Promise<DshWebConfigSnapshotResponse>
  * @returns 保存后的配置快照。
  */
 export async function saveDshWebConfig(input: DshWebConfigSaveInput): Promise<DshWebConfigSnapshotResponse> {
-  const response = await fetch(dshWebConfigRequestUrl(), {
-    method: 'POST',
+  const response = await requestConfig('POST', {
     headers: requestHeaders({ 'content-type': 'application/json', 'x-requested-with': 'fetch' }),
     credentials: 'same-origin',
     body: JSON.stringify(input),

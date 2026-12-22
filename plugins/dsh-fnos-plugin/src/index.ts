@@ -60,7 +60,8 @@ export function apply(ctx: Context, config?: FnosConfig): void {
   registerLogCollector(ctx, undefined, resolveRepairEnvironment()?.profileDirectory)
   registerRuntimeStatusRoutes(ctx)
   registerWebActionsRoutes(ctx)
-  registerWebConfigRoutes(ctx)
+  const webProfile = resolveRepairEnvironment()?.profileDirectory
+  registerWebConfigRoutes(ctx, webProfile === undefined ? {} : { profileDirectory: webProfile })
   registerAccountLoginRelay(ctx)
   registerStaticAssetRoute(ctx)
   registerPresentedPathRoute(ctx)

@@ -1015,7 +1015,7 @@ describe('插件卡片：没有自备图标时用官方默认图形', () => {
 
     const picker = readFileSync(new URL('../../src/components/FnosAuthorizedPicker.tsx', import.meta.url), 'utf8')
     expect(picker).not.toContain('const hasBridge = hasFnosHostBridge(environment)')
-    expect(picker).toContain('const allowsContextMenu = allowContextMenu && canManageDirectories')
+    expect(picker).toContain('const allowsContextMenu = allowContextMenu')
     expect(picker).toContain('{showAuthorizeButton && canManageDirectories ? (')
   })
 

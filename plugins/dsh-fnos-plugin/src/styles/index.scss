@@ -1014,6 +1014,12 @@ img.dsh-fnos-file-manager-icon {
   background: transparent;
 }
 
+/* 嵌套在弹框内时不再叠一层半透明 material，直接露出弹框的 bg-layer-3，
+   避免暗色主题里选择器区域比弹框深一档。 */
+.dsh-fnos-picker--flat .dsh-fnos-path-panel-material {
+  display: none;
+}
+
 .dsh-fnos-path-panel {
   position: absolute;
   bottom: calc(100% + 4px);
@@ -5155,6 +5161,19 @@ body[theme-mode='dark'] .dsh-fnos-loganchor {
   color: var(--dsw-alias-label-secondary);
   font-size: 14px;
   line-height: 20px;
+}
+
+/*
+ * Web 参数表单控件与飞牛设置弹框同底色。
+ *
+ * Semi 的输入框默认取 `--semi-color-fill-0`（相当于 bg-layer-2），在暗色主题下
+ * 比弹框的 bg-layer-3 深一档，截图里会看成一片黑块。这里统一到弹框底色，
+ * 只改背景，不覆盖边框、focus 与错误态。
+ */
+body[data-ds-dark-theme] .dsh-fnos-webconfig .semi-input-wrapper,
+body[data-ds-dark-theme] .dsh-fnos-webconfig .semi-select,
+body[data-ds-dark-theme] .dsh-fnos-webconfig .semi-select-selection {
+  background-color: var(--dsw-alias-bg-layer-3);
 }
 
 /* 非网关环境的只读提示：展示的是真实运行值，但保存需要 fnOS 应用网关。 */

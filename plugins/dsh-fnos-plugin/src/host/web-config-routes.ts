@@ -34,9 +34,17 @@ import {
 import {
   resolveDshWebConfigFromFilesSync,
   systemHostAddresses,
+  systemVirtualAddresses,
+  writeDshWebConfigFile,
   type DshWebFilePaths,
 } from '../../../../packages/fnos-gateway/src/config/dsh-web-files.ts'
-import type { DshWebConfigDocument } from '../../../../packages/fnos-gateway/src/config/dsh-web-config.ts'
+import {
+  validateDshWebConfigInput,
+  type DshWebConfigDocument,
+} from '../../../../packages/fnos-gateway/src/config/dsh-web-config.ts'
+import { dshWebTlsPaths, readTlsMaterial, removeTlsMaterial, writeTlsMaterial } from '../../../../packages/fnos-gateway/src/config/dsh-web-tls.ts'
+import { buildDshWebArgs } from '../../../../packages/fnos-gateway/src/config/dsh-web-args.ts'
+import { isStandaloneDshWebProcess, localRestartSpecFrom, spawnLocalRestartHelper, type LocalRestartSpec } from './local-web-restart.ts'
 
 const DEFAULT_GATEWAY_PREFIX = '/app/fn-deepseek-harness'
 /** 网关 GET 转发超时：控制接口只读快照，应很快返回。 */
@@ -63,6 +71,13 @@ export interface WebConfigRouteOptions {
   readonly envPath?: string
   /** 覆盖当前 DSH Web 监听器事实（测试用）。 */
   readonly webServer?: { readonly host?: string | undefined, readonly port?: number | undefined }
+  /** DSH profile 目录；非网关环境用它兜底 gateway/dsh-web.json。 */
+  readonly profileDirectory?: string
+  /** 覆盖进程参数（测试用）。 */
+  readonly argv?: readonly string[]
+  /** 覆盖本地重启所需的退出/助手函数（测试用）。 */
+  readonly requestExit?: (code: number) => void
+  readonly spawnHelper?: (spec: LocalRestartSpec) => Promise<void>
   /** 覆盖“本机网卡地址”集合（测试用）。 */
   readonly availableHosts?: ReadonlySet<string>
 }
@@ -175,14 +190,21 @@ function listenerFacts(options: WebConfigRouteOptions, ctx: Context): { host?: s
   }
 }
 
+/** 解析本地配置路径：TRIM 运行时优先，DSH profile 兜底。 */
+function localConfigPaths(options: WebConfigRouteOptions, env: NodeJS.ProcessEnv): DshWebFilePaths {
+  const runtimeDir = env.TRIM_PKGVAR?.trim() ?? ''
+  const profile = options.profileDirectory?.trim() ?? ''
+  const base = runtimeDir !== '' ? runtimeDir : profile
+  return {
+    configPath: options.configPath ?? (env.GATEWAY_DSH_WEB_CONFIG?.trim() || (base === '' ? '' : join(base, 'gateway', 'dsh-web.json'))),
+    envPath: options.envPath ?? (env.GATEWAY_DSH_WEB_ENV?.trim() || (base === '' ? '' : join(base, 'dsh-web.env'))),
+  }
+}
+
 /** 解析本地只读快照。 */
 export function readLocalWebConfigSnapshot(options: WebConfigRouteOptions, ctx: Context): DshWebConfigSnapshotResponse {
   const env = options.env ?? process.env
-  const runtimeDir = env.TRIM_PKGVAR?.trim() ?? ''
-  const paths: DshWebFilePaths = {
-    configPath: options.configPath ?? (env.GATEWAY_DSH_WEB_CONFIG?.trim() || (runtimeDir === '' ? '' : join(runtimeDir, 'gateway', 'dsh-web.json'))),
-    envPath: options.envPath ?? (env.GATEWAY_DSH_WEB_ENV?.trim() || (runtimeDir === '' ? '' : join(runtimeDir, 'dsh-web.env'))),
-  }
+  const paths = localConfigPaths(options, env)
   const files = resolveDshWebConfigFromFilesSync({
     ...(paths.configPath === '' ? {} : { configPath: paths.configPath }),
     ...(paths.envPath === '' ? {} : { envPath: paths.envPath }),
@@ -205,7 +227,7 @@ export function readLocalWebConfigSnapshot(options: WebConfigRouteOptions, ctx: 
   return {
     resolved: { ...resolved, sources },
     config: toDocumentView(files.resolved.config),
-    editable: false,
+    editable: paths.configPath !== '',
     hasConfig: Object.keys(files.resolved.config).some(key => key !== 'version'),
     tls: {
       enabled: resolved.tls,
@@ -220,6 +242,96 @@ export function readLocalWebConfigSnapshot(options: WebConfigRouteOptions, ctx: 
  * @param ctx - 宿主上下文，需要 webServer。
  * @param options - 测试注入。
  */
+/** 用保存后的配置重建本地 DSH Web 启动参数；保留当前命令前缀，只替换 web 段参数。 */
+function nextWebArgv(currentArgv: readonly string[], resolved: ReturnType<typeof resolveDshWebConfigFromFilesSync>['resolved'], configPath: string): string[] {
+  const webIndex = currentArgv.indexOf('web')
+  const prefix = webIndex >= 0
+    ? currentArgv.slice(0, webIndex + 1)
+    : [currentArgv[0] ?? process.execPath, currentArgv[1] ?? '', 'web']
+  const tlsPaths = dshWebTlsPaths(configPath)
+  const useTls = resolved.tls && resolved.tlsMaterialReady
+  const generated = buildDshWebArgs({
+    host: resolved.host,
+    port: resolved.port,
+    trustedHosts: resolved.trustedHostList,
+    publicUrl: resolved.publicUrl,
+    tls: useTls,
+    tlsCert: useTls ? tlsPaths.certPath : undefined,
+    tlsKey: useTls ? tlsPaths.keyPath : undefined,
+  })
+  return [...prefix, ...generated.slice(1)]
+}
+
+/**
+ * 非网关本地保存：写 dsh-web.json（和可选 TLS 材料），再按新参数自重启。
+ * DSH Desktop 不是独立 `dsh web` 进程，无法自动退出重启；此时仍保存配置并返回
+ * `restarted:false`，由下一次启动生效。
+ */
+async function applyLocalWebConfig(
+  options: WebConfigRouteOptions,
+  env: NodeJS.ProcessEnv,
+  ctx: Context,
+  rawBody: Buffer,
+): Promise<DshWebConfigSnapshotResponse> {
+  const paths = localConfigPaths(options, env)
+  if (paths.configPath === '') {
+    throw Object.assign(new Error('没有可写的本地 DSH Web 配置目录'), { status: 503, code: 'web-config-readonly' })
+  }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(rawBody.toString('utf8')) as unknown
+  }
+  catch {
+    throw Object.assign(new Error('请求体必须是 JSON 对象'), { status: 400, code: 'invalid-dsh-web-config', fields: [] })
+  }
+  const tlsPaths = dshWebTlsPaths(paths.configPath)
+  const previousTls = await readTlsMaterial(tlsPaths)
+  const validation = validateDshWebConfigInput(parsed, {
+    availableHosts: options.availableHosts ?? systemHostAddresses(),
+    virtualAddresses: systemVirtualAddresses(),
+    ...(previousTls.exists && previousTls.certPem !== undefined && previousTls.keyPem !== undefined
+      ? { existingTlsMaterial: { certPem: previousTls.certPem, keyPem: previousTls.keyPem } }
+      : {}),
+  })
+  if (!validation.ok || validation.document === undefined) {
+    throw Object.assign(new Error('Web 参数校验失败'), {
+      status: 400,
+      code: 'invalid-dsh-web-config',
+      fields: validation.errors,
+    })
+  }
+  try {
+    if (validation.document.tls === true && validation.tlsMaterial !== undefined) {
+      await writeTlsMaterial(tlsPaths, validation.tlsMaterial.certPem, validation.tlsMaterial.keyPem)
+    }
+    else if (validation.document.tls !== true && previousTls.exists) {
+      await removeTlsMaterial(tlsPaths)
+    }
+    await writeDshWebConfigFile(paths.configPath, validation.document)
+  }
+  catch (error) {
+    throw Object.assign(new Error(`保存 Web 参数失败：${errorMessage(error)}`), { status: 500, code: 'dsh-web-config-write-failed', fields: [] })
+  }
+  const files = resolveDshWebConfigFromFilesSync({
+    configPath: paths.configPath,
+    envPath: paths.envPath,
+    processEnv: env,
+    availableHosts: systemHostAddresses(),
+  })
+  const snapshot = readLocalWebConfigSnapshot({ ...options, configPath: paths.configPath, envPath: paths.envPath }, ctx)
+  const argv = options.argv ?? process.argv
+  const standalone = isStandaloneDshWebProcess({ argv })
+  if (!standalone) return { ...snapshot, restarted: false }
+  const server = options.webServer ?? (ctx.webServer as unknown as { host?: string, port?: number })
+  const spec = localRestartSpecFrom(server, { argv: nextWebArgv(argv, files.resolved, paths.configPath) })
+  if (spec === undefined) return { ...snapshot, restarted: false }
+  const spawnHelper = options.spawnHelper ?? spawnLocalRestartHelper
+  await spawnHelper(spec)
+  const exit = options.requestExit ?? ctx.get('appExit') as ((code: number) => void) | undefined
+  if (typeof exit === 'function') setTimeout(exit, 30, 0)
+  return { ...snapshot, restarted: true }
+}
+
 export function registerWebConfigRoutes(ctx: Context, options: WebConfigRouteOptions = {}): void {
   const env = options.env ?? process.env
   const getTimeoutMs = options.getTimeoutMs ?? DEFAULT_GET_TIMEOUT_MS
@@ -253,10 +365,18 @@ export function registerWebConfigRoutes(ctx: Context, options: WebConfigRouteOpt
           return
         }
         if (gatewaySocket === '') {
-          sendJson(res, 503, {
-            error: 'web-config-readonly',
-            message: '当前目录的 DSH Web 不在 fnOS 应用网关管理下，Web 参数仅供只读查看；请在网关托管的 DSH Web 中保存。',
-          } satisfies DshWebConfigSaveFailure)
+          try {
+            const snapshot = await applyLocalWebConfig(options, env, ctx, body)
+            sendJson(res, snapshot.restarted === true ? 202 : 200, snapshot)
+          }
+          catch (error) {
+            const detail = error as { status?: number, code?: string, fields?: unknown }
+            sendJson(res, detail.status ?? 500, {
+              error: detail.code ?? 'web-config-save-failed',
+              message: errorMessage(error),
+              ...(Array.isArray(detail.fields) ? { fields: detail.fields } : {}),
+            } satisfies DshWebConfigSaveFailure)
+          }
           return
         }
         try {

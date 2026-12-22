@@ -288,9 +288,9 @@ export function FnosAuthorizedPicker({
 }: FnosAuthorizedPickerProps): React.ReactNode {
   const environment = useFnosEnvironment()
   const showsFileManagerEntry = showsFnosFileManagerEntry(environment)
-  /** 授权目录的管理动作（新增授权、右键操作）只在网关环境出现。 */
+  /** 授权目录的新增授权动作只在网关环境出现；右键菜单由 props 单独控制。 */
   const canManageDirectories = isFnosGatewayEnvironment()
-  const allowsContextMenu = allowContextMenu && canManageDirectories
+  const allowsContextMenu = allowContextMenu
 
   const panelRef = useRef<HTMLDivElement>(null)
   const [treeData, setTreeData] = useState<PickerTreeNode[]>([])

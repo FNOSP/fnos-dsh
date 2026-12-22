@@ -234,7 +234,7 @@ describe('FNOS-076 web-config route registration and trust', () => {
     allow = true
     const allowed = await request(port, 'GET', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE)
     expect(allowed.status).toBe(200)
-    expect(allowed.json.editable).toBe(false)
+    expect(allowed.json.editable).toBe(true)
     expect((allowed.json.resolved as Record<string, unknown>).port).toBe(3100)
   })
 })
@@ -272,7 +272,7 @@ describe('FNOS-076 web-config through gateway control socket', () => {
       webServer: { host: '10.0.0.9', port: 45678 },
     }).route), 'GET', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE)
     expect(degraded.status).toBe(200)
-    expect(degraded.json.editable).toBe(false)
+    expect(degraded.json.editable).toBe(true)
     expect((degraded.json.resolved as Record<string, unknown>).port).toBe(3100)
 
     const missingSocket = join(dir, 'no-such.sock')
@@ -283,7 +283,7 @@ describe('FNOS-076 web-config through gateway control socket', () => {
       webServer: { host: '10.0.0.9', port: 45678 },
     }).route), 'GET', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE)
     expect(fallback.status).toBe(200)
-    expect(fallback.json.editable).toBe(false)
+    expect(fallback.json.editable).toBe(true)
   })
 
   it('POST 转发原始 JSON 并补 x-requested-with 与 x-trim-isadmin；成功快照、422 字段错误与回退快照原样透传', async () => {
@@ -325,20 +325,18 @@ describe('FNOS-076 web-config through gateway control socket', () => {
     expect((failed.json.snapshot as Record<string, unknown>).editable).toBe(true)
   })
 
-  it('POST 无网关套接字时返回 503 可读错误，不写盘；请求体超限 413、非法 JSON 仍交网关处理', async () => {
+  it('POST 无网关套接字时本地保存并返回新快照；请求体超限 413、非法 JSON 400', async () => {
     const dir = await tempDir()
     const { configPath, envPath } = await writeRuntimeFiles(dir)
-    const before = await import('node:fs/promises').then(fs => fs.readFile(configPath, 'utf8'))
-    const { route } = register({ env: {}, configPath, envPath })
+    const { route } = register({ env: {}, configPath, envPath, availableHosts: new Set(['10.0.0.5']) })
     const port = await serve(route)
-    const readonly = await request(port, 'POST', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE, {
+    const saved = await request(port, 'POST', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE, {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ webHost: '10.0.0.5' }),
     })
-    expect(readonly.status).toBe(503)
-    expect(readonly.json.error).toBe('web-config-readonly')
-    expect(String(readonly.json.message)).toContain('只读')
-    expect(await import('node:fs/promises').then(fs => fs.readFile(configPath, 'utf8'))).toBe(before)
+    expect(saved.status).toBe(200)
+    expect(saved.json.editable).toBe(true)
+    expect(JSON.parse(await import('node:fs/promises').then(fs => fs.readFile(configPath, 'utf8'))).webHost).toBe('10.0.0.5')
 
     const tooLarge = await request(port, 'POST', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE, {
       headers: { 'content-type': 'application/json' },
@@ -372,7 +370,7 @@ describe('FNOS-076 local readonly snapshot', () => {
       configPath: join(dir, 'dsh-web.json'),
       envPath: join(dir, 'dsh-web.env'),
     }, ctx)
-    expect(snapshot.editable).toBe(false)
+    expect(snapshot.editable).toBe(true)
     expect(snapshot.resolved.port).toBe(8070)
     expect(snapshot.resolved.host).toBe('127.0.0.1')
     expect(snapshot.hasConfig).toBe(false)
