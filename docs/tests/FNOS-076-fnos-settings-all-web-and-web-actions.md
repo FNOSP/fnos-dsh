@@ -87,6 +87,7 @@ verifiedAt: 2026-12-22
 | 安装回调语法 | `bash -n apps/fn-deepseek-harness/cmd/install_callback` | 通过（输出 `SYNTAX_OK`） |
 | 插件构建 | `pnpm --filter @tnnevol/dsh-fnos build` | 通过（10.1.20 重新构建 `lib`，`lib/client.js` 5.06 MB、`lib/style.css` 313.81 kB；10.1.19 为 5.05 MB）
 | FPK 构建与真机升级 | `pnpm run build -- --fpk --app fn-deepseek-harness --bundle-dsh-plugins --platform x86`；fnOS 应用中心升级 | 通过；x86 FPK 1,467,620 字节（SHA-256 `7d3472731d9f8159e0dfc8f7f5dd3274eb013d034a5a94d6c9db7c33901e7746`）；应用中心从 10.1.17 升级到 10.1.18，`GET /plugins/dsh-fnos/plugins/installed` 显示 `@tnnevol/dsh-fnos` 10.1.18 `enabled:true`，租户 iframe 真机复验通过 |；产物含 `applyPickerSelection`，样式为 `.semi-tree-option-disabled>.semi-tree-option-label{cursor:not-allowed}`，已不含旧 `webConfigTlsPickerTitle` |
+| 本地 x86 FPK（10.1.20，未部署） | `pnpm run build -- --fpk --app fn-deepseek-harness --bundle-dsh-plugins --platform x86` | 通过；输出 `apps/fn-deepseek-harness/dist/fn-deepseek-harness-x86-v10.1.20-dsh-0.3.0-rc.2/fn-deepseek-harness-x86-v10.1.20-dsh-0.3.0-rc.2.fpk`（1,485,618 字节，SHA-256 `ceff4bf67b6287f986c6f0ee468dfb25bfdc9c268a98afd415493ce60c44982c`）；仅本地构建，未上传/安装到 NAS（用户告知本次无需部署、待统一部署） |
 | 网关应用构建 | `pnpm --filter @tnnevol/fnos-gateway build:app` | 通过（10.1.20 重新生成 `gateway-proxy.mjs` 386.65 kB、`install-callback-helper.mjs` 208.25 kB 等）；；产物不再含 `orphanOwnPlugins`/`danglingBundledOwnPlugins`/`remove_unsatisfiable_own_plugins` 等清理符号 |
 | 全仓检查 | `git diff --check` | 通过（无空白错误） |
 
@@ -120,4 +121,5 @@ verifiedAt: 2026-12-22
 - 根因：有 `GATEWAY_SOCKET` 的 DSH Web 宿主把 `/plugins/dsh-fnos/web-config` 保存同步转发给网关；网关 `apply` 重启会先 SIGTERM 旧宿主，而旧宿主正是等待网关回包的进程，浏览器/反向代理因此看到连接断开/404，尽管新实例随后已启动。
 - 修复：网关新增仅管理员可用的异步保存 `/__fnos-gateway/control/web/config/async` 与状态查询 `/operation?id=`，后台串行执行 `apply` 并记录有界操作表（不保存 PEM）；宿主保存先回 202 + operationId，响应发出后再触发网关异步保存，`GET ?operation=` 代理查询并在网关不可达/拒绝时记录可读失败；客户端轮询直到 `succeeded`/`failed`/超时，重启期网络错误与 404/502/503 继续重试，最终失败保留 422 回滚快照与字段错误，超时不假成功。同步 POST、管理员校验、本地独立 `dsh web` 保存和非 `operation` 的 GET 快照行为不变。
 - 包级结果：插件 **74 文件 1133 条**、网关 **37 文件 269 条**全部通过（新增网关 `web-config-async.spec.ts` 8 条、`web-config-handoff.spec.ts` 1 条，宿主测试新增 6 条、客户端卡片测试新增 5 条；真实进程回归覆盖旧同步保存断流与新协议旧宿主被杀后查询成功）；插件/网关 `tsc --noEmit`、插件构建与网关 `build:app` 通过；`git diff --check` 通过。
-- **尚未真机复验**：当前只在包级、typecheck、构建与真实子进程回归中验证；未在真实 NAS 升级到 10.1.20，也未从外部非网关门面实际点保存。升级后需从非网关入口验证「保存先 202、无 404 失败提示、最终 Toast 已保存并回填新快照」，再验证非法参数可读失败与回滚，验证后恢复原配置；真实 NAS 配置验证记录待执行后补写。
+- **尚未真机复验**：当前只在包级、typecheck、构建、真实子进程回归与本地 x86 FPK 构建中验证；用户告知本次无需部署、等通知统一部署，未在真实 NAS 升级到 10.1.20，也未从外部非网关门面实际点保存。升级后需从非网关入口验证「保存先 202、无 404 失败提示、最终 Toast 已保存并回填新快照」，再验证非法参数可读失败与回滚，验证后恢复原配置；真实 NAS 配置验证记录待执行后补写。
+- 本地版本：功能提交 `af3dcf92`，版本提交 `dab10d72`（`chore: release v10.1.20`）；Tag `v10.1.20` 仅在本地，未推送、未部署。
