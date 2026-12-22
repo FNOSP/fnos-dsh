@@ -15,6 +15,8 @@ export {
   DshIconButton,
   DshInput,
   DshInputNumber,
+  DshTextArea,
+  type DshTextAreaProps,
   DshSwitch,
   DshSlider,
   DshForm,

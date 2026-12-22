@@ -50,7 +50,7 @@ describe('FNOS-069 Web 参数菜单静态契约', () => {
   })
 
   it('卡片提供真实值字段（含 publicUrl 与 TLS）、来源标记、保存/放弃/恢复默认与 Toast 反馈', () => {
-    for (const token of ['DshInput', 'DshButton', 'DshEmpty', 'DshUpload', 'DshSelect', 'DshModal', 'FnosEmptyIllustration', 'FnosAuthorizedPicker']) expect(CARD, token).toContain(token)
+    for (const token of ['DshInput', 'DshTextArea', 'DshButton', 'DshEmpty', 'DshUpload', 'DshSelect', 'DshModal', 'FnosEmptyIllustration', 'FnosAuthorizedPicker']) expect(CARD, token).toContain(token)
     // FNOS-072：去掉独立 TLS 开关，TLS 来源直接内联在来源下拉中。
     expect(CARD).not.toContain('DshSwitch')
     for (const token of ['webConfigFieldHost', 'webConfigFieldPort', 'webConfigFieldTrusted', 'webConfigPublicUrl', 'webConfigTls', 'webConfigTlsSource', 'webConfigTlsSourceUpload', 'webConfigTlsSourceNas']) {
@@ -89,16 +89,18 @@ describe('FNOS-069 Web 参数菜单静态契约', () => {
     expect(CARD).toContain('selectionType="file"')
     expect(CARD).toContain('allowContextMenu={false}')
     expect(CARD).toContain('showAuthorizeButton={false}')
-    // 不再用 placeholder 展示默认值，也不再用内联 notice / 成功提示。
-    expect(CARD).not.toContain('placeholder=')
+    // 不再用 placeholder 展示默认值，也不再用内联 notice / 成功提示；唯一允许的是可信地址 textarea 的格式说明。
+    expect(CARD).toContain("placeholder={t('webConfigFieldTrustedPlaceholder')}")
+    expect(CARD.match(/placeholder=/g)).toHaveLength(1)
+    expect(CARD).not.toContain('placeholder="')
     expect(CARD).not.toContain('webConfig-success')
     expect(CARD).not.toContain('webConfigSavedHint')
     expect(CARD).not.toContain("setError(cause.fields)")
-    // 输入框直接回填 resolved 的真实值。
+    // 输入框直接回填 resolved 的真实值；可信访问地址按行展示（一行一个）。
     expect(CARD).toContain('const values = {')
     expect(CARD).toContain('host: next.resolved.host')
     expect(CARD).toContain('port: String(next.resolved.port)')
-    expect(CARD).toContain('trusted: next.resolved.trustedHosts')
+    expect(CARD).toContain('trusted: trustedTextFromComma(next.resolved.trustedHosts)')
     expect(CARD).toContain("publicUrl: next.resolved.publicUrl ?? ''")
     expect(CARD).toContain("const tls = next.resolved.tls === true")
     // 恢复默认提交空值 + tls:false（删除菜单值与托管证书）。
@@ -114,6 +116,32 @@ describe('FNOS-069 Web 参数菜单静态契约', () => {
     expect(CARD).toContain("disabled={!editable || (busy && action !== 'save') || (!busy && (!dirty || tlsIncomplete))}")
     // 本地开发态（网关标记 editable=false）不可保存，但可读。
     expect(CARD).toContain("snapshot?.editable !== false")
+  })
+
+  it('FNOS-076-12 可信访问地址改为多行输入，按行提交英文逗号，并在保存前辅助补充对外地址', () => {
+    // 可信访问地址使用共享 Semi TextArea（一行一个），带说明 host[:port] 的 placeholder 与多行行数。
+    expect(CARD).toContain("DshTextArea,")
+    expect(CARD).toMatch(/<DshTextArea[\s\S]*?id="dsh-fnos-webconfig-trusted"[\s\S]*?value=\{trusted\}[\s\S]*?rows=\{4\}[\s\S]*?placeholder=\{t\('webConfigFieldTrustedPlaceholder'\)\}[\s\S]*?onChange=\{\(value: string\) => \{ setTrusted\(value\) \}\}/u)
+    expect(CARD).not.toContain('id="dsh-fnos-webconfig-trusted"\n          value={trusted}')
+    // 多行 <-> 逗号：回填用 trustedTextFromComma，提交用 trustedCommaFromText，不直接把 textarea 文本发给接口。
+    expect(CARD).toContain('trusted: trustedTextFromComma(next.resolved.trustedHosts)')
+    expect(CARD).toContain('trustedHosts: trustedCommaFromText(trustedText)')
+    expect(CARD).not.toContain('trustedHosts: trusted.trim()')
+    // 保存前检查对外访问地址的域名与端口是否覆盖；缺失时弹框确认，确认后追加并以同一次保存提交。
+    expect(CARD).toContain('checkPublicUrlTrusted(publicUrl, trusted, listenerSchemeForTls(tlsEnabled))')
+    expect(CARD).toContain('if (check !== undefined && !check.covered) {')
+    expect(CARD).toContain('appendTrustedEntry(trusted, trustedPrompt.authority)')
+    expect(CARD).toContain("t('webConfigTrustedMissingTitle')")
+    expect(CARD).toContain("t('webConfigTrustedMissingBody').replace('{address}', trustedPrompt?.authority ?? '')")
+    expect(CARD).toContain("okText={t('webConfigTrustedMissingConfirm')}")
+    expect(CARD).toContain('onOk={confirmTrustedAddition}')
+    expect(CARD).toContain("void submit(buildInput(nextTrusted), 'save')")
+    // 取消补充只关闭弹框，不保存也不改动用户输入。
+    expect(CARD).toContain('const closeTrustedPrompt = useCallback((): void => {\n    setTrustedPrompt(undefined)\n  }, [])')
+    // 文案：九语言都有一行一个的提示、placeholder 与补充确认文案。
+    for (const key of ['webConfigFieldTrustedPlaceholder', 'webConfigTrustedMissingTitle', 'webConfigTrustedMissingBody', 'webConfigTrustedMissingConfirm']) {
+      expect(CARD, key).toContain(key)
+    }
   })
 
   it('客户端服务走网关统一控制路径，保存带 fetch 标记与同源凭据', () => {
@@ -137,7 +165,8 @@ describe('FNOS-069 Web 参数菜单静态契约', () => {
   it('英文/中文/其余七种语言都有全部新增键', async () => {
     const keys = [
       'configSectionWeb', 'webConfigIntro', 'webConfigFieldHost', 'webConfigFieldHostHint', 'webConfigFieldPort', 'webConfigFieldPortHint',
-      'webConfigFieldTrusted', 'webConfigFieldTrustedHint',
+      'webConfigFieldTrusted', 'webConfigFieldTrustedHint', 'webConfigFieldTrustedPlaceholder',
+      'webConfigTrustedMissingTitle', 'webConfigTrustedMissingBody', 'webConfigTrustedMissingConfirm',
       'webConfigLoading', 'webConfigUnavailableTitle', 'webConfigUnavailableHint', 'webConfigSaved', 'webConfigRestored', 'webConfigSavedHint',
       'webConfigRestoreDefaults', 'webConfigInvalidHost', 'webConfigInvalidLocalHost', 'webConfigInvalidPort', 'webConfigInvalidTrusted',
       'webConfigSaveFailed', 'webConfigAdminOnly', 'webConfigLastError', 'webConfigWarnings',
@@ -151,6 +180,11 @@ describe('FNOS-069 Web 参数菜单静态契约', () => {
     expect(EN).toContain('configSectionWeb: "Web parameters"')
     expect(EN).toContain('Web 参数')
     for (const key of keys) expect(EN, key).toContain(`${key}:`)
+    // 九种语言的 placeholder 都说明「一行一个 host[:port]」，且 hint 不再说逗号分隔。
+    expect(EN).not.toContain('Comma-separated host or host:port')
+    expect(EN).not.toContain('逗号分隔；不带协议或路径')
+    expect(EN).not.toContain('entries separated by commas')
+    expect(EN).not.toContain('host 或 host:port，逗号分隔')
     const suffix = { de: 'de', es: 'es', fr: 'fr', it: 'it', ja: 'ja', ko: 'ko', ru: 'ru' } as Record<string, string>
     for (const [locale, fileSuffix] of Object.entries(suffix)) {
       const content = readFileSync(new URL(`../../src/client/locales.${fileSuffix}.ts`, import.meta.url), 'utf8')

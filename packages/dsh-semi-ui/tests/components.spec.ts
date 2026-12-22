@@ -21,6 +21,7 @@ describe('DSH Semi UI facade', () => {
       'DshIconButton',
       'DshInput',
       'DshInputNumber',
+      'DshTextArea',
       'DshSwitch',
       'DshSlider',
       'DshForm',
@@ -50,6 +51,13 @@ describe('DSH Semi UI facade', () => {
     expect(componentsSource).toContain('export { default as DshIconRefresh }')
     expect(componentsSource).toContain('export { default as DshIconRestart }')
     expect(componentsSource).toContain('export { default as DshIconDownload }')
+  })
+
+  it('re-exports DshTextArea and its props type from the package entry', () => {
+    expect(componentsSource).toContain("export { default as DshTextArea } from '@douyinfe/semi-ui/lib/es/input/textarea'")
+    expect(componentsSource).toContain('export type { TextAreaProps as DshTextAreaProps }')
+    expect(indexSource).toContain('DshTextArea,')
+    expect(indexSource).toContain('type DshTextAreaProps,')
   })
 
   it('re-exports DshUpload and its props type from the package entry', () => {

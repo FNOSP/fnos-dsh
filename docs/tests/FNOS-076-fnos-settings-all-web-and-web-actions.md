@@ -1,12 +1,12 @@
 ---
 id: FNOS-076
 title: FNOS-076 全 Web 刷新重启、授权与 Web 参数全环境可见测试用例
-description: 验证所有 DSH Web 环境刷新/重启与自定义菜单、授权目录和 Web 参数全环境展示与网关限定按钮、openURL 新标签授权、升级不再清理清单外插件、移动端气泡与选择器/TLS 细节；10.1.18 已在真实 NAS iframe 复验选择器命名/禁用样式/会话右键与升级，10.1.19 已复验 TLS 来源记忆与托管路径，10.1.20 以包级与真实进程回归覆盖非网关保存 404 修复，10.1.21 补充去掉「菜单配置」来源文案与对外访问地址按输入原样保存（不自动补尾斜杠）的包级回归；真机升级复验待补。
+description: 验证所有 DSH Web 环境刷新/重启与自定义菜单、授权目录和 Web 参数全环境展示与网关限定按钮、openURL 新标签授权、升级不再清理清单外插件、移动端气泡与选择器/TLS 细节；10.1.18 已在真实 NAS iframe 复验选择器命名/禁用样式/会话右键与升级，10.1.19 已复验 TLS 来源记忆与托管路径，10.1.20 以包级与真实进程回归覆盖非网关保存 404 修复，10.1.21 补充去掉「菜单配置」来源文案与对外访问地址按输入原样保存（不自动补尾斜杠）的包级回归；10.1.22 补充可信访问地址多行输入/按行拼逗号提交与对外访问地址域名端口覆盖检查/辅助补充的包级与静态契约回归；真机升级复验待补。
 requirement: /requirements/FNOS-076-fnos-settings-all-web-and-web-actions
 plan: /plans/PLAN-FNOS-076-fnos-settings-all-web-and-web-actions
 status: in-progress
 owner: tnnevol
-targetVersion: 10.1.21
+targetVersion: 10.1.22
 lastVerified: 2026-12-22
 verifiedAt: 2026-12-22
 ---
@@ -76,6 +76,10 @@ verifiedAt: 2026-12-22
 
 | TC-076-30 | 11 | Web 参数卡片不再显示「菜单配置」来源标签，其余来源标签保留 | `web-runtime-card.spec.ts` 静态契约 + 九语言文件 | 检查 `WebRuntimeCard` 的 `SOURCE_LABEL_KEY`、`sourceTag` 与各字段渲染；检查九份 locale 文件的来源键 | `sourceTag('config')` 返回 `null`，模板不含 `webConfigSourceConfig`/`config:` 映射；`env`/`default`/`runtime` 标签与只读提示仍在；九语言不含 `webConfigSourceConfig` 键及「菜单配置」文案；已保存字段不渲染来源标签 | P1 | 通过（包级） |
 | TC-076-31 | 11 | 对外访问地址（`publicUrl`）保存与回显按输入原样保留，不强制或自动补尾斜杠 | 网关 `dsh-web-tls.spec.ts` 纯函数/控制用例 + 宿主 `web-config-routes.spec.ts` 本地保存用例 | 分别以 `https://nas.example.test/prefix`、无路径域名、带尾 `/`、非法值验证 `parseDshWebPublicUrl`/`validateDshWebConfigInput`/`parseDshWebConfigDocument`；网关保存后检查 `--public-url` 参数、落盘与快照；宿主本地保存无 `/` 与带 `/` 并回读 | 无尾 `/` 的输入保存、落盘、快照与 `args` 均为原文本；带 `/` 时保留 `/`；非法查询串/凭据/空白等仍被拒绝；旧版带 `/` 配置读取不受影响 | P1 | 通过（包级） |
+| TC-076-32 | 12 | 可信访问地址以多行文本展示与编辑：一行一个，提交时拼英文逗号串并去空行/重复 | `web-config-trusted.spec.ts` 纯函数用例 + `web-runtime-card.spec.ts` 静态契约 | `trustedTextFromComma`/`trustedCommaFromText`/`trustedEntriesFromText`；卡片 `DshTextArea`、`trustedTextFromComma(next.resolved.trustedHosts)`、`trustedHosts: trustedCommaFromText(trustedText)`、`dirty` 规范化比较 | 快照 `a,b` 展示为两行；多行输入提交 `a,b`；空行/空白/重复被清理；兼容粘贴逗号串并通过静态契约与单测 |
+| TC-076-33 | 12 | placeholder 说明一行一个 host[:port]，九语言文案同步且其他输入框不再用 placeholder | `web-runtime-card.spec.ts` 静态契约与九语言键检查 + 共享包 `components.spec.ts` | 检查 `DshTextArea` 的 `placeholder={t('webConfigFieldTrustedPlaceholder')}` 为卡片唯一 placeholder；九语言键列表含 4 个新键；`webConfigFieldTrustedHint`/`webConfigInvalidTrusted` 不再写逗号分隔；共享包导出 `DshTextArea` 与 `DshTextAreaProps` | 通过：placeholder 只出现 1 次且为格式说明；九语言均含新键；共享包 21 条通过 |
+| TC-076-34 | 12 | 保存前检查对外访问地址的域名与端口是否已被可信地址覆盖 | `web-config-trusted.spec.ts` `checkPublicUrlTrusted` 用例 | 覆盖无端口条目（任意端口）、精确端口条目、域名大小写、IPv6 方括号、HTTP/HTTPS 默认端口按监听协议解析、对外地址为空/非法不提示、可信列表为空不覆盖 | 通过：截图场景 `https://deepseek-xiaomi.tnnevol.cn/` 与可信 `deepseek-xiaomi.tnnevol.cn` 判定已覆盖；缺失时返回应补 authority（默认端口省略）；8 条全部通过 |
+| TC-076-35 | 12 | 对外地址未被覆盖时弹框辅助补充：确认追加并继续保存，取消不保存且保留输入 | `web-config-trusted.spec.ts` `appendTrustedEntry` 用例 + `web-runtime-card.spec.ts` 静态契约 | 检查 `appendTrustedEntry` 追加去重（忽略大小写）；卡片保存时 `checkPublicUrlTrusted(...)` 未覆盖进入确认分支、`confirmTrustedAddition` 调 `appendTrustedEntry` 与 `void submit(buildInput(nextTrusted), 'save')`、`closeTrustedPrompt` 仅关闭弹框；确认框文案与按钮键存在 | 通过（包级静态契约与纯函数；Confirm 弹框实际点击与重启流程待真机/界面复验） |
 
 > 边界说明：包级单测、类型检查与插件构建在本机执行；另已通过应用中心页面在真实 x86 NAS 从 10.1.17 升级到 10.1.18，并在应用中心 iframe 复验选择器统一命名、TLS 只选文件禁用样式与会话右键（详见 `docs/validation/FNOS-076-nas-release-10.1.18-2026-12-22.md`）。只选文件夹过滤、直连非网关页面、NAS App/独立页、右键动作真实执行与其余真机项未覆盖，等待后续测试或用户验收。
 
@@ -140,3 +144,10 @@ verifiedAt: 2026-12-22
 - 包级结果：插件 **74 文件 1133 条**、网关 **37 文件 269 条**通过；插件/网关 `tsc --noEmit` 通过；真实 NAS 真机复验待用户统一部署后进行。
 - 本地版本：功能提交 `ed947fc5`，版本提交 `92e2a548`（`chore: release v10.1.21`）；Tag `v10.1.21` 仅在本地，未推送、未部署。
 - 边界：上游 DSH 0.3.0-rc.2 自己解析 `--public-url` 时仍可能把内部公布链接规范化为带尾 `/`；本仓库只保证 fnOS 设置界面的保存/回填、`dsh-web.json` 落盘与传给上游的参数保留用户输入，不改上游行为。
+
+### 10.1.22 可信访问地址多行输入与对外访问地址辅助补充（本轮追加，挂靠进行中的 FNOS-076）
+
+- 本轮改动：共享包 `@tnnevol/dsh-semi-ui` 导出 `DshTextArea`/`DshTextAreaProps`；`WebRuntimeCard` 可信访问地址改用 `DshTextArea`（一行一个 `host[:port]`，placeholder 说明格式），快照用 `trustedTextFromComma` 拆行展示、保存用 `trustedCommaFromText` 按行去空行/去重后拼英文逗号提交；新增 `web-config-trusted.ts` 的 `checkPublicUrlTrusted`/`appendTrustedEntry`/`listenerSchemeForTls` 等纯函数，保存前检查对外访问地址域名与端口是否被可信列表覆盖，缺失时弹出 `DshModal` 确认框，确认后追加 authority 到列表并继续保存，取消只关闭弹框；九语言同步新键与「一行一个」文案。
+- 包级结果：插件 **75 文件 / 1142 条通过**（新增 `web-config-trusted.spec.ts` 8 条、`web-runtime-card.spec.ts` 增至 37 条），共享包 `@tnnevol/dsh-semi-ui` **5 文件 / 21 条通过**；插件、共享包 `tsc --noEmit` 通过；共享包与插件构建通过（`lib/client.js` 5.10 MB、`lib/style.css` 321.04 kB，样式中含 `.semi-input-textarea` 规则）；`git diff --check` 待收尾复核。
+- 尚未真机复验：用户告知本轮无需部署、等通知统一部署，未在真实 NAS 升级到 10.1.22，也未从浏览器实际点击验证 TextArea 行高/placeholder 展示、弹框确认后保存与取消保留输入；待统一部署后按既有 FNOS-076 真机记录方式补验并补充验证文档。
+- 本地版本：功能提交后接 `chore: release v10.1.22`，Tag `v10.1.22` 仅在本地，未推送、未部署。

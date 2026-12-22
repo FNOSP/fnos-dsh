@@ -2,8 +2,12 @@
  * 「Web 参数」分组（FNOS-069/070）：管理 DSH Web 的监听地址、端口、可信访问地址、
  * 对外访问地址与 TLS。
  *
- * - 输入框直接回填当前生效的真实值（便于复制），不再用 placeholder 充当默认值；
+ * - 输入框直接回填当前生效的真实值（便于复制），不再用 placeholder 充当默认值
+ *   （可信访问地址的占位文本只说明「一行一个 host[:port]」的格式，不是默认值）；
  *   每项下方标注来源。
+ * - 可信访问地址以多行文本展示与编辑，一行一个；接口提交时再拼成英文逗号分隔。
+ * - 保存前检查对外访问地址的域名与端口是否已包含在可信访问地址中；缺失时弹框
+ *   说明将要加入的条目，用户确认后把它追加到列表并随本次保存一起提交。
  * - TLS 来源只有从电脑上传、从 NAS 授权目录选择与关闭；上次保存的来源由
  *   `dsh-web.json` 的 `tlsSource` 记忆并在重新打开时恢复。已有托管材料时可只保存
  *   来源或成对替换新文件；从电脑上传后展示实际写入的托管目录完整语义路径，不在
@@ -23,6 +27,7 @@ import {
   DshModal,
   DshSelect,
   DshTag,
+  DshTextArea,
   DshTooltip,
   DshUpload,
 } from '@tnnevol/dsh-semi-ui'
@@ -40,6 +45,14 @@ import {
 } from '../client/services/web-config-client.ts'
 import { requestAuthorizedFileRead } from '../client/services/authorized-directories-client.ts'
 import { restoredTlsSource, tlsSelectionIncomplete, tlsSourceForSave, type TlsSource } from '../client/services/tls-source-state.ts'
+import {
+  appendTrustedEntry,
+  checkPublicUrlTrusted,
+  listenerSchemeForTls,
+  trustedCommaFromText,
+  trustedTextFromComma,
+  type PublicUrlTrustCheck,
+} from '../client/services/web-config-trusted.ts'
 import { tlsManagedDisplayPaths } from '../contracts/path-display.ts'
 import { notifyFailure, notifySuccess } from '../client/notify.ts'
 import { FnosEmptyIllustration } from './FnosEmptyIllustration.tsx'
@@ -124,6 +137,8 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
   const [loadFailed, setLoadFailed] = useState(false)
   const [pickerTarget, setPickerTarget] = useState<PickerTarget>()
   const [pickerLoading, setPickerLoading] = useState(false)
+  /** 保存前检查发现可信访问地址未覆盖对外访问地址时的补充确认。 */
+  const [trustedPrompt, setTrustedPrompt] = useState<PublicUrlTrustCheck>()
 
   const applySnapshot = useCallback((next: DshWebConfigSnapshotResponse): void => {
     const tls = next.resolved.tls === true
@@ -132,7 +147,8 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
     const values = {
       host: next.resolved.host,
       port: String(next.resolved.port),
-      trusted: next.resolved.trustedHosts,
+      // 可信访问地址一行一个展示；快照与接口仍是英文逗号串。
+      trusted: trustedTextFromComma(next.resolved.trustedHosts),
       publicUrl: next.resolved.publicUrl ?? '',
       tls,
       tlsSource: source,
@@ -146,6 +162,7 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
     setBaseline(values)
     setCert(undefined)
     setKey(undefined)
+    setTrustedPrompt(undefined)
   }, [])
 
   const load = useCallback(async (): Promise<void> => {
@@ -259,7 +276,7 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
   const dirty = snapshot !== undefined && baseline !== undefined && (
     host !== baseline.host
     || port !== baseline.port
-    || trusted !== baseline.trusted
+    || trustedCommaFromText(trusted) !== trustedCommaFromText(baseline.trusted)
     || publicUrl !== baseline.publicUrl
     || tlsSource !== baseline.tlsSource
     || cert !== undefined
@@ -267,11 +284,12 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
   )
   const busy = action !== undefined
 
-  const buildInput = useCallback((): DshWebConfigSaveInput => {
+  const buildInput = useCallback((trustedText: string): DshWebConfigSaveInput => {
     const input: DshWebConfigSaveInput = {
       webHost: host.trim(),
       webPort: port.trim(),
-      trustedHosts: trusted.trim(),
+      // 多行文本按行拆成英文逗号串提交；兼容粘贴的英文逗号、去空行与重复项。
+      trustedHosts: trustedCommaFromText(trustedText),
       publicUrl: publicUrl.trim(),
       tls: tlsEnabled,
     }
@@ -282,12 +300,32 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
       input.tlsKeyPem = key.content
     }
     return input
-  }, [cert, host, key, port, publicUrl, tlsEnabled, tlsSource, trusted])
+  }, [cert, host, key, port, publicUrl, tlsEnabled, tlsSource])
+
+  /** 关闭补充确认：不保存，保留用户在表单里的输入。 */
+  const closeTrustedPrompt = useCallback((): void => {
+    setTrustedPrompt(undefined)
+  }, [])
+
+  /** 用户确认加入：把对外访问地址的 authority 追加到可信列表并继续本次保存。 */
+  const confirmTrustedAddition = useCallback((): void => {
+    if (trustedPrompt === undefined || busy) return
+    const nextTrusted = appendTrustedEntry(trusted, trustedPrompt.authority)
+    setTrustedPrompt(undefined)
+    setTrusted(nextTrusted)
+    void submit(buildInput(nextTrusted), 'save')
+  }, [buildInput, busy, submit, trusted, trustedPrompt])
 
   const save = useCallback((): void => {
     if (!dirty || tlsIncomplete) return
-    void submit(buildInput(), 'save')
-  }, [buildInput, dirty, submit, tlsIncomplete])
+    const check = checkPublicUrlTrusted(publicUrl, trusted, listenerSchemeForTls(tlsEnabled))
+    // 只有配置了合法的对外访问地址且当前可信列表未覆盖其域名与端口时才提示补充。
+    if (check !== undefined && !check.covered) {
+      setTrustedPrompt(check)
+      return
+    }
+    void submit(buildInput(trusted), 'save')
+  }, [buildInput, dirty, publicUrl, submit, tlsEnabled, tlsIncomplete, trusted])
 
   const restoreDefaults = useCallback((): void => {
     void submit({ webHost: '', webPort: '', trustedHosts: '', publicUrl: '', tls: false }, 'restore')
@@ -302,6 +340,7 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
     setTlsSource(baseline.tlsSource)
     setCert(undefined)
     setKey(undefined)
+    setTrustedPrompt(undefined)
   }, [baseline, snapshot])
 
   const handleKeyDown = useCallback((event: React.KeyboardEvent<HTMLDivElement>): void => {
@@ -385,9 +424,12 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
           <span>{t('webConfigFieldTrusted')}</span>
           {sourceTag(resolved.sources.trustedHosts)}
         </label>
-        <DshInput
+        <DshTextArea
           id="dsh-fnos-webconfig-trusted"
+          className="dsh-fnos-webconfig-trusted"
           value={trusted}
+          rows={4}
+          placeholder={t('webConfigFieldTrustedPlaceholder')}
           disabled={busy || !editable}
           onChange={(value: string) => { setTrusted(value) }}
         />
@@ -537,6 +579,22 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
           </DshButton>
         </div>
       </div>
+
+      <DshModal
+        visible={trustedPrompt !== undefined}
+        onCancel={closeTrustedPrompt}
+        onOk={confirmTrustedAddition}
+        okText={t('webConfigTrustedMissingConfirm')}
+        cancelText={t('cancel')}
+        title={t('webConfigTrustedMissingTitle')}
+        width={480}
+        centered
+        maskClosable={!busy}
+      >
+        <p className="dsh-fnos-webconfig-trusted-prompt">
+          {t('webConfigTrustedMissingBody').replace('{address}', trustedPrompt?.authority ?? '')}
+        </p>
+      </DshModal>
 
       <DshModal
         visible={pickerTarget !== undefined}

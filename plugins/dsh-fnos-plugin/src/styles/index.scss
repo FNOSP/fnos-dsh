@@ -5171,6 +5171,7 @@ body[theme-mode='dark'] .dsh-fnos-loganchor {
  * 只改背景，不覆盖边框、focus 与错误态。
  */
 body[data-ds-dark-theme] .dsh-fnos-webconfig .semi-input-wrapper,
+body[data-ds-dark-theme] .dsh-fnos-webconfig .semi-input-textarea-wrapper,
 body[data-ds-dark-theme] .dsh-fnos-webconfig .semi-select,
 body[data-ds-dark-theme] .dsh-fnos-webconfig .semi-select-selection {
   background-color: var(--dsw-alias-bg-layer-3);
@@ -5191,6 +5192,30 @@ body[data-ds-dark-theme] .dsh-fnos-webconfig .semi-select-selection {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+/*
+ * 可信访问地址的多行输入（FNOS-076-12）：一行一个 host[:port]，提交时再拼英文逗号。
+ * Semi TextArea 自带边框、聚焦态与禁用态，这里只让宽度贴合表单列并禁止横向拖拽。
+ */
+.dsh-fnos-webconfig-trusted {
+  width: 100%;
+}
+
+.dsh-fnos-webconfig-trusted textarea {
+  resize: vertical;
+  min-height: 84px;
+  font-family: var(--dsw-font-family-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.dsh-fnos-webconfig-trusted-prompt {
+  margin: 0;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  line-height: 22px;
+  word-break: break-all;
 }
 
 .dsh-fnos-webconfig-label {
