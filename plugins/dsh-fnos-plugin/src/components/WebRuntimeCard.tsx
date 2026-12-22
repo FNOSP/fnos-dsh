@@ -530,7 +530,8 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
         width={520}
         centered
         maskClosable={!pickerLoading}
-        title={t('webConfigTlsPickerTitle')}
+        // 选择器统一显示「文件与文件夹」，不再随证书/私钥场景改名
+        title={t('inputPickerTitle')}
       >
         {pickerTarget === undefined ? null : (
           <FnosAuthorizedPicker
