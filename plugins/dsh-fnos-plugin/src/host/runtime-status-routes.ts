@@ -327,7 +327,17 @@ export function registerRuntimeStatusRoutes(ctx: Context, options: RuntimeStatus
       if (raw === '') return send(res, 400, { error: 'invalid-text' })
       /* 单行上限：超长说明客户端拼错了东西，截断比整份拒绝更有用。 */
       const text = raw.length > TASK_LOG_MAX_CHARS ? `${raw.slice(0, TASK_LOG_MAX_CHARS)}…` : raw
-      ctx.logger[level](text)
+      /*
+        可选来源：网关上报的代理请求用独立命名 logger `gateway-proxy`
+        （仅用于检索，面板不渲染来源列），不再淹没在本插件的长包名里。
+        缺省沿用本插件 logger。
+      */
+      const rawSource = url.searchParams.get('source')
+      const gatewayLogger = rawSource === 'proxy' && typeof ctx.logger === 'function'
+        ? ctx.logger('gateway-proxy')
+        : undefined
+      if (gatewayLogger !== undefined) gatewayLogger[level](text)
+      else ctx.logger[level](text)
       send(res, 200, { ok: true })
     },
   }), 'dsh-fnos: runtime task log')

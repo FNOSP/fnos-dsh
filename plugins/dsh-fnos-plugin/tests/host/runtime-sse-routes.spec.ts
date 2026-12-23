@@ -14,6 +14,7 @@ import {
   FNOS_RUNTIME_LOGS_STREAM_ROUTE,
   FNOS_RUNTIME_METRICS_STREAM_ROUTE,
   FNOS_RUNTIME_PROCESSES_STREAM_ROUTE,
+  FNOS_RUNTIME_TASK_LOG_ROUTE,
 } from '../../src/contracts/runtime-status-contract.ts'
 
 /** 用真实 Node HTTP 服务驱动插件注册的路由，验证 better-sse 线协议与 EventSource 语义。 */
@@ -33,31 +34,39 @@ interface ExportedMessage {
 const servers: Server[] = []
 const openRequests: ClientRequest[] = []
 
+interface LoggerCall { name: string | undefined, level: 'info' | 'warn' | 'error', text: string }
+
 /** 建一套隔离的路由表和日志 exporter；`emitLog` 模拟宿主日志服务投递。 */
 function createHarness(options: Parameters<typeof registerRuntimeStatusRoutes>[1] = {}, profileDirectory?: string) {
   const routes = new Map<string, TestRoute>()
+  const loggerCalls: LoggerCall[] = []
   let deliver: ((message: ExportedMessage) => void) | undefined
+  const makeLogger = (name?: string) => ({
+    info: (text: string) => { loggerCalls.push({ name, level: 'info', text }) },
+    warn: (text: string) => { loggerCalls.push({ name, level: 'warn', text }) },
+    error: (text: string) => { loggerCalls.push({ name, level: 'error', text }) },
+  })
+  const logger = Object.assign((name?: string) => makeLogger(name), {
+    ...makeLogger(),
+    exporter: (receiver: { export: (message: ExportedMessage) => void }) => {
+      deliver = message => receiver.export(message)
+      return () => { deliver = undefined }
+    },
+  })
   const ctx = {
     effect: (factory: () => unknown) => { factory() },
     get: () => undefined,
     webServer: {
       register: (route: TestRoute) => { routes.set(route.path, route); return () => undefined },
     },
-    logger: {
-      exporter: (receiver: { export: (message: ExportedMessage) => void }) => {
-        deliver = message => receiver.export(message)
-        return () => { deliver = undefined }
-      },
-      info: () => undefined,
-      warn: () => undefined,
-      error: () => undefined,
-    },
+    logger,
   }
   resetLogsForTest()
   registerLogCollector(ctx as never, 100, profileDirectory)
   registerRuntimeStatusRoutes(ctx as never, options)
   return {
     routes,
+    loggerCalls,
     emitLog: (name: string, level: number, ...args: unknown[]): void => {
       deliver?.({ ts: Date.now(), name, level, args })
     },
@@ -288,6 +297,30 @@ describe('FNOS-074 运行路由拆分与 SSE', () => {
     expect(snapshot.limit).toBe(10)
     stream.close()
     await waitFor(() => runtimeLogSubscriberCountForTest() === 0)
+  })
+
+  it('task-log：代理上报走独立短来源，普通任务日志仍用本插件 logger', async () => {
+    const { routes, loggerCalls } = createHarness()
+    const port = await listen(routes)
+    const get = (query: string): Promise<number> => new Promise((resolve, reject) => {
+      const req = httpRequest({
+        host: '127.0.0.1',
+        port,
+        path: `${FNOS_RUNTIME_TASK_LOG_ROUTE}?${query}`,
+        headers: { host: `127.0.0.1:${port}` },
+      }, res => {
+        res.resume()
+        res.on('end', () => resolve(res.statusCode ?? 0))
+      })
+      req.on('error', reject)
+      req.end()
+    })
+    expect(await get('level=info&text=GET%20%2Fx%20%E2%86%92%20200%20(1ms)&source=proxy')).toBe(200)
+    expect(await get('level=warn&text=install%20warning')).toBe(200)
+    expect(loggerCalls).toEqual([
+      { name: 'gateway-proxy', level: 'info', text: 'GET /x → 200 (1ms)' },
+      { name: undefined, level: 'warn', text: 'install warning' },
+    ])
   })
 
   it('logs SSE 快照带日志落盘目录 logDirectory（宿主接上落盘时）', async () => {

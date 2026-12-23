@@ -20,7 +20,8 @@ describe('网关请求日志', () => {
       干净，真正的错误反而留不住。
     */
     const line = formatRecord({ method: 'POST', path: '/plugins/x/y', status: 200, durationMs: 42 })
-    expect(line).toBe('[proxy] POST /plugins/x/y → 200 (42ms)')
+    expect(line).toBe('POST /plugins/x/y → 200 (42ms)')
+    expect(line.startsWith('[')).toBe(false)
   })
 
   it('上报带上网关会话，否则会被 webServer 挡在路由外', () => {
@@ -28,6 +29,8 @@ describe('网关请求日志', () => {
     const REPORT = readFileSync(new URL('../src/server/proxy-request-log.ts', import.meta.url), 'utf8')
     expect(REPORT).toContain('session?: string')
     expect(REPORT).toContain('cookie: session')
+    // 独立短来源，不再显示本插件长包名 + [proxy] 前缀。
+    expect(REPORT).toContain('&source=proxy')
 
     const MW = readFileSync(new URL('../src/server/proxy-request-log-middleware.ts', import.meta.url), 'utf8')
     expect(MW).toContain('session: UpstreamSession')

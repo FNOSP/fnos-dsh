@@ -519,6 +519,10 @@ const requirementsSidebar = [
       {
         text: 'FNOS-077 飞牛设置菜单更名与高级设置新增出向反向代理',
         link: '/requirements/FNOS-077-fnos-settings-toolbox-rename-outbound-proxy'
+      },
+      {
+        text: 'FNOS-078 运行日志代理请求前缀清理',
+        link: '/requirements/FNOS-078-runtime-log-request-prefix'
       }
     ]
   }
@@ -800,6 +804,10 @@ const plansSidebar = [
       {
         text: 'PLAN-FNOS-077 飞牛设置菜单更名与高级设置新增出向反向代理',
         link: '/plans/PLAN-FNOS-077-fnos-settings-toolbox-rename-outbound-proxy'
+      },
+      {
+        text: 'PLAN-FNOS-078 运行日志代理请求前缀清理',
+        link: '/plans/PLAN-FNOS-078-runtime-log-request-prefix'
       }
     ]
   }
@@ -1046,6 +1054,10 @@ const testsSidebar = [
       {
         text: 'FNOS-077 飞牛设置菜单更名与高级设置新增出向反向代理',
         link: '/tests/FNOS-077-fnos-settings-toolbox-rename-outbound-proxy'
+      },
+      {
+        text: 'FNOS-078 运行日志代理请求前缀清理',
+        link: '/tests/FNOS-078-runtime-log-request-prefix'
       }
     ]
   }

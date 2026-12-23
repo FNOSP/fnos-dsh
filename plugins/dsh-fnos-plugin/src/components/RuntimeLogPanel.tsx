@@ -33,6 +33,7 @@ import { RUNTIME_LOG_DEFAULT_LIMIT, RUNTIME_LOG_MAX_LIMIT, type RuntimeLogEntry,
 import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso'
 import dayjs from 'dayjs'
 import { stripTimePrefix } from '../client/log-time-prefix.ts'
+import { presentLogEntry } from '../client/log-display.ts'
 
 type Translate = (key: FnosLocaleKey) => string
 
@@ -200,17 +201,19 @@ export function RuntimeLogPanel({ t }: RuntimeLogPanelProps): React.ReactNode {
   const renderRow = useCallback((index: number) => {
     const entry = entries[index]
     if (entry === undefined) return null
+    const display = presentLogEntry(entry)
     return (
       <div>
         <div className={`dsh-fnos-logs-line dsh-fnos-logs-line--${entry.level}`}>
           <span className="dsh-fnos-logs-time">{clock(entry.at)}</span>
           <span className="dsh-fnos-logs-badge">{t(levelKey(entry.level))}</span>
-          <span className="dsh-fnos-logs-name">{entry.name}</span>
+          {display.name === '' ? null : <span className="dsh-fnos-logs-name">{display.name}</span>}
           {/*
                 剥掉宿主写的时间前缀：左侧已经渲染了完整本地时刻，行内那个是
-                `toISOString()` 的 UTC 时刻，既多余又常常对不上。
+                `toISOString()` 的 UTC 时刻，既多余又常常对不上。旧网关记录的
+                `[proxy] ` 前缀与来源在展示归一化里处理，不显示来源列。
               */}
-          <span className="dsh-fnos-logs-text">{stripTimePrefix(entry.text)}</span>
+          <span className="dsh-fnos-logs-text">{stripTimePrefix(display.text)}</span>
         </div>
       </div>
     )

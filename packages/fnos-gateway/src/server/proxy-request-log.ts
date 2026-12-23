@@ -68,7 +68,8 @@ export function levelOf(status: number): 'info' | 'warn' | 'error' {
  * @returns 单行文本。
  */
 export function formatRecord(record: ProxyRequestRecord): string {
-  return `[proxy] ${record.method} ${record.path} → ${String(record.status)} (${String(record.durationMs)}ms)`
+  // 日志页的来源列已标明这是网关请求（由宿主写入 `name`），正文不再重复 `[proxy]` 前缀。
+  return `${record.method} ${record.path} → ${String(record.status)} (${String(record.durationMs)}ms)`
 }
 
 /**
@@ -87,7 +88,7 @@ export async function reportProxyRequest(
   const level = levelOf(record.status)
   const text = formatRecord(record)
   const authority = `${target.host.includes(':') && !target.host.startsWith('[') ? `[${target.host}]` : target.host}:${String(target.port)}`
-  const path = `/plugins/dsh-fnos/runtime/task-log?level=${level}&text=${encodeURIComponent(text)}`
+  const path = `/plugins/dsh-fnos/runtime/task-log?level=${level}&text=${encodeURIComponent(text)}&source=proxy`
   /*
     **带上网关持有的会话。**
 
