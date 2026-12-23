@@ -420,4 +420,6 @@ export const it: { [Key in FnosLocaleKey]: string } = {
   runtimeProcessLoading: 'Caricamento dei processi…',
   outboundProxyLoadFailedTitle: 'Impossibile caricare le impostazioni del proxy',
   outboundProxyLoadFailedHint: 'Impossibile leggere le impostazioni del proxy. Riprova.',
+  runtimeLogAutoRefresh: 'Aggiornamento automatico',
+  runtimeLogPaused: 'L’aggiornamento automatico è disattivato. Attivalo per ricevere di nuovo i registri.',
 }

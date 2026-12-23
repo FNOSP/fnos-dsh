@@ -424,6 +424,8 @@ export const en = {
   runtimeProcessLoading: 'Loading processes…',
   outboundProxyLoadFailedTitle: 'Unable to load proxy settings',
   outboundProxyLoadFailedHint: 'Failed to read proxy settings. Try again.',
+  runtimeLogAutoRefresh: 'Auto-refresh',
+  runtimeLogPaused: 'Auto-refresh is off. Turn it on to receive logs again.',
 }
 
 export type FnosLocaleKey = keyof typeof en
@@ -858,4 +860,6 @@ export const zh: { [Key in FnosLocaleKey]: string } = {
   runtimeProcessLoading: '正在读取进程列表…',
   outboundProxyLoadFailedTitle: '无法读取代理配置',
   outboundProxyLoadFailedHint: '读取代理配置失败，请稍后重试。',
+  runtimeLogAutoRefresh: '自动刷新',
+  runtimeLogPaused: '自动刷新已关闭，开启后继续接收日志。',
 }

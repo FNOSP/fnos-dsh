@@ -168,7 +168,7 @@ describe('FNOS-074 运行页组件接线（源码契约）', () => {
     expect(panel).not.toContain('refreshSeconds')
     expect(panel).not.toContain('setInterval')
     // 筛选/条数变化重建 SSE；加载态与断流分开。
-    expect(panel).toContain('}, [limit, level, query, hasQuery, t, retryTick])')
+    expect(panel).toContain('}, [limit, level, query, hasQuery, t, retryTick, autoRefresh])')
     expect(panel).toContain('stream.close()')
     expect(panel).toContain('setEntries(snapshot.entries)')
     expect(panel).toContain('setLogDirectory(snapshot.logDirectory)')

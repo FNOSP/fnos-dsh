@@ -420,4 +420,6 @@ export const es: { [Key in FnosLocaleKey]: string } = {
   runtimeProcessLoading: 'Cargando procesos…',
   outboundProxyLoadFailedTitle: 'No se pudieron cargar los ajustes del proxy',
   outboundProxyLoadFailedHint: 'No se pudieron leer los ajustes del proxy. Inténtalo de nuevo.',
+  runtimeLogAutoRefresh: 'Actualización automática',
+  runtimeLogPaused: 'La actualización automática está desactivada. Actívala para seguir recibiendo registros.',
 }

@@ -429,4 +429,6 @@ export const ko: { [Key in FnosLocaleKey]: string } = {
   runtimeProcessLoading: '프로세스 목록을 불러오는 중…',
   outboundProxyLoadFailedTitle: '프록시 설정을 불러올 수 없습니다',
   outboundProxyLoadFailedHint: '프록시 설정을 읽지 못했습니다. 다시 시도하세요.',
+  runtimeLogAutoRefresh: '자동 새로고침',
+  runtimeLogPaused: '자동 새로고침이 꺼져 있습니다. 켜면 로그 수신이 다시 시작됩니다.',
 }

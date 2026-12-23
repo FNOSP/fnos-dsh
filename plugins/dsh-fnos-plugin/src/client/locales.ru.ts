@@ -420,4 +420,6 @@ export const ru: { [Key in FnosLocaleKey]: string } = {
   runtimeProcessLoading: 'Загрузка списка процессов…',
   outboundProxyLoadFailedTitle: 'Не удалось загрузить настройки прокси',
   outboundProxyLoadFailedHint: 'Не удалось прочитать настройки прокси. Повторите попытку.',
+  runtimeLogAutoRefresh: 'Автообновление',
+  runtimeLogPaused: 'Автообновление выключено. Включите его, чтобы снова получать журналы.',
 }

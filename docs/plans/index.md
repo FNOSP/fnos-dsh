@@ -124,5 +124,6 @@ flowchart TD
 | PLAN-FNOS-077 | [飞牛设置菜单更名与高级设置新增出向反向代理](/plans/PLAN-FNOS-077-fnos-settings-toolbox-rename-outbound-proxy) | 已完成（T01–T07：10.1.26 真机验证「代理」卡片、保存即自动重启；0.19 独立页/iframe/移动视口/直连 33771 与测试代理 `http://192.168.0.15:7897` 对照验证；tag 仅本地未推送） |
 | PLAN-FNOS-078 | [运行日志代理请求前缀清理](/plans/PLAN-FNOS-078-runtime-log-request-prefix) | 已完成（T01–T05：去掉 `[proxy]` 前缀、独立短来源与面板归一、兼容旧日志；dsh-pet `/state` 排查为插件长轮询；10.1.28 真实 NAS 日志页 Chrome 复核通过） |
 | PLAN-FNOS-079 | [设置菜单统一加载骨架与空态互斥](/plans/PLAN-FNOS-079-settings-menu-loading-states) | 真机首验修复中（T01–T05 完成，10.1.28 部署真实 NAS 并 Chrome 逐项复核；T06 修复 BUG-05～08 与清理 agent skill 缺省页、九语言与契约测试同步，包级 1193 条通过；10.1.29 待用户通知真机复验） |
+| PLAN-FNOS-080 | [运行日志自动刷新开关](/plans/PLAN-FNOS-080-runtime-log-auto-refresh) | 实施中（T01–T05：日志面板底部「自动刷新」开关，关闭清理函数断开日志 SSE、暂停不重连，开启按当前筛选重连；展示暂停说明；待包级与真实 NAS Chrome 验证） |
 
 只有进入当前实施阶段的需求功能才应在本页建立计划。未排期的 P2、后续计划和待确认功能保留在需求清单中。

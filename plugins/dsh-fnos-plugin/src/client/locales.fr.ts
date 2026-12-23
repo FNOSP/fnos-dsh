@@ -420,4 +420,6 @@ export const fr: { [Key in FnosLocaleKey]: string } = {
   runtimeProcessLoading: 'Chargement des processus…',
   outboundProxyLoadFailedTitle: 'Impossible de charger les paramètres du proxy',
   outboundProxyLoadFailedHint: 'Impossible de lire les paramètres du proxy. Réessayez.',
+  runtimeLogAutoRefresh: 'Actualisation automatique',
+  runtimeLogPaused: 'L’actualisation automatique est désactivée. Activez-la pour recevoir à nouveau les journaux.',
 }

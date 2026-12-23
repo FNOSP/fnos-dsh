@@ -136,5 +136,6 @@ flowchart TD
 | FNOS-077 | [飞牛设置菜单更名与高级设置新增出向反向代理](/requirements/FNOS-077-fnos-settings-toolbox-rename-outbound-proxy) | 已实现并真机验证通过（10.1.26：「代理」卡片、保存即自动重启；0.19 多环境与测试代理 `http://192.168.0.15:7897` 出网对照验证；真实模型请求端到端经代理未实测） |
 | FNOS-078 | [运行日志代理请求前缀清理](/requirements/FNOS-078-runtime-log-request-prefix) | 真机验证通过（10.1.28 已在真实 NAS 用 Chrome 复核：新代理请求与历史旧记录无 `[proxy]`/来源列，其它来源与搜索正常，无结果为空态；dsh-pet `/state` 为插件自身每秒长轮询；包级网关 269 条、插件 1181 条通过） |
 | FNOS-079 | [设置菜单统一加载骨架与空态互斥](/requirements/FNOS-079-settings-menu-loading-states) | 真机首验发现缺陷、10.1.29 修复待复验（10.1.28 已部署真实 NAS 并 Chrome 逐项复核骨架/数据/空态/错误与重试；修复加载读屏文案错用、出向代理读取失败误报、NAS 导出目录失败标题重复，并按反馈去除清理 agent skill 无待清理项时的缺省页；插件 80 文件 1193 条与类型检查通过；等待通知真机复验） |
+| FNOS-080 | [运行日志自动刷新开关](/requirements/FNOS-080-runtime-log-auto-refresh) | 实施中（10.1.30：日志面板底部增加「自动刷新」开关，默认开启；关闭断开日志 SSE 并保留当前日志，开启按当前筛选重连；等待包级与真实 NAS Chrome 验收） |
 
 新增需求先登记在本页和对应需求文档，确认进入实施后再创建或调整对应计划。

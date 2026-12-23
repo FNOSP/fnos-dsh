@@ -527,6 +527,10 @@ const requirementsSidebar = [
       {
         text: 'FNOS-079 设置菜单统一加载骨架与空态互斥',
         link: '/requirements/FNOS-079-settings-menu-loading-states'
+      },
+      {
+        text: 'FNOS-080 运行日志自动刷新开关',
+        link: '/requirements/FNOS-080-runtime-log-auto-refresh'
       }
     ]
   }
@@ -816,6 +820,10 @@ const plansSidebar = [
       {
         text: 'PLAN-FNOS-079 设置菜单统一加载骨架与空态互斥',
         link: '/plans/PLAN-FNOS-079-settings-menu-loading-states'
+      },
+      {
+        text: 'PLAN-FNOS-080 运行日志自动刷新开关',
+        link: '/plans/PLAN-FNOS-080-runtime-log-auto-refresh'
       }
     ]
   }
@@ -1070,6 +1078,10 @@ const testsSidebar = [
       {
         text: 'FNOS-079 设置菜单统一加载骨架与空态互斥',
         link: '/tests/FNOS-079-settings-menu-loading-states'
+      },
+      {
+        text: 'FNOS-080 运行日志自动刷新开关',
+        link: '/tests/FNOS-080-runtime-log-auto-refresh'
       }
     ]
   }

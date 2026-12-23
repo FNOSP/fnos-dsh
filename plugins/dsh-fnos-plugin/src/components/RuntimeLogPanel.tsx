@@ -21,7 +21,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { DshButton, DshEmpty, DshIconFolder, DshInput, DshInputNumber, DshSelect } from '@tnnevol/dsh-semi-ui'
+import { DshButton, DshEmpty, DshIconFolder, DshInput, DshInputNumber, DshSelect, DshSwitch } from '@tnnevol/dsh-semi-ui'
 import type { FnosLocaleKey } from '../client/locales.ts'
 import { subscribeRuntimeLogs } from '../client/services/runtime-status-client.ts'
 import { notifyFailure } from '../client/notify.ts'
@@ -83,6 +83,8 @@ export function RuntimeLogPanel({ t }: RuntimeLogPanelProps): React.ReactNode {
   const [loading, setLoading] = useState(true)
   const [streamError, setStreamError] = useState<string>()
   const [retryTick, setRetryTick] = useState(0)
+  /** 底部「自动刷新」开关：默认开启；关闭后断开日志 SSE 并保留当前已显示的记录。 */
+  const [autoRefresh, setAutoRefresh] = useState(true)
   const [level, setLevel] = useState<'all' | RuntimeLogLevel>('all')
   const [query, setQuery] = useState('')
   /*
@@ -128,8 +130,13 @@ export function RuntimeLogPanel({ t }: RuntimeLogPanelProps): React.ReactNode {
     服务端按查询参数决定快照与增量过滤；连接建立后先收到当前快照（有搜索词时
     连同历史文件），随后每条新匹配日志以 `entry` 事实推送。不做轮询，也没有
     「刷新间隔」开关——用户看历史时不会因定时重载被顶走。
+
+    **自动刷新关闭时提前返回。** `autoRefresh` 在依赖里，关闭会让上一次 Effect
+    的清理函数调用 `stream.close()` 断开当前 SSE；返回 undefined 后暂停期间即使
+    修改筛选也不会新建连接。重新开启时按当前条件建立新连接，并回到骨架等待快照。
   */
   useEffect(() => {
+    if (!autoRefresh) return undefined
     errorNotifiedRef.current = false
     setLoading(true)
     setStreamError(undefined)
@@ -169,7 +176,14 @@ export function RuntimeLogPanel({ t }: RuntimeLogPanelProps): React.ReactNode {
       onError: notifyError,
     })
     return () => { stream.close() }
-  }, [limit, level, query, hasQuery, t, retryTick])
+  }, [limit, level, query, hasQuery, t, retryTick, autoRefresh])
+
+  /** 同一次事件内切换暂停态：关闭保留旧日志并清错误，开启立即回到骨架等待重连。 */
+  const changeAutoRefresh = useCallback((next: boolean): void => {
+    setAutoRefresh(next)
+    setStreamError(undefined)
+    setLoading(next)
+  }, [])
 
   /*
     **用 `Virtuoso`，不用 `react-window`。**
@@ -334,7 +348,7 @@ export function RuntimeLogPanel({ t }: RuntimeLogPanelProps): React.ReactNode {
           <DshEmpty
             className="dsh-fnos-authorized-empty"
             image={<FnosEmptyIllustration size={96} />}
-            description={t('runtimeLogEmpty')}
+            description={autoRefresh ? t('runtimeLogEmpty') : t('runtimeLogPaused')}
           />
         ) : (
           <div ref={listRef} className="dsh-fnos-logs-list" role="log" aria-live="polite">
@@ -348,6 +362,17 @@ export function RuntimeLogPanel({ t }: RuntimeLogPanelProps): React.ReactNode {
             />
           </div>
         )}
+      </div>
+      {/* 自动刷新开关属于当前日志视图的临时状态：不写配置、不持久化，重新打开弹框默认开启。 */}
+      <div className="dsh-fnos-logs-footer">
+        <label className="dsh-fnos-logs-auto-refresh">
+          <span>{t('runtimeLogAutoRefresh')}</span>
+          <DshSwitch
+            checked={autoRefresh}
+            onChange={changeAutoRefresh}
+            aria-label={t('runtimeLogAutoRefresh')}
+          />
+        </label>
       </div>
     </section>
   )

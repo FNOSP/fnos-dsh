@@ -420,4 +420,6 @@ export const de: { [Key in FnosLocaleKey]: string } = {
   runtimeProcessLoading: 'Prozesse werden geladen…',
   outboundProxyLoadFailedTitle: 'Proxy-Einstellungen konnten nicht geladen werden',
   outboundProxyLoadFailedHint: 'Die Proxy-Einstellungen konnten nicht gelesen werden. Bitte erneut versuchen.',
+  runtimeLogAutoRefresh: 'Automatisch aktualisieren',
+  runtimeLogPaused: 'Die automatische Aktualisierung ist aus. Schalte sie ein, um wieder Protokolle zu erhalten.',
 }

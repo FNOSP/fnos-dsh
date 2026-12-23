@@ -2259,6 +2259,30 @@ body[data-dsh-semi-theme] .semi-modal-content.dsh-fnos-config-dialog .semi-modal
   flex-direction: column;
 }
 
+/*
+ * 日志页脚：「自动刷新」开关。
+ *
+ * 固定在日志主体之后；body 的 flex: 1 1 auto 吃掉剩余高度，列表/骨架/缺省页
+ * 不会把开关挤出可视区。外观用共享 DshSwitch，这里只负责这一行的布局与标签，
+ * 不覆盖 Semi 的开关样式。
+ */
+.dsh-fnos-logs-footer {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.dsh-fnos-logs-auto-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 14px;
+  line-height: 20px;
+  cursor: pointer;
+}
+
 .dsh-fnos-logs-list {
   flex: 1 1 auto;
   min-height: 0;

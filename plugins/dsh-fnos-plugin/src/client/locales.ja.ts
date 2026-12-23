@@ -429,4 +429,6 @@ export const ja: { [Key in FnosLocaleKey]: string } = {
   runtimeProcessLoading: 'プロセス一覧を読み込み中…',
   outboundProxyLoadFailedTitle: 'プロキシ設定を読み込めません',
   outboundProxyLoadFailedHint: 'プロキシ設定の読み込みに失敗しました。もう一度お試しください。',
+  runtimeLogAutoRefresh: '自動更新',
+  runtimeLogPaused: '自動更新はオフです。オンにするとログの受信を再開します。',
 }

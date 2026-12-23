@@ -211,11 +211,12 @@ describe('FNOS-079 加载骨架统一', () => {
     expect(logs).toContain('<MenuSkeleton rows={6} className="dsh-fnos-logs-skeleton" label={t(\'runtimeLogLoading\')} />')
     expect(logs).toContain(') : streamError !== undefined ? (')
     expect(logs).toContain(') : entries.length === 0 ? (')
-    expect(logs).toContain("description={t('runtimeLogEmpty')}")
+    // FNOS-080：自动刷新关闭且尚无日志时显示暂停说明，开启才显示「暂无日志」。
+    expect(logs).toContain("description={autoRefresh ? t('runtimeLogEmpty') : t('runtimeLogPaused')}")
     expect(logs).toContain('onSnapshot: (snapshot) => {')
     expect(logs).toContain('setLoading(false)')
     expect(logs).toContain('onOpen: () => { errorNotifiedRef.current = false; setStreamError(undefined); setLoading(true) }')
-    expect(logs).toContain('}, [limit, level, query, hasQuery, t, retryTick])')
+    expect(logs).toContain('}, [limit, level, query, hasQuery, t, retryTick, autoRefresh])')
     expect(logs).toContain('onClick={() => { setStreamError(undefined); setLoading(true); setRetryTick(value => value + 1) }}')
   })
 

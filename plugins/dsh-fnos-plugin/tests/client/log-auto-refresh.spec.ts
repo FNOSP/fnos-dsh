@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+
+const read = (relative: string): string => readFileSync(new URL(relative, import.meta.url), 'utf8')
+const PANEL = read('../../src/components/RuntimeLogPanel.tsx')
+const SCSS = read('../../src/styles/index.scss')
+const LOCALES = read('../../src/client/locales.ts')
+const LOCALE_SUFFIXES = ['', '.de', '.es', '.fr', '.it', '.ja', '.ko', '.ru']
+const LOCALE_FILES = LOCALE_SUFFIXES.map(suffix => read(`../../src/client/locales${suffix}.ts`))
+
+describe('FNOS-080 运行日志自动刷新开关：可见位置与默认态', () => {
+  it('日志面板底部渲染带可见文案的「自动刷新」共享开关，默认开启', () => {
+    expect(PANEL).toContain("DshSwitch")
+    expect(PANEL).toContain('const [autoRefresh, setAutoRefresh] = useState(true)')
+    expect(PANEL).toContain('<label className="dsh-fnos-logs-auto-refresh">')
+    expect(PANEL).toContain("<span>{t('runtimeLogAutoRefresh')}</span>")
+    expect(PANEL).toContain('checked={autoRefresh}')
+    expect(PANEL).toContain('onChange={changeAutoRefresh}')
+    expect(PANEL).toContain("aria-label={t('runtimeLogAutoRefresh')}")
+    // 本地开关不是远端写操作，不使用切换中转圈的 SwitchWithLoading。
+    expect(PANEL).not.toContain('SwitchWithLoading')
+    // 页脚必须在日志主体之后（位于 section 内、列表/骨架/缺省页的下面）。
+    const bodyAt = PANEL.indexOf('<div className="dsh-fnos-logs-body">')
+    const footerAt = PANEL.indexOf('<div className="dsh-fnos-logs-footer">')
+    const sectionEnd = PANEL.lastIndexOf('</section>')
+    expect(bodyAt).toBeGreaterThan(-1)
+    expect(footerAt).toBeGreaterThan(bodyAt)
+    expect(footerAt).toBeLessThan(sectionEnd)
+    // 原工具条与日志行不混入开关：只出现在页脚容器内。
+    expect(PANEL.indexOf('checked={autoRefresh}')).toBeGreaterThan(footerAt)
+  })
+
+  it('页脚只负责布局与标签：右对齐、语义变量、偶数 14px 字号', () => {
+    const footerStart = SCSS.indexOf('.dsh-fnos-logs-footer {')
+    expect(footerStart).toBeGreaterThan(-1)
+    const footerRule = SCSS.slice(footerStart, SCSS.indexOf('}', footerStart))
+    expect(footerRule).toContain('display: flex')
+    expect(footerRule).toContain('justify-content: flex-end')
+    expect(footerRule).toContain('flex: 0 0 auto')
+    const labelStart = SCSS.indexOf('.dsh-fnos-logs-auto-refresh {')
+    expect(labelStart).toBeGreaterThan(-1)
+    const labelRule = SCSS.slice(labelStart, SCSS.indexOf('}', labelStart))
+    expect(labelRule).toContain('display: inline-flex')
+    expect(labelRule).toContain('align-items: center')
+    expect(labelRule).toContain('gap: 8px')
+    expect(labelRule).toContain('font-size: 14px')
+    expect(labelRule).toContain('color: var(--dsw-alias-label-secondary)')
+    // 不重画 Semi 开关、不写死颜色。
+    expect(SCSS).not.toContain('.dsh-fnos-logs-auto-refresh .semi-switch')
+    expect(labelRule).not.toMatch(/#[0-9a-fA-F]{3,8}|rgba?\(/u)
+  })
+})
+
+describe('FNOS-080 日志 SSE 关闭与重连门控', () => {
+  it('关闭时 Effect 提前返回不新建连接，清理函数关闭旧订阅并保留当前日志', () => {
+    expect(PANEL).toMatch(/useEffect\(\(\) => \{\n {4}if \(!autoRefresh\) return undefined\n/u)
+    expect(PANEL.indexOf('if (!autoRefresh) return undefined')).toBeLessThan(PANEL.indexOf('subscribeRuntimeLogs({'))
+    expect(PANEL).toContain('return () => { stream.close() }')
+    expect(PANEL).toContain('}, [limit, level, query, hasQuery, t, retryTick, autoRefresh])')
+    // 关闭只改开关、清错误与加载态；不清空 entries/筛选/条数。
+    expect(PANEL).toContain('const changeAutoRefresh = useCallback((next: boolean): void => {\n    setAutoRefresh(next)\n    setStreamError(undefined)\n    setLoading(next)\n  }, [])')
+    const handler = PANEL.slice(PANEL.indexOf('const changeAutoRefresh'), PANEL.indexOf('\n  }', PANEL.indexOf('const changeAutoRefresh')))
+    expect(handler).not.toContain('setEntries')
+    expect(handler).not.toContain('setLevel')
+    expect(handler).not.toContain('setQuery')
+    expect(handler).not.toContain('setLimit')
+  })
+
+  it('暂停且没有已显示日志时说明已暂停，不误报「暂无日志」；开启仍先骨架', () => {
+    expect(PANEL).toContain("description={autoRefresh ? t('runtimeLogEmpty') : t('runtimeLogPaused')}")
+    const loadingAt = PANEL.indexOf('{loading ? (')
+    const errorAt = PANEL.indexOf(') : streamError !== undefined ? (')
+    const emptyAt = PANEL.indexOf(') : entries.length === 0 ? (')
+    const listAt = PANEL.indexOf('<div ref={listRef} className="dsh-fnos-logs-list"')
+    expect(loadingAt).toBeGreaterThan(-1)
+    expect(loadingAt).toBeLessThan(errorAt)
+    expect(errorAt).toBeLessThan(emptyAt)
+    expect(emptyAt).toBeLessThan(listAt)
+    // 重开走同一批状态更新，先 loading=true；随后 Effect 订阅并恢复更新。
+    expect(PANEL).toContain('setLoading(next)')
+    expect(PANEL).toContain("onSnapshot: (snapshot) => {")
+    expect(PANEL).toContain('setEntries(snapshot.entries)')
+  })
+
+  it('没有引入轮询或远端保存，仍使用原生日志 SSE 客户端', () => {
+    expect(PANEL).not.toContain('setInterval')
+    expect(PANEL).not.toContain('fetch(')
+    expect(PANEL).not.toContain('localStorage')
+    expect(PANEL).not.toContain('sessionStorage')
+    expect(PANEL).toContain('subscribeRuntimeLogs(')
+  })
+})
+
+describe('FNOS-080 九语言与发布文案', () => {
+  it('九语言具备自动刷新与暂停说明，非中文不出现禁用品牌词', () => {
+    for (const [index, source] of LOCALE_FILES.entries()) {
+      const suffix = LOCALE_SUFFIXES[index]
+      for (const key of ['runtimeLogAutoRefresh', 'runtimeLogPaused']) {
+        expect(source, `locales${suffix} 缺少 ${key}`).toMatch(new RegExp(`\\n  ${key}: ["'].+["'],`, 'u'))
+      }
+      if (suffix !== '') expect(source).not.toMatch(/fnOS|飞牛/u)
+    }
+    const enSection = LOCALES.slice(0, LOCALES.indexOf('export const zh'))
+    expect(enSection).toContain("runtimeLogAutoRefresh: 'Auto-refresh'")
+    expect(enSection).not.toMatch(/fnOS|飞牛/u)
+    const zhSection = LOCALES.slice(LOCALES.indexOf('export const zh'))
+    expect(zhSection).toContain("runtimeLogAutoRefresh: '自动刷新'")
+    expect(zhSection).toContain("runtimeLogPaused: '自动刷新已关闭")
+  })
+
+  it('九份应用变更日志都追加了本次自动刷新开关说明', () => {
+    const appLocales = ['zh-CN', 'en-US', 'de-DE', 'es-ES', 'fr-FR', 'it-IT', 'ja-JP', 'ko-KR', 'ru-RU']
+    for (const id of appLocales) {
+      const source = readFileSync(new URL(`../../../../apps/fn-deepseek-harness/i18n/${id}`, import.meta.url), 'utf8')
+      const line = source.split('\n').find(item => item.startsWith('changelog='))
+      expect(line, id).toBeDefined()
+      expect(line?.length, id).toBeGreaterThan(100)
+      expect(line, id).toMatch(/自动刷新|Auto-refresh|Automatisch aktualisieren|Actualización automática|Actualisation automatique|Aggiornamento automatico|自動更新|자동 새로고침|Автообновление/u)
+    }
+  })
+})
