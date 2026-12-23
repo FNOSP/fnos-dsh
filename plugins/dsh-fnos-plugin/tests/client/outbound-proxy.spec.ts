@@ -60,6 +60,8 @@ const OUTBOUND_KEYS = [
   'outboundProxyLoading',
   'outboundProxyUnavailableTitle',
   'outboundProxyUnavailableHint',
+  'outboundProxyLoadFailedTitle',
+  'outboundProxyLoadFailedHint',
 ] as const
 
 const SNAPSHOT: OutboundProxySnapshot = {
@@ -185,6 +187,30 @@ describe('FNOS-077 卡片位置与交互契约', () => {
     for (const match of outboundScss.matchAll(/font-size:\s*(\d+)px/gu)) {
       expect(Number(match[1]) % 2, match[0]).toBe(0)
     }
+  })
+
+  it('读取失败与能力不可用分开：500 显示读取失败标题与重试，不再误报 .env 不存在', () => {
+    const body = CARD.slice(CARD.indexOf('const titleId = '))
+    const loadFailedAt = body.indexOf('if (loadFailed || snapshot === undefined) {')
+    const unavailableAt = body.indexOf('if (!snapshot.available) {')
+    expect(loadFailedAt).toBeGreaterThan(-1)
+    expect(unavailableAt).toBeGreaterThan(loadFailedAt)
+    const loadFailedBlock = body.slice(loadFailedAt, unavailableAt)
+    expect(loadFailedBlock).toContain("title={t('outboundProxyLoadFailedTitle')}")
+    expect(loadFailedBlock).toContain("{t('outboundProxyLoadFailedHint')}")
+    expect(loadFailedBlock).toContain("onClick={() => { void load() }}")
+    expect(loadFailedBlock).not.toContain('outboundProxyUnavailableTitle')
+    expect(loadFailedBlock).not.toContain('outboundProxyUnavailableHint')
+    const unavailableBlock = body.slice(unavailableAt, body.indexOf('const overridden = snapshot.overridden'))
+    expect(unavailableBlock).toContain("title={t('outboundProxyUnavailableTitle')}")
+    expect(unavailableBlock).toContain("{t('outboundProxyUnavailableHint')}")
+    expect(unavailableBlock).toContain("onClick={() => { void load() }}")
+    expect(unavailableBlock).toContain("t('retry')")
+    // 读取开始清掉失败标记，重试从错误页回到表单骨架。
+    expect(CARD).toMatch(/setLoading\(true\)\n {4}setLoadFailed\(false\)/u)
+    expect(zhCopy('outboundProxyLoadFailedTitle')).toBe('无法读取代理配置')
+    expect(zhCopy('outboundProxyLoadFailedTitle')).not.toBe(zhCopy('outboundProxyUnavailableTitle'))
+    expect(zhCopy('outboundProxyLoadFailedHint')).not.toContain('.env')
   })
 
   it('卡片保存即重启：保存成功同一次动作调用 restartFnosWeb，重启失败有 Toast，无独立重启按钮', () => {

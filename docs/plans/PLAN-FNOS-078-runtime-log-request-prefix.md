@@ -3,7 +3,7 @@ id: PLAN-FNOS-078
 title: PLAN-FNOS-078 运行日志代理请求前缀清理
 description: 去掉网关请求日志的 `[proxy]` 固定前缀，通过 task-log 可选来源标记与独立命名 logger 存储为 `gateway-proxy`，并在运行日志面板归一化隐藏来源前缀、兼容旧日志；补网关与插件回归测试及 SDD/应用文档。
 requirement: /requirements/FNOS-078-runtime-log-request-prefix
-status: in-progress
+status: completed
 owner: tnnevol
 planDate: 2026-12-23
 targetVersion: 10.1.27
@@ -17,7 +17,7 @@ lastVerified: 2026-12-23
 | 计划编号 | PLAN-FNOS-078 |
 | 计划日期 | 2026-12-23 |
 | 对应需求 | [FNOS-078](/requirements/FNOS-078-runtime-log-request-prefix) |
-| 计划状态 | 包级实现与测试已完成；未构建 FPK、未部署，等待统一部署复验 |
+| 计划状态 | 已完成（10.1.28 已部署真实 NAS，Chrome 验证 TC-078-08 通过） |
 
 ## 计划目标
 
@@ -69,7 +69,7 @@ sequenceDiagram
 | PLAN-FNOS-078-T02 | FNOS-078-01/02 | 新增日志展示归一化并在运行日志面板接入，空来源不渲染来源列；兼容旧磁盘记录 | `log-display` 客户端单测、既有面板静态契约与插件全量测试 | 已完成 |
 | PLAN-FNOS-078-T03 | FNOS-078-03 | 排查 dsh-pet `/state` 频率来源，记录源码与 0.19 页面实测、网关日志条数与探针结论 | 页面资源计时、网关日志快照、单次探针 | 已完成 |
 | PLAN-FNOS-078-T04 | 全部 | 更新需求/计划/测试文档、索引与侧边栏、插件文档与九语言应用变更日志；包级回归与检查 | 全量测试、类型检查、`check --sdd`、`check --i18n`、`build -- --docs`、`git diff --check` | 已完成（未构建 FPK/未部署） |
-| PLAN-FNOS-078-T05 | FNOS-078-01/02 | 真实 NAS 部署后复核日志页新旧记录显示、来源与搜索 | 统一部署后执行 | 待执行（等待用户统一部署） |
+| PLAN-FNOS-078-T05 | FNOS-078-01/02 | 真实 NAS 部署后复核日志页新旧记录显示、来源与搜索 | 10.1.28 在 `192.168.0.19` 运行日志页复核（Chrome） | 已完成（10.1.28 真机通过） |
 
 ## 验证方式
 
@@ -90,3 +90,4 @@ sequenceDiagram
 | 日期 | 变更 |
 | --- | --- |
 | 2026-12-23 | 初始登记并完成 T01–T03：去掉网关 `[proxy]` 前缀并增加 `source=proxy`，宿主命名 logger 写 `gateway-proxy`，面板归一化隐藏来源并兼容旧记录；完成 dsh-pet `/state` 排查。 |
+| 2026-12-23 | 10.1.28 部署真实 NAS 后完成 T05：日志页新代理请求、搜索历史 `[proxy]` 记录、其它来源与无结果空态均通过 Chrome 复核；TC-078-08 更新为通过，详见 `docs/validation/FNOS-079-nas-release-10.1.28-2026-12-23.md`。 |

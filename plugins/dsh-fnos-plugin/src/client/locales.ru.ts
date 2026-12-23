@@ -332,7 +332,6 @@ export const ru: { [Key in FnosLocaleKey]: string } = {
   agentSkillsCleanup: "Очистить",
   agentSkillsFound: "Найдено: ",
   agentSkillsRemoved: "Удалено: ",
-  agentSkillsNone: "Нечего очищать.",
   agentSkillsConfirm: "Эти каталоги будут удалены без возможности восстановления: ",
   agentSkillsCleanupDone: "Очистка завершена",
   agentSkillsCleanupTask: "Очистить навыки агента",
@@ -415,4 +414,10 @@ export const ru: { [Key in FnosLocaleKey]: string } = {
   runtimeLogLoading: "Загрузка журналов…",
   gatewayProxyAutoUnavailableTitle: "Автоопределение недоступно",
   runtimeMetricsEmpty: "Нет данных метрик в реальном времени.",
+  indexLoading: 'Загрузка источников индекса плагинов…',
+  runtimeInfoLoading: 'Загрузка сведений о выполнении…',
+  runtimeMetricsLoading: 'Загрузка метрик в реальном времени…',
+  runtimeProcessLoading: 'Загрузка списка процессов…',
+  outboundProxyLoadFailedTitle: 'Не удалось загрузить настройки прокси',
+  outboundProxyLoadFailedHint: 'Не удалось прочитать настройки прокси. Повторите попытку.',
 }

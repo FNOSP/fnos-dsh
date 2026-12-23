@@ -332,7 +332,6 @@ export const de: { [Key in FnosLocaleKey]: string } = {
   agentSkillsCleanup: "Bereinigen",
   agentSkillsFound: "Gefunden: ",
   agentSkillsRemoved: "Gelöscht: ",
-  agentSkillsNone: "Nichts zu bereinigen.",
   agentSkillsConfirm: "Diese Verzeichnisse werden gelöscht und können nicht wiederhergestellt werden: ",
   agentSkillsCleanupDone: "Bereinigung abgeschlossen",
   agentSkillsCleanupTask: "Agent-Skills bereinigen",
@@ -415,4 +414,10 @@ export const de: { [Key in FnosLocaleKey]: string } = {
   runtimeLogLoading: "Protokolle werden geladen…",
   gatewayProxyAutoUnavailableTitle: "Automatische Erkennung nicht verfügbar",
   runtimeMetricsEmpty: "Keine Live-Metriken verfügbar.",
+  indexLoading: 'Plugin-Indexquellen werden geladen…',
+  runtimeInfoLoading: 'Laufzeitinformationen werden geladen…',
+  runtimeMetricsLoading: 'Live-Metriken werden geladen…',
+  runtimeProcessLoading: 'Prozesse werden geladen…',
+  outboundProxyLoadFailedTitle: 'Proxy-Einstellungen konnten nicht geladen werden',
+  outboundProxyLoadFailedHint: 'Die Proxy-Einstellungen konnten nicht gelesen werden. Bitte erneut versuchen.',
 }

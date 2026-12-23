@@ -131,6 +131,9 @@ describe('FNOS-079 加载骨架统一', () => {
     const index = comp('PluginIndexPanel')
     expect(index).toContain('const loading = status === undefined && error === undefined')
     expect(index).toContain('dsh-fnos-idx-skeleton')
+    // 索引骨架读屏文案不再复用授权目录的 loading。
+    expect(index).toContain("{t('indexLoading')}")
+    expect(index).not.toContain("{t('loading')}")
     expect(index).toContain('{!loading && error !== undefined ? (')
     expect(index).toContain('{status === undefined || error !== undefined ? null : (')
     expect(index).toContain("description={t('indexSourcesEmpty')}")
@@ -147,7 +150,11 @@ describe('FNOS-079 加载骨架统一', () => {
     expect(repair).toContain('loading={skillsTask.running}')
     expect(repair).toContain('disabled={skillsPresent.length === 0}')
     expect(repair).toContain('skillsError !== undefined ? (\n          <>\n            <p className="dsh-fnos-repair-error" role="alert">{skillsError}</p>')
-    expect(repair).toContain("description={t('agentSkillsNone')}")
+    // FNOS-079 变更（10.1.28 真机反馈）：无待清理项时直接不渲染内容，不再显示空态缺省页；加载与错误分支保持独立。
+    expect(repair).toContain(') : skillsPresent.length === 0 ? null : (')
+    expect(repair).not.toContain('agentSkillsNone')
+    expect(repair).not.toContain('<DshEmpty')
+    expect(repair).not.toContain('FnosEmptyIllustration')
     expect(repair).toContain('loadSkills')
   })
 
@@ -176,8 +183,10 @@ describe('FNOS-079 加载骨架统一', () => {
     expect(status).toContain('const [metricsRetryTick, setMetricsRetryTick] = useState(0)')
     expect(status).toContain('const infoLoading = info === undefined && infoError === undefined')
     expect(status).toContain('const showMetrics = !metricsLoading && error === undefined && frames.length > 0')
-    expect(status).toContain('<MenuSkeleton rows={1} variant="runtime-ports" label={t(\'loading\')} />')
-    expect(status).toContain('<MenuSkeleton rows={1} variant="runtime-metrics" label={t(\'loading\')} />')
+    // 读屏文案必须是运行信息/实时指标专用键，不能再复用授权目录的 loading。
+    expect(status).toContain('<MenuSkeleton rows={1} variant="runtime-ports" label={t(\'runtimeInfoLoading\')} />')
+    expect(status).toContain('<MenuSkeleton rows={1} variant="runtime-metrics" label={t(\'runtimeMetricsLoading\')} />')
+    expect(status).not.toContain("label={t('loading')}")
     expect(status).toContain('infoError !== undefined ? (\n        <DshEmpty')
     expect(status).toContain("description={t('runtimeMetricsEmpty')}")
     // 错误态是独立分支，不再在加载/骨架分支后另外叠一条红字。
@@ -189,7 +198,8 @@ describe('FNOS-079 加载骨架统一', () => {
     expect(status).toMatch(/onError: \(message\) => \{ setMetricsLoading\(false\); setError\(message\) \}/u)
 
     const process = comp('RuntimeProcessList')
-    expect(process).toContain('<MenuSkeleton rows={3} withAction label={t(\'loading\')} />')
+    expect(process).toContain('<MenuSkeleton rows={3} withAction label={t(\'runtimeProcessLoading\')} />')
+    expect(process).not.toContain("label={t('loading')}")
     expect(process).toContain('if (streamError !== undefined) {')
     expect(process).toContain('if (processes.length === 0) {')
     expect(process).toContain("description={t('runtimeProcessEmpty')}")
@@ -233,12 +243,18 @@ describe('FNOS-079 加载骨架统一', () => {
     expect(session).toContain("const nasExportEnabled = selectedDirectory !== undefined && !loading && loadError === undefined")
     expect(session).toContain('setLoadError(undefined)')
     expect(session).toContain('onClick={() => { setTreeData([]); setLoadError(undefined); setLoading(true); setRetryTick(value => value + 1) }}')
+    // 读取失败保留真实原因，标题与描述不重复同一句文案。
+    expect(session).toContain('function describeLoadError(error: unknown, fallback: string): string')
+    expect(session).toContain("setLoadError(describeLoadError(error, t('sessionLogNasLoadFailed')))")
+    expect(session).toContain('const loadErrorDetail = loadError === undefined || loadError === t(\'sessionLogNasLoadFailed\') ? undefined : loadError')
+    expect(session).toContain('{loadErrorDetail}')
+    expect(session).not.toContain('{loadError}')
     // 导出失败是动作错误，不替换已加载的目录树。
     expect(session).toContain('{error === undefined ? null : <p className="dsh-fnos-session-log-error" role="alert">{error}</p>}')
   })
 
   it('九种语言补齐本轮新增文案键；非中文不出现 fnOS/飞牛', () => {
-    const keys = ['menuLoading', 'gatewayProxyLoading', 'mirrorEmpty', 'indexSourcesEmpty', 'runtimeProcessEmpty', 'runtimeLogLoading', 'gatewayProxyAutoUnavailableTitle', 'runtimeMetricsEmpty']
+    const keys = ['menuLoading', 'gatewayProxyLoading', 'mirrorEmpty', 'indexSourcesEmpty', 'runtimeProcessEmpty', 'runtimeLogLoading', 'gatewayProxyAutoUnavailableTitle', 'runtimeMetricsEmpty', 'indexLoading', 'runtimeInfoLoading', 'runtimeMetricsLoading', 'runtimeProcessLoading', 'outboundProxyLoadFailedTitle', 'outboundProxyLoadFailedHint']
     for (const [index, source] of LOCALE_FILES.entries()) {
       const suffix = LOCALE_SUFFIXES[index]
       for (const key of keys) {

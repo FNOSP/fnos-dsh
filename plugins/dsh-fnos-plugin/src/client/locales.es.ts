@@ -332,7 +332,6 @@ export const es: { [Key in FnosLocaleKey]: string } = {
   agentSkillsCleanup: "Limpiar",
   agentSkillsFound: "Encontrado: ",
   agentSkillsRemoved: "Eliminado: ",
-  agentSkillsNone: "Nada que limpiar.",
   agentSkillsConfirm: "Estos directorios se eliminarán y no se podrán restaurar: ",
   agentSkillsCleanupDone: "Limpieza completada",
   agentSkillsCleanupTask: "Limpiar skills de agente",
@@ -415,4 +414,10 @@ export const es: { [Key in FnosLocaleKey]: string } = {
   runtimeLogLoading: "Cargando registros…",
   gatewayProxyAutoUnavailableTitle: "Detección automática no disponible",
   runtimeMetricsEmpty: "No hay métricas en tiempo real disponibles.",
+  indexLoading: 'Cargando fuentes del índice de plugins…',
+  runtimeInfoLoading: 'Cargando información de ejecución…',
+  runtimeMetricsLoading: 'Cargando métricas en tiempo real…',
+  runtimeProcessLoading: 'Cargando procesos…',
+  outboundProxyLoadFailedTitle: 'No se pudieron cargar los ajustes del proxy',
+  outboundProxyLoadFailedHint: 'No se pudieron leer los ajustes del proxy. Inténtalo de nuevo.',
 }

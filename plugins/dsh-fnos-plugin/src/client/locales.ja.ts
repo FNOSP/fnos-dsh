@@ -341,7 +341,6 @@ export const ja: { [Key in FnosLocaleKey]: string } = {
   agentSkillsCleanup: "整理",
   agentSkillsFound: "検出: ",
   agentSkillsRemoved: "削除しました: ",
-  agentSkillsNone: "整理する項目はありません。",
   agentSkillsConfirm: "以下のディレクトリを削除します。元に戻せません: ",
   agentSkillsCleanupDone: "整理が完了しました",
   agentSkillsCleanupTask: "エージェントスキルを整理",
@@ -424,4 +423,10 @@ export const ja: { [Key in FnosLocaleKey]: string } = {
   runtimeLogLoading: "ログを読み込み中…",
   gatewayProxyAutoUnavailableTitle: "自動検出できません",
   runtimeMetricsEmpty: "リアルタイム指標はまだありません。",
+  indexLoading: 'プラグインインデックスソースを読み込み中…',
+  runtimeInfoLoading: '実行情報を読み込み中…',
+  runtimeMetricsLoading: 'リアルタイム指標を読み込み中…',
+  runtimeProcessLoading: 'プロセス一覧を読み込み中…',
+  outboundProxyLoadFailedTitle: 'プロキシ設定を読み込めません',
+  outboundProxyLoadFailedHint: 'プロキシ設定の読み込みに失敗しました。もう一度お試しください。',
 }

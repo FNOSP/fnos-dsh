@@ -392,7 +392,6 @@ export const en = {
   agentSkillsCleanup: "Clean up",
   agentSkillsFound: "Found: ",
   agentSkillsRemoved: "Removed: ",
-  agentSkillsNone: "Nothing to clean up.",
   agentSkillsConfirm: "These directories will be deleted and cannot be restored: ",
   agentSkillsCleanupDone: "Cleanup finished",
   agentSkillsCleanupTask: "Clean up agent skills",
@@ -419,6 +418,12 @@ export const en = {
   runtimeLogLoading: "Loading logs…",
   gatewayProxyAutoUnavailableTitle: "Auto-detection unavailable",
   runtimeMetricsEmpty: "No live metrics available.",
+  indexLoading: 'Loading plugin index sources…',
+  runtimeInfoLoading: 'Loading runtime info…',
+  runtimeMetricsLoading: 'Loading live metrics…',
+  runtimeProcessLoading: 'Loading processes…',
+  outboundProxyLoadFailedTitle: 'Unable to load proxy settings',
+  outboundProxyLoadFailedHint: 'Failed to read proxy settings. Try again.',
 }
 
 export type FnosLocaleKey = keyof typeof en
@@ -821,7 +826,6 @@ export const zh: { [Key in FnosLocaleKey]: string } = {
   agentSkillsCleanup: "清理",
   agentSkillsFound: "检测到：",
   agentSkillsRemoved: "已删除：",
-  agentSkillsNone: "没有需要清理的 skill。",
   agentSkillsConfirm: "将删除以下目录，无法撤销：",
   agentSkillsCleanupDone: "清理完成",
   agentSkillsCleanupTask: "清理 agent skill",
@@ -848,4 +852,10 @@ export const zh: { [Key in FnosLocaleKey]: string } = {
   runtimeLogLoading: "正在读取运行日志…",
   gatewayProxyAutoUnavailableTitle: "无法自动识别",
   runtimeMetricsEmpty: "暂无实时指标。",
+  indexLoading: '正在读取插件索引源…',
+  runtimeInfoLoading: '正在读取运行信息…',
+  runtimeMetricsLoading: '正在读取实时指标…',
+  runtimeProcessLoading: '正在读取进程列表…',
+  outboundProxyLoadFailedTitle: '无法读取代理配置',
+  outboundProxyLoadFailedHint: '读取代理配置失败，请稍后重试。',
 }

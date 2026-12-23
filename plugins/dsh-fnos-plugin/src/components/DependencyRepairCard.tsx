@@ -20,12 +20,11 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
-import { DshButton, DshEmpty, DshIconInfoCircle, DshModal, DshToast, DshTooltip } from '@tnnevol/dsh-semi-ui'
+import { DshButton, DshIconInfoCircle, DshModal, DshToast, DshTooltip } from '@tnnevol/dsh-semi-ui'
 import type { FnosLocaleKey } from '../client/locales.ts'
 import { runDependencyRepairStreaming } from '../client/services/dependency-repair-client.ts'
 import { logPanelStore } from '../client/log-panel-store.ts'
 import { ToolboxSection, ToolboxSectionSkeleton } from './ToolboxSection.tsx'
-import { FnosEmptyIllustration } from './FnosEmptyIllustration.tsx'
 import { taskStore, useTaskSlot } from '../client/task-store.ts'
 import {
   cleanupAgentSkillsRemote,
@@ -355,6 +354,13 @@ export function DependencyRepairCard({ t }: DependencyRepairCardProps): React.Re
           表现为登录状态异常地反复失效。这条放在 `description` 里，与其它模块
           「标题下一句话说明」的位置一致。
         */}
+        {/*
+          **无可清理项时不渲染内容占位。**
+
+          这里的空结果不代表数据区缺内容：标题与说明已经说明用途，右侧「清理」
+          按钮此时置灰即可。按用户 2026-12-23 反馈，不再显示缺省插画与空态句，
+          避免在辅助区块里多出一块无信息量的占位。
+        */}
         {skillsLoading ? (
           <ToolboxSectionSkeleton rows={1} label={t('menuLoading')} />
         ) : skillsError !== undefined ? (
@@ -362,13 +368,7 @@ export function DependencyRepairCard({ t }: DependencyRepairCardProps): React.Re
             <p className="dsh-fnos-repair-error" role="alert">{skillsError}</p>
             <button type="button" className="dsh-fnos-authorized-button" onClick={() => { void loadSkills() }}>{t('retry')}</button>
           </>
-        ) : skillsPresent.length === 0 ? (
-          <DshEmpty
-            className="dsh-fnos-authorized-empty"
-            image={<FnosEmptyIllustration size={96} />}
-            description={t('agentSkillsNone')}
-          />
-        ) : (
+        ) : skillsPresent.length === 0 ? null : (
           <p className="dsh-fnos-repair-muted">
             {`${t('agentSkillsFound')}${skillsPresent.join(', ')}`}
           </p>

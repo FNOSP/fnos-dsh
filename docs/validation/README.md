@@ -54,6 +54,7 @@ status: passed|failed|blocked
 
 ## 当前记录
 
+- [FNOS-079/078 Release 10.1.28 真实 NAS 逐菜单验收与日志前缀复核（2026-12-23）](/validation/FNOS-079-nas-release-10.1.28-2026-12-23)
 - [FNOS-076 Release 10.1.19 TLS 来源记忆与托管路径真机复验（2026-12-22）](/validation/FNOS-076-nas-release-10.1.19-2026-12-22)
 - [FNOS-076 Release 10.1.18 授权选择器统一命名与交互真机复验（2026-12-22）](/validation/FNOS-076-nas-release-10.1.18-2026-12-22)
 - [FNOS-009 DSH Desktop 补充验证记录：暗色主题、设置页与宿主差异点（2026-10-07）](/validation/FNOS-009-desktop-cdp-theme-2026-10-07)

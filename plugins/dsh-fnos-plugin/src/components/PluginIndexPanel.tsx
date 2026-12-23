@@ -209,7 +209,7 @@ export function PluginIndexPanel({ t }: PluginIndexPanelProps): React.ReactNode 
     <div className="dsh-fnos-idx">
       {loading ? (
         <div className="dsh-fnos-idx-skeleton" aria-busy="true" aria-live="polite">
-          <span className="dsh-fnos-visually-hidden">{t('loading')}</span>
+          <span className="dsh-fnos-visually-hidden">{t('indexLoading')}</span>
           {/*
             **占位内容必须走 `placeholder` 属性，不能当 children 传。**
 

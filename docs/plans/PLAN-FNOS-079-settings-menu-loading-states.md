@@ -6,7 +6,7 @@ requirement: /requirements/FNOS-079-settings-menu-loading-states
 status: in-progress
 owner: tnnevol
 planDate: 2026-12-23
-targetVersion: 10.1.28
+targetVersion: 10.1.29
 lastVerified: 2026-12-23
 ---
 
@@ -17,8 +17,8 @@ lastVerified: 2026-12-23
 | 计划编号 | PLAN-FNOS-079 |
 | 计划日期 | 2026-12-23 |
 | 对应需求 | [FNOS-079 设置菜单统一加载骨架与空态互斥](/requirements/FNOS-079-settings-menu-loading-states) |
-| 计划状态 | 包级实现与回归完成；未构建 FPK、未部署真实 NAS，等待统一部署复验 |
-| 目标版本 | 10.1.28（patch，版本提交单独生成） |
+| 计划状态 | 10.1.28 已部署真实 NAS 并完成首轮 Chrome 逐项复核；发现 BUG-05～08 并按用户反馈去除 agent skill 空态缺省页，修复提交推进 10.1.29，待用户通知后真机复验 |
+| 目标版本 | 10.1.29（patch；10.1.28 已装机首验，缺陷修复随 10.1.29 交付待复验） |
 
 ## 计划目标
 
@@ -31,7 +31,7 @@ lastVerified: 2026-12-23
 | 共享骨架 | `plugins/dsh-fnos-plugin/src/components/MenuSkeleton.tsx`、`src/styles/index.scss` | 新增列表、表单、运行读数/指标/图表骨架形态与公共样式 |
 | 设置菜单组件 | `AuthorizedDirectoriesCard`、`WebRuntimeCard`、`OutboundProxyCard`、`GatewayProxyCard`、`NpmMirrorCard`、`DependencyRepairCard`、`PluginIndexPanel`、`InstalledPluginsPanel`、`RuntimeStatusCard`、`RuntimeLogPanel` | 加载分支只骨架；数据/空态/错误分支互斥；失败保留重试 |
 | 数据选择与运行组件 | `FnosAuthorizedPicker`、`FnosSessionLogHeaderAction`、`RuntimeProcessList` | 选择器/NAS 目录加载骨架与错误缺省页；进程/日志 SSE 重连回到骨架 |
-| 语言包 | `src/client/locales.ts` 与 `locales.{de,es,fr,it,ja,ko,ru}.ts` | 新增 `menuLoading`、`gatewayProxyLoading`、`mirrorEmpty`、`indexSourcesEmpty`、`runtimeProcessEmpty`、`runtimeLogLoading`、`gatewayProxyAutoUnavailableTitle`、`runtimeMetricsEmpty` |
+| 语言包 | `src/client/locales.ts` 与 `locales.{de,es,fr,it,ja,ko,ru}.ts` | 新增 `menuLoading`、`gatewayProxyLoading`、`mirrorEmpty`、`indexSourcesEmpty`、`runtimeProcessEmpty`、`runtimeLogLoading`、`gatewayProxyAutoUnavailableTitle`、`runtimeMetricsEmpty`；10.1.29 新增 `indexLoading`、`runtimeInfoLoading`、`runtimeMetricsLoading`、`runtimeProcessLoading`、`outboundProxyLoadFailedTitle`、`outboundProxyLoadFailedHint`，移除 `agentSkillsNone` |
 | 测试 | `plugins/dsh-fnos-plugin/tests/client/*.spec.ts` 与新增 `menu-loading-states.spec.ts` | 旧的刷新保留文案/转圈契约更新为骨架；新增四态互斥与九语言覆盖 |
 | 文档与发布文案 | `docs/requirements/FNOS-079-settings-menu-loading-states.md`、`docs/plans/PLAN-FNOS-079-settings-menu-loading-states.md`、`docs/tests/FNOS-079-settings-menu-loading-states.md`、索引、导航、插件说明、`apps/fn-deepseek-harness/i18n/*` | 登记需求/计划/测试、同步九语言 changelog |
 
@@ -84,6 +84,8 @@ sequenceDiagram
 
 运行信息、指标、进程与日志各自独立加载；某一区域失败只显示该区域错误，不与其它区域的数据或空态混排。
 
+**变更点（10.1.29）**：按 10.1.28 真机验收与用户反馈，「清理 agent skill」在无待清理项时不再显示缺省插画与空态句，直接不渲染内容区，仅保留置灰按钮；出向代理读取失败与能力不可用拆为两个分支，NAS 导出目录读取失败保留实际原因且标题不重复。
+
 ## 验证策略
 
 - 插件类型检查：`pnpm --filter @tnnevol/dsh-fnos run typecheck`。
@@ -105,10 +107,12 @@ sequenceDiagram
 | PLAN-FNOS-079-T02 | FNOS-079-01/02/03 | 逐个接入授权目录、Web 参数、出向代理、统一网关、npm 镜像、修复/agent skill、自定义索引、已安装插件、运行指标/进程/日志、选择器、NAS 导出目录 | 源码契约、现有测试与新增测试 | 已完成 |
 | PLAN-FNOS-079-T03 | FNOS-079-01/02/03 | 修正刷新/重连/重试的状态门控：加载只骨架、空态与错误互斥、陈旧错误清理 | 新增 `menu-loading-states.spec.ts` 与全量回归 | 已完成 |
 | PLAN-FNOS-079-T04 | FNOS-079-04/05 | 补齐九语言文案、应用九语言 changelog、插件说明与 SDD 三文档/索引/导航 | `check --sdd`、`check --i18n`、文档构建 | 已完成（待最终命令复跑） |
-| PLAN-FNOS-079-T05 | FNOS-079-05 | 包级最终验证、`git diff --check`、功能提交与 `patch` 版本提交（仅本地 tag，不推送） | 命令输出与 `git log` | 进行中 |
+| PLAN-FNOS-079-T05 | FNOS-079-05 | 包级最终验证、`git diff --check`、功能提交与 `patch` 版本提交（仅本地 tag，不推送） | 命令输出与 `git log` | 已完成（10.1.28）；10.1.29 修复待提交与复验 |
+| PLAN-FNOS-079-T06 | FNOS-079-01/02/03 | 修复真机发现缺陷：加载读屏文案专用化、出向代理读取失败提示、NAS 导出目录失败原因去重；按用户截图去除 agent skill 无待清理项时的缺省页 | 插件类型检查与 80 文件 1193 条测试、`check --sdd`、`check --i18n`、文档构建、真机复验 | 包级已完成，待真机复验 |
 
 ## 变更记录
 
 | 日期 | 变更 |
 | --- | --- |
 | 2026-12-23 | 初始登记并完成 T01–T04：共享骨架与全部设置数据菜单接入、四态互斥与重试、新增测试、九语言与文档；目标版本 10.1.28。 |
+| 2026-12-23 | 10.1.28 部署真机并经 Chrome 逐项复核；发现加载读屏文案复用授权目录文案、NAS 导出目录错误标题与描述重复、出向代理读取失败误报环境不可用；用户截图反馈去除清理 agent skill 无待清理项时的缺省页。完成修复与九语言文案，插件 80 文件 1193 条测试通过，推进 10.1.29 待真机复验。 |

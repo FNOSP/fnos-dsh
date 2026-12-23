@@ -116,7 +116,7 @@ export function RuntimeProcessList({ t }: RuntimeProcessListProps): React.ReactN
     return (
       <section className="dsh-fnos-runtime-proc">
         {header}
-        <MenuSkeleton rows={3} withAction label={t('loading')} />
+        <MenuSkeleton rows={3} withAction label={t('runtimeProcessLoading')} />
       </section>
     )
   }

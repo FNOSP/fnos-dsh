@@ -180,6 +180,24 @@ export function OutboundProxyCard({ t }: OutboundProxyCardProps): React.ReactNod
       <DshEmpty
         className="dsh-fnos-proxy-empty"
         image={<FnosEmptyIllustration size={120} />}
+        title={t('outboundProxyLoadFailedTitle')}
+        description={(
+          <span className="dsh-fnos-proxy-empty-desc">
+            {t('outboundProxyLoadFailedHint')}
+            <button type="button" className="dsh-fnos-authorized-button" onClick={() => { void load() }}>
+              {t('retry')}
+            </button>
+          </span>
+        )}
+      />
+    )
+  }
+
+  if (!snapshot.available) {
+    return (
+      <DshEmpty
+        className="dsh-fnos-proxy-empty"
+        image={<FnosEmptyIllustration size={120} />}
         title={t('outboundProxyUnavailableTitle')}
         description={(
           <span className="dsh-fnos-proxy-empty-desc">
@@ -275,4 +293,3 @@ export function OutboundProxyCard({ t }: OutboundProxyCardProps): React.ReactNod
     </ToolboxSection>
   )
 }
-

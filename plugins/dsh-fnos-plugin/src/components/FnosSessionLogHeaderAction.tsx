@@ -92,6 +92,12 @@ function directoryNodes(result: AuthorizedEntriesResult, showFullPath = false): 
     .map(entry => directoryNode(entry, showFullPath))
 }
 
+function describeLoadError(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message.trim() !== '') return error.message
+  if (typeof error === 'string' && error.trim() !== '') return error
+  return fallback
+}
+
 export function FnosSessionLogHeaderAction({ sessionId, exportToComputer, useSessions, t }: HeaderProps) {
   const environment = useFnosEnvironment()
   const showsFileManagerEntry = showsFnosFileManagerEntry(environment)
@@ -118,10 +124,10 @@ export function FnosSessionLogHeaderAction({ sessionId, exportToComputer, useSes
     setLoadError(undefined)
     void requestAuthorizedEntries().then(result => {
       if (!cancelled) setTreeData(directoryNodes(result, true))
-    }).catch(() => {
+    }).catch((error: unknown) => {
       if (!cancelled) {
         setTreeData([])
-        setLoadError(t('sessionLogNasLoadFailed'))
+        setLoadError(describeLoadError(error, t('sessionLogNasLoadFailed')))
       }
     }).finally(() => {
       if (!cancelled) setLoading(false)
@@ -137,8 +143,8 @@ export function FnosSessionLogHeaderAction({ sessionId, exportToComputer, useSes
     try {
       const result = await requestAuthorizedEntries(key)
       setTreeData(current => replaceChildren(current, key, directoryNodes(result)))
-    } catch {
-      setLoadError(t('sessionLogNasLoadFailed'))
+    } catch (error: unknown) {
+      setLoadError(describeLoadError(error, t('sessionLogNasLoadFailed')))
     }
   }, [t])
 
@@ -181,6 +187,7 @@ export function FnosSessionLogHeaderAction({ sessionId, exportToComputer, useSes
   }, [])
 
   const nasExportEnabled = selectedDirectory !== undefined && !loading && loadError === undefined
+  const loadErrorDetail = loadError === undefined || loadError === t('sessionLogNasLoadFailed') ? undefined : loadError
   /*
     与官方 session-log-export 一致：菜单项自带图标，触发按钮不带文字。
     结构也对齐官方：第一项是「下载 Session 日志」，本插件额外提供的两种落点
@@ -375,7 +382,7 @@ export function FnosSessionLogHeaderAction({ sessionId, exportToComputer, useSes
               title={t('sessionLogNasLoadFailed')}
               description={(
                 <span className="dsh-fnos-proxy-empty-desc">
-                  {loadError}
+                  {loadErrorDetail}
                   <button
                     type="button"
                     className="dsh-fnos-authorized-button"

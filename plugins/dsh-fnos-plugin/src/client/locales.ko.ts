@@ -341,7 +341,6 @@ export const ko: { [Key in FnosLocaleKey]: string } = {
   agentSkillsCleanup: "정리",
   agentSkillsFound: "감지됨: ",
   agentSkillsRemoved: "삭제됨: ",
-  agentSkillsNone: "정리할 항목이 없습니다.",
   agentSkillsConfirm: "다음 디렉터리를 삭제합니다. 되돌릴 수 없습니다: ",
   agentSkillsCleanupDone: "정리 완료",
   agentSkillsCleanupTask: "에이전트 스킬 정리",
@@ -424,4 +423,10 @@ export const ko: { [Key in FnosLocaleKey]: string } = {
   runtimeLogLoading: "로그를 불러오는 중…",
   gatewayProxyAutoUnavailableTitle: "자동 감지할 수 없음",
   runtimeMetricsEmpty: "실시간 지표가 없습니다.",
+  indexLoading: '플러그인 인덱스 소스를 불러오는 중…',
+  runtimeInfoLoading: '실행 정보를 불러오는 중…',
+  runtimeMetricsLoading: '실시간 지표를 불러오는 중…',
+  runtimeProcessLoading: '프로세스 목록을 불러오는 중…',
+  outboundProxyLoadFailedTitle: '프록시 설정을 불러올 수 없습니다',
+  outboundProxyLoadFailedHint: '프록시 설정을 읽지 못했습니다. 다시 시도하세요.',
 }

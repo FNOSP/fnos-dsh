@@ -443,7 +443,7 @@ export function RuntimeStatusCard({ t }: RuntimeStatusCardProps): React.ReactNod
 
       {/* 加载中只渲染骨架；错误与空结果不混入读数或图表。 */}
       {infoLoading ? (
-        <MenuSkeleton rows={1} variant="runtime-ports" label={t('loading')} />
+        <MenuSkeleton rows={1} variant="runtime-ports" label={t('runtimeInfoLoading')} />
       ) : infoError !== undefined ? (
         <DshEmpty
           className="dsh-fnos-authorized-empty"
@@ -480,7 +480,7 @@ export function RuntimeStatusCard({ t }: RuntimeStatusCardProps): React.ReactNod
       )}
 
       {metricsLoading ? (
-        <MenuSkeleton rows={1} variant="runtime-metrics" label={t('loading')} />
+        <MenuSkeleton rows={1} variant="runtime-metrics" label={t('runtimeMetricsLoading')} />
       ) : error !== undefined ? (
         <DshEmpty
           className="dsh-fnos-authorized-empty"
