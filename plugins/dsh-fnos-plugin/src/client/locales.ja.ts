@@ -416,4 +416,12 @@ export const ja: { [Key in FnosLocaleKey]: string } = {
   webConfigRestartFailed: "DSH Web を起動できませんでした。元の設定に戻しました。",
   webConfigSavedToast: "保存しました",
   webConfigWarnings: "設定の警告：",
+  menuLoading: "読み込み中…",
+  gatewayProxyLoading: "統一ゲートウェイ設定を読み込み中…",
+  mirrorEmpty: "npm ミラーはまだ設定されていません。",
+  indexSourcesEmpty: "プラグインインデックスのソースはまだ設定されていません。",
+  runtimeProcessEmpty: "実行中のプロセスはありません。",
+  runtimeLogLoading: "ログを読み込み中…",
+  gatewayProxyAutoUnavailableTitle: "自動検出できません",
+  runtimeMetricsEmpty: "リアルタイム指標はまだありません。",
 }

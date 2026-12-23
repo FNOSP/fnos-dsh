@@ -384,7 +384,7 @@ describe('索引源面板：首次加载用骨架屏占位', () => {
     expect(PANEL_SRC).toContain('const loading = status === undefined && error === undefined')
     expect(PANEL_SRC).toContain('dsh-fnos-idx-skeleton')
     // 正常视图必须被 status 门住，否则加载中仍会显示「未开启」。
-    expect(PANEL_SRC).toMatch(/\{status === undefined \? null : \(/u)
+    expect(PANEL_SRC).toMatch(/\{status === undefined \|\| error !== undefined \? null : \(/u)
   })
 
   it('占位内容走 placeholder 属性，不能当 children 传', () => {
@@ -458,7 +458,7 @@ describe('反代面板：能力不可用走缺省页', () => {
   })
 
   it('不可用时渲染缺省组件，不渲染编辑器', () => {
-    expect(CARD).toContain('const proxyPanel = loadFailed ? (')
+    expect(CARD).toContain('const proxyPanel = loading ? (')
     expect(CARD).toContain('<DshEmpty')
     expect(CARD).toContain('dsh-fnos-proxy-empty')
     expect(CARD).toContain('FnosEmptyIllustration')

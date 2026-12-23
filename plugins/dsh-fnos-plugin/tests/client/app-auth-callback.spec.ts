@@ -237,7 +237,7 @@ describe('授权列表缓存：解除授权后必须消失', () => {
 
   it('拉取失败时清空树与缓存，不留半截旧数据', () => {
     const panel = read('../../src/components/FnosAuthorizedPicker.tsx')
-    expect(panel).toMatch(/catch \{[\s\S]{0,120}setTreeData\(\[\]\)[\s\S]{0,80}entries\.current\.clear\(\)/u)
+    expect(panel).toMatch(/catch \(error: unknown\) \{[\s\S]{0,160}setTreeData\(\[\]\)[\s\S]{0,100}entries\.current\.clear\(\)/u)
   })
 })
 

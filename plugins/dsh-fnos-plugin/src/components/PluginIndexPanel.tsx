@@ -19,8 +19,9 @@ import { notifySuccess } from '../client/notify.ts'
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { DshButton, DshImage, DshSkeleton } from '@tnnevol/dsh-semi-ui'
+import { DshButton, DshEmpty, DshImage, DshSkeleton } from '@tnnevol/dsh-semi-ui'
 import { SwitchWithLoading } from './SwitchWithLoading.tsx'
+import { FnosEmptyIllustration } from './FnosEmptyIllustration.tsx'
 import type { FnosLocaleKey } from '../client/locales.ts'
 import {
   applyPluginIndexes,
@@ -83,9 +84,11 @@ export function PluginIndexPanel({ t }: PluginIndexPanelProps): React.ReactNode 
   const [error, setError] = useState<string>()
 
   const load = useCallback(async () => {
+    // 重试从错误态返回时必须重新进入骨架，不能停留在上一次的错误提示上。
+    setStatus(undefined)
+    setError(undefined)
     try {
       setStatus(await fetchPluginIndexStatus())
-      setError(undefined)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
     }
@@ -240,8 +243,15 @@ export function PluginIndexPanel({ t }: PluginIndexPanelProps): React.ReactNode 
         </div>
       ) : null}
 
+      {!loading && error !== undefined ? (
+        <>
+          <p className="dsh-fnos-repair-error" role="alert">{error}</p>
+          <button type="button" className="dsh-fnos-authorized-button" onClick={() => { void load() }}>{t('retry')}</button>
+        </>
+      ) : null}
+
       {/* 状态未就绪（加载失败）时不渲染任何「未开启」之类的判断，避免给出错的结论。 */}
-      {status === undefined ? null : (
+      {status === undefined || error !== undefined ? null : (
       <>
       {/*
         状态行：Switch 开关而不是按钮。
@@ -301,7 +311,14 @@ export function PluginIndexPanel({ t }: PluginIndexPanelProps): React.ReactNode 
 
       {enabled ? (
         <>
-          {/* 索引源清单：已配置的打勾，缺失的标出来。 */}
+          {/* 索引源清单：已配置的打勾，缺失的标出来；无源时用缺省组件。 */}
+          {(status?.sources.length ?? 0) === 0 ? (
+            <DshEmpty
+              className="dsh-fnos-picker-empty"
+              image={<FnosEmptyIllustration size={96} />}
+              description={t('indexSourcesEmpty')}
+            />
+          ) : (
           <ul className="dsh-fnos-idx-list">
             {(status?.sources ?? []).map(source => {
               const configured = status?.configured.some(item => item.trim().replace(/\/+$/u, '') === source.url.trim().replace(/\/+$/u, '')) ?? false
@@ -346,6 +363,7 @@ export function PluginIndexPanel({ t }: PluginIndexPanelProps): React.ReactNode 
               )
             })}
           </ul>
+          )}
 
           {/*
             引导：告诉用户这两个源应该在官方界面的哪个位置出现。
@@ -375,7 +393,6 @@ export function PluginIndexPanel({ t }: PluginIndexPanelProps): React.ReactNode 
       </>
       )}
 
-      {error === undefined ? null : <p className="dsh-fnos-repair-error" role="alert">{error}</p>}
     </div>
   )
 }

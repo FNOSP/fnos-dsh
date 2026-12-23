@@ -523,6 +523,10 @@ const requirementsSidebar = [
       {
         text: 'FNOS-078 运行日志代理请求前缀清理',
         link: '/requirements/FNOS-078-runtime-log-request-prefix'
+      },
+      {
+        text: 'FNOS-079 设置菜单统一加载骨架与空态互斥',
+        link: '/requirements/FNOS-079-settings-menu-loading-states'
       }
     ]
   }
@@ -808,6 +812,10 @@ const plansSidebar = [
       {
         text: 'PLAN-FNOS-078 运行日志代理请求前缀清理',
         link: '/plans/PLAN-FNOS-078-runtime-log-request-prefix'
+      },
+      {
+        text: 'PLAN-FNOS-079 设置菜单统一加载骨架与空态互斥',
+        link: '/plans/PLAN-FNOS-079-settings-menu-loading-states'
       }
     ]
   }
@@ -1058,6 +1066,10 @@ const testsSidebar = [
       {
         text: 'FNOS-078 运行日志代理请求前缀清理',
         link: '/tests/FNOS-078-runtime-log-request-prefix'
+      },
+      {
+        text: 'FNOS-079 设置菜单统一加载骨架与空态互斥',
+        link: '/tests/FNOS-079-settings-menu-loading-states'
       }
     ]
   }

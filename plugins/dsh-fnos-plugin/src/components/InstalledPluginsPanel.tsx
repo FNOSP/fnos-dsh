@@ -18,7 +18,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { logPanelStore } from '../client/log-panel-store.ts'
 import { levelOfInstallLine } from '../client/log-line-level.ts'
 import { taskStore, useTaskSlot } from '../client/task-store.ts'
-import { DshButton, DshPopconfirm as Popconfirm, DshTooltip, DshTypography } from '@tnnevol/dsh-semi-ui'
+import { DshButton, DshEmpty, DshPopconfirm as Popconfirm, DshTooltip, DshTypography } from '@tnnevol/dsh-semi-ui'
 import type { FnosLocaleKey } from '../client/locales.ts'
 import {
   streamInstalledPluginUpdates,
@@ -29,6 +29,8 @@ import { notifyFailure, notifySuccess } from '../client/notify.ts'
 import { IconifyIcon } from './IconifyIcon.tsx'
 import { FNOS_PLUGIN_ASSET_ROUTE, type InstalledPluginsSnapshot } from '../contracts/gateway-proxy-contract.ts'
 import { PluginArtworkDefault } from '@deepseek-ai/dsh-client-ui-primitives'
+import { MenuSkeleton } from './MenuSkeleton.tsx'
+import { FnosEmptyIllustration } from './FnosEmptyIllustration.tsx'
 
 type Translate = (key: FnosLocaleKey) => string
 
@@ -167,6 +169,8 @@ export function InstalledPluginsPanel({ t }: InstalledPluginsPanelProps): React.
   const toggling = toggleTask.running ? toggleTask.target : undefined
   const removingName = removeTask.running ? removeTask.target : undefined
   const [error, setError] = useState<string>()
+  /** 首次与刷新都先进入骨架，不在加载中保留旧卡片或先闪空列表。 */
+  const [loading, setLoading] = useState(true)
 
   /**
    * 取清单。
@@ -190,6 +194,8 @@ export function InstalledPluginsPanel({ t }: InstalledPluginsPanelProps): React.
    * 刷新按钮重新联网核对。
    */
   const load = useCallback(async (checkUpdates = false) => {
+    setLoading(true)
+    setError(undefined)
     try {
       const next = await fetchInstalledPlugins(checkUpdates)
       if (checkUpdates) rememberUpdates(next)
@@ -197,6 +203,8 @@ export function InstalledPluginsPanel({ t }: InstalledPluginsPanelProps): React.
       setError(undefined)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
+    } finally {
+      setLoading(false)
     }
   }, [])
 
@@ -211,8 +219,10 @@ export function InstalledPluginsPanel({ t }: InstalledPluginsPanelProps): React.
   const runStream = useCallback((): { done: Promise<void>, stop: () => void } => {
     let stop: () => void = () => {}
     const done = new Promise<void>((resolve) => {
+      setLoading(true)
+      setError(undefined)
       const abort = streamInstalledPluginUpdates({
-        onSnapshot: snapshot => { setSnapshot(mergeRememberedUpdates(snapshot)) },
+        onSnapshot: snapshot => { setSnapshot(mergeRememberedUpdates(snapshot)); setError(undefined); setLoading(false) },
         onUpdates: (batch) => {
           setSnapshot((previous) => {
             if (previous === undefined) return previous
@@ -233,8 +243,8 @@ export function InstalledPluginsPanel({ t }: InstalledPluginsPanelProps): React.
             return { ...previous, plugins }
           })
         },
-        onDone: () => { abort(); resolve() },
-        onError: (message) => { setError(message); abort(); resolve() },
+        onDone: () => { setLoading(false); setError(undefined); abort(); resolve() },
+        onError: (message) => { setLoading(false); setError(message); abort(); resolve() },
       })
       stop = abort
     })
@@ -369,16 +379,38 @@ export function InstalledPluginsPanel({ t }: InstalledPluginsPanelProps): React.
     return stop
   }, [runStream])
 
-  if (error !== undefined) {
-    return <p className="dsh-fnos-repair-error" role="alert">{`${t('installedPluginsFailed')}${error}`}</p>
+  if (loading) {
+    return <MenuSkeleton rows={4} withAction label={t('installedPluginsLoading')} />
   }
-  if (snapshot === undefined) return <p className="dsh-fnos-repair-muted">{t('installedPluginsLoading')}</p>
+  if (error !== undefined) {
+    return (
+      <>
+        <p className="dsh-fnos-repair-error" role="alert">{`${t('installedPluginsFailed')}${error}`}</p>
+        <button type="button" className="dsh-fnos-authorized-button" onClick={() => { void load() }}>{t('retry')}</button>
+      </>
+    )
+  }
+  if (snapshot === undefined) {
+    return <MenuSkeleton rows={4} withAction label={t('installedPluginsLoading')} />
+  }
   if (!snapshot.available) {
     // 读不到 profile 时明说，而不是给一张空表——空表会被当成「一个都没装」。
-    return <p className="dsh-fnos-repair-muted">{`${t('installedPluginsUnavailable')}${snapshot.reason ?? ''}`}</p>
+    return (
+      <DshEmpty
+        className="dsh-fnos-authorized-empty"
+        image={<FnosEmptyIllustration size={96} />}
+        description={`${t('installedPluginsUnavailable')}${snapshot.reason ?? ''}`}
+      />
+    )
   }
   if (snapshot.plugins.length === 0) {
-    return <p className="dsh-fnos-repair-muted">{t('installedPluginsEmpty')}</p>
+    return (
+      <DshEmpty
+        className="dsh-fnos-authorized-empty"
+        image={<FnosEmptyIllustration size={96} />}
+        description={t('installedPluginsEmpty')}
+      />
+    )
   }
 
   return (
@@ -398,8 +430,8 @@ export function InstalledPluginsPanel({ t }: InstalledPluginsPanelProps): React.
 
               样式早就写好了（`.dsh-fnos-icon-button[data-spinning='true'] svg`），
               但按钮一直没传这个属性——于是刷新时按钮只是变灰，图标静止，看起来像
-              「没反应」。只转图标、不动列表：把列表换成骨架会让已看到的内容闪一下
-              消失再回来，那是首次加载该有的反馈，不是刷新。
+              「没反应」。按统一三态规则，刷新期间主体同样进入骨架加载态，不再保留
+              旧列表或空态；按钮自身的转圈状态独立驱动并随请求结束复位。
             */
             data-spinning={refreshing ? 'true' : 'false'}
             disabled={refreshing}

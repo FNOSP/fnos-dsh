@@ -17,10 +17,12 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
-import { DshButton, DshModal, DshTypography } from '@tnnevol/dsh-semi-ui'
+import { DshButton, DshEmpty, DshModal, DshTypography } from '@tnnevol/dsh-semi-ui'
 import type { FnosLocaleKey } from '../client/locales.ts'
 import { killRuntimeProcess, subscribeRuntimeProcesses } from '../client/services/runtime-status-client.ts'
 import type { RuntimeProcess, RuntimeProcessesSnapshot } from '../contracts/runtime-status-contract.ts'
+import { MenuSkeleton } from './MenuSkeleton.tsx'
+import { FnosEmptyIllustration } from './FnosEmptyIllustration.tsx'
 
 type Translate = (key: FnosLocaleKey) => string
 
@@ -54,6 +56,7 @@ export function RuntimeProcessList({ t }: RuntimeProcessListProps): React.ReactN
   const [error, setError] = useState<string>()
   const [snapshot, setSnapshot] = useState<RuntimeProcessesSnapshot>()
   const [streamError, setStreamError] = useState<string>()
+  const [retryTick, setRetryTick] = useState(0)
   const processes = snapshot?.processes ?? []
   const available = snapshot?.processTreeAvailable ?? false
 
@@ -61,11 +64,11 @@ export function RuntimeProcessList({ t }: RuntimeProcessListProps): React.ReactN
   useEffect(() => {
     const stream = subscribeRuntimeProcesses({
       onProcesses: (next) => { setSnapshot(next); setStreamError(undefined) },
-      onOpen: () => { setStreamError(undefined) },
+      onOpen: () => { setSnapshot(undefined); setStreamError(undefined) },
       onError: message => { setStreamError(message) },
     })
     return () => { stream.close() }
-  }, [])
+  }, [retryTick])
   /*
     待确认的操作。
 
@@ -94,13 +97,26 @@ export function RuntimeProcessList({ t }: RuntimeProcessListProps): React.ReactN
     </div>
   )
 
+  if (streamError !== undefined) {
+    return (
+      <section className="dsh-fnos-runtime-proc">
+        {header}
+        <DshEmpty
+          className="dsh-fnos-authorized-empty"
+          image={<FnosEmptyIllustration size={96} />}
+          title={t('runtimeFailed')}
+          description={streamError}
+        />
+        <button type="button" className="dsh-fnos-authorized-button" onClick={() => { setSnapshot(undefined); setStreamError(undefined); setRetryTick(value => value + 1) }}>{t('retry')}</button>
+      </section>
+    )
+  }
+
   if (snapshot === undefined) {
     return (
       <section className="dsh-fnos-runtime-proc">
         {header}
-        {streamError === undefined ? null : (
-          <p className="dsh-fnos-repair-error" role="alert">{`${t('runtimeFailed')}${streamError}`}</p>
-        )}
+        <MenuSkeleton rows={3} withAction label={t('loading')} />
       </section>
     )
   }
@@ -109,10 +125,24 @@ export function RuntimeProcessList({ t }: RuntimeProcessListProps): React.ReactN
     return (
       <section className="dsh-fnos-runtime-proc">
         {header}
-        {streamError === undefined ? null : (
-          <p className="dsh-fnos-repair-error" role="alert">{`${t('runtimeFailed')}${streamError}`}</p>
-        )}
-        <p className="dsh-fnos-repair-muted">{t('runtimeProcessUnavailable')}</p>
+        <DshEmpty
+          className="dsh-fnos-authorized-empty"
+          image={<FnosEmptyIllustration size={96} />}
+          description={t('runtimeProcessUnavailable')}
+        />
+      </section>
+    )
+  }
+
+  if (processes.length === 0) {
+    return (
+      <section className="dsh-fnos-runtime-proc">
+        {header}
+        <DshEmpty
+          className="dsh-fnos-authorized-empty"
+          image={<FnosEmptyIllustration size={96} />}
+          description={t('runtimeProcessEmpty')}
+        />
       </section>
     )
   }
@@ -120,9 +150,6 @@ export function RuntimeProcessList({ t }: RuntimeProcessListProps): React.ReactN
   return (
     <section className="dsh-fnos-runtime-proc">
       {header}
-      {streamError === undefined ? null : (
-        <p className="dsh-fnos-repair-error" role="alert">{`${t('runtimeFailed')}${streamError}`}</p>
-      )}
       {error === undefined ? null : (
         <p className="dsh-fnos-repair-error" role="alert">{`${t('runtimeKillFailed')}${error}`}</p>
       )}

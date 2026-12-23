@@ -16,6 +16,7 @@ import { copySessionMarkdown } from '../client/services/session-markdown-copy.ts
 import { openFnosFileManager } from '../client/services/file-manager.ts'
 import { createTrimApp } from '../client/services/sdk.ts'
 import { notifyFailure } from '../client/notify.ts'
+import { MenuSkeleton } from './MenuSkeleton.tsx'
 import type { AuthorizedEntry } from '../contracts/authorized-directories-contract.ts'
 
 /**
@@ -100,8 +101,12 @@ export function FnosSessionLogHeaderAction({ sessionId, exportToComputer, useSes
   const [nasDialogVisible, setNasDialogVisible] = useState(false)
   const [treeData, setTreeData] = useState<DirectoryTreeNode[]>([])
   const [selectedDirectory, setSelectedDirectory] = useState<string>()
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [retryTick, setRetryTick] = useState(0)
   const [exporting, setExporting] = useState(false)
+  /** 目录读取失败：与空目录、导出失败互斥，单独进入错误缺省页。 */
+  const [loadError, setLoadError] = useState<string>()
+  /** 导出动作失败：是一次操作的结果，不替换已读取的目录树。 */
   const [error, setError] = useState<string>()
   /** 复制动作的瞬时反馈：菜单关掉后由触发按钮的 aria-busy 与提示承载。 */
   const [copying, setCopying] = useState(false)
@@ -110,19 +115,19 @@ export function FnosSessionLogHeaderAction({ sessionId, exportToComputer, useSes
     if (!nasDialogVisible) return
     let cancelled = false
     setLoading(true)
-    setError(undefined)
+    setLoadError(undefined)
     void requestAuthorizedEntries().then(result => {
       if (!cancelled) setTreeData(directoryNodes(result, true))
     }).catch(() => {
       if (!cancelled) {
         setTreeData([])
-        setError(t('sessionLogNasLoadFailed'))
+        setLoadError(t('sessionLogNasLoadFailed'))
       }
     }).finally(() => {
       if (!cancelled) setLoading(false)
     })
     return () => { cancelled = true }
-  }, [nasDialogVisible, t])
+  }, [nasDialogVisible, t, retryTick])
 
   const loadData = useCallback(async (node: unknown) => {
     const key = typeof node === 'object' && node !== null && 'key' in node && typeof node.key === 'string'
@@ -133,13 +138,16 @@ export function FnosSessionLogHeaderAction({ sessionId, exportToComputer, useSes
       const result = await requestAuthorizedEntries(key)
       setTreeData(current => replaceChildren(current, key, directoryNodes(result)))
     } catch {
-      setError(t('sessionLogNasLoadFailed'))
+      setLoadError(t('sessionLogNasLoadFailed'))
     }
   }, [t])
 
   const openNasDialog = useCallback(() => {
     setSelectedDirectory(undefined)
     setError(undefined)
+    setLoadError(undefined)
+    setTreeData([])
+    setLoading(true)
     setNasDialogVisible(true)
   }, [])
 
@@ -148,6 +156,7 @@ export function FnosSessionLogHeaderAction({ sessionId, exportToComputer, useSes
     setNasDialogVisible(false)
     setSelectedDirectory(undefined)
     setError(undefined)
+    setLoadError(undefined)
   }, [exporting])
 
   const confirmNasExport = useCallback(async () => {
@@ -171,7 +180,7 @@ export function FnosSessionLogHeaderAction({ sessionId, exportToComputer, useSes
     window.open(FEEDBACK_URL, '_blank', 'noopener,noreferrer')
   }, [])
 
-  const nasExportEnabled = selectedDirectory !== undefined && !loading
+  const nasExportEnabled = selectedDirectory !== undefined && !loading && loadError === undefined
   /*
     与官方 session-log-export 一致：菜单项自带图标，触发按钮不带文字。
     结构也对齐官方：第一项是「下载 Session 日志」，本插件额外提供的两种落点
@@ -358,9 +367,27 @@ export function FnosSessionLogHeaderAction({ sessionId, exportToComputer, useSes
         className="dsh-fnos-nas-dialog"
       >
         <div className="dsh-fnos-session-log-dialog-body">
-          {loading ? <p>{t('sessionLogNasLoading')}</p> : null}
-          {error !== undefined ? <p className="dsh-fnos-session-log-error">{error}</p> : null}
-          {!loading && error === undefined ? (
+          {loading ? <MenuSkeleton rows={5} withAction label={t('sessionLogNasLoading')} /> : null}
+          {!loading && loadError !== undefined ? (
+            <DshEmpty
+              className="dsh-fnos-picker-empty"
+              image={<FnosEmptyIllustration size={96} />}
+              title={t('sessionLogNasLoadFailed')}
+              description={(
+                <span className="dsh-fnos-proxy-empty-desc">
+                  {loadError}
+                  <button
+                    type="button"
+                    className="dsh-fnos-authorized-button"
+                    onClick={() => { setTreeData([]); setLoadError(undefined); setLoading(true); setRetryTick(value => value + 1) }}
+                  >
+                    {t('retry')}
+                  </button>
+                </span>
+              )}
+            />
+          ) : null}
+          {!loading && loadError === undefined ? (
             <DshTree
               aria-label={t('sessionLogNasTreeLabel')}
               treeData={treeData}
@@ -382,6 +409,7 @@ export function FnosSessionLogHeaderAction({ sessionId, exportToComputer, useSes
               )}
             />
           ) : null}
+          {error === undefined ? null : <p className="dsh-fnos-session-log-error" role="alert">{error}</p>}
         </div>
       </DshModal>
     </>

@@ -35,6 +35,7 @@ import { restartFnosWeb } from '../client/services/web-actions.ts'
 import { notifyFailure, notifySuccess } from '../client/notify.ts'
 import { FnosEmptyIllustration } from './FnosEmptyIllustration.tsx'
 import { ToolboxSection } from './ToolboxSection.tsx'
+import { MenuSkeleton } from './MenuSkeleton.tsx'
 
 type Translate = (key: FnosLocaleKey) => string
 
@@ -87,6 +88,7 @@ export function OutboundProxyCard({ t }: OutboundProxyCardProps): React.ReactNod
 
   const load = useCallback(async (): Promise<void> => {
     setLoading(true)
+    setLoadFailed(false)
     try {
       const next = await fetchOutboundProxy()
       apply(next)
@@ -166,7 +168,11 @@ export function OutboundProxyCard({ t }: OutboundProxyCardProps): React.ReactNod
   const titleId = 'dsh-fnos-outbound-proxy-title'
 
   if (loading) {
-    return <p className="dsh-fnos-outbound-loading">{t('outboundProxyLoading')}</p>
+    return (
+      <ToolboxSection id={titleId} title={t('outboundProxyTitle')} description={t('outboundProxyDescription')}>
+        <MenuSkeleton variant="form" rows={2} withAction label={t('outboundProxyLoading')} />
+      </ToolboxSection>
+    )
   }
 
   if (loadFailed || snapshot === undefined) {

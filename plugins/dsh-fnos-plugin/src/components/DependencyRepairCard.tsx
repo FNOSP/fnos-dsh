@@ -20,11 +20,12 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
-import { DshButton, DshIconInfoCircle, DshModal, DshToast, DshTooltip } from '@tnnevol/dsh-semi-ui'
+import { DshButton, DshEmpty, DshIconInfoCircle, DshModal, DshToast, DshTooltip } from '@tnnevol/dsh-semi-ui'
 import type { FnosLocaleKey } from '../client/locales.ts'
 import { runDependencyRepairStreaming } from '../client/services/dependency-repair-client.ts'
 import { logPanelStore } from '../client/log-panel-store.ts'
-import { ToolboxSection } from './ToolboxSection.tsx'
+import { ToolboxSection, ToolboxSectionSkeleton } from './ToolboxSection.tsx'
+import { FnosEmptyIllustration } from './FnosEmptyIllustration.tsx'
 import { taskStore, useTaskSlot } from '../client/task-store.ts'
 import {
   cleanupAgentSkillsRemote,
@@ -117,16 +118,25 @@ export function DependencyRepairCard({ t }: DependencyRepairCardProps): React.Re
     时，先看 skill 有没有重复内置，再决定要不要重建依赖。
   */
   const [skills, setSkills] = useState<AgentSkillsStatus>()
+  const [skillsLoading, setSkillsLoading] = useState(true)
   const [skillsError, setSkillsError] = useState<string>()
   const [confirmSkills, setConfirmSkills] = useState(false)
   const skillsTask = useTaskSlot('agent-skills')
   const skillsPresent = skills?.present ?? []
 
-  useEffect(() => {
-    void fetchAgentSkillsStatus().then(setSkills).catch((cause: unknown) => {
+  const loadSkills = useCallback(async (): Promise<void> => {
+    setSkillsLoading(true)
+    setSkillsError(undefined)
+    try {
+      setSkills(await fetchAgentSkillsStatus())
+    } catch (cause: unknown) {
       setSkillsError(cause instanceof Error ? cause.message : String(cause))
-    })
+    } finally {
+      setSkillsLoading(false)
+    }
   }, [])
+
+  useEffect(() => { void loadSkills() }, [loadSkills])
 
   const cleanupSkills = useCallback(async (): Promise<void> => {
     setConfirmSkills(false)
@@ -324,13 +334,13 @@ export function DependencyRepairCard({ t }: DependencyRepairCardProps): React.Re
         id="dsh-fnos-agent-skills-title"
         title={t('agentSkillsTitle')}
         description={t('agentSkillsDuplicateHint')}
-        action={(
+        action={skillsLoading || skillsError !== undefined ? undefined : (
           <DshButton
             htmlType="button"
             theme="solid"
             type="primary"
             loading={skillsTask.running}
-            disabled={skillsTask.running || skillsPresent.length === 0}
+            disabled={skillsPresent.length === 0}
             onClick={() => { setConfirmSkills(true) }}
           >
             {t('agentSkillsCleanup')}
@@ -345,10 +355,24 @@ export function DependencyRepairCard({ t }: DependencyRepairCardProps): React.Re
           表现为登录状态异常地反复失效。这条放在 `description` 里，与其它模块
           「标题下一句话说明」的位置一致。
         */}
-        <p className="dsh-fnos-repair-muted">
-          {skillsPresent.length === 0 ? t('agentSkillsNone') : `${t('agentSkillsFound')}${skillsPresent.join(', ')}`}
-        </p>
-        {skillsError === undefined ? null : <p className="dsh-fnos-repair-error" role="alert">{skillsError}</p>}
+        {skillsLoading ? (
+          <ToolboxSectionSkeleton rows={1} label={t('menuLoading')} />
+        ) : skillsError !== undefined ? (
+          <>
+            <p className="dsh-fnos-repair-error" role="alert">{skillsError}</p>
+            <button type="button" className="dsh-fnos-authorized-button" onClick={() => { void loadSkills() }}>{t('retry')}</button>
+          </>
+        ) : skillsPresent.length === 0 ? (
+          <DshEmpty
+            className="dsh-fnos-authorized-empty"
+            image={<FnosEmptyIllustration size={96} />}
+            description={t('agentSkillsNone')}
+          />
+        ) : (
+          <p className="dsh-fnos-repair-muted">
+            {`${t('agentSkillsFound')}${skillsPresent.join(', ')}`}
+          </p>
+        )}
 
       {/* 清理前二次确认：会真的删目录，不可撤销。 */}
       <DshModal

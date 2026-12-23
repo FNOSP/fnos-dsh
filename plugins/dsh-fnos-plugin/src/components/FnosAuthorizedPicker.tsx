@@ -27,7 +27,6 @@ import {
   DshTooltip as Tooltip,
   DshModal as Modal,
   DshEmpty,
-  DshSpin,
   DshPopconfirm as Popconfirm,
   DshToast as Toast,
   DshTree as Tree,
@@ -42,6 +41,7 @@ import {
   type AuthorizedEntriesResult,
 } from '../client/services/authorized-directories-client.ts'
 import { listenFnosAppAuthResult } from '../client/services/app-auth.ts'
+import { MenuSkeleton } from './MenuSkeleton.tsx'
 import { pickAuthorizedDirectory } from '../client/services/authorized-directory-picker.ts'
 import { isFnosGatewayEnvironment, showsFnosFileManagerEntry } from '../client/services/environment.ts'
 import { useFnosEnvironment } from '../client/services/use-fnos-environment.ts'
@@ -285,6 +285,7 @@ export function FnosAuthorizedPicker({
   const entries = useRef(new Map<string, AuthorizedEntry>())
   const [internalExpandedKeys, setInternalExpandedKeys] = useState<string[]>([])
   const [loadingRoots, setLoadingRoots] = useState(true)
+  const [rootsError, setRootsError] = useState<string>()
   const [internalSelectedPaths, setInternalSelectedPaths] = useState<string[]>([])
   const [authorizing, setAuthorizing] = useState(false)
   const authListenerRef = useRef<(() => void) | undefined>(undefined)
@@ -342,17 +343,19 @@ export function FnosAuthorizedPicker({
 
   const reloadRoots = useCallback(async (): Promise<void> => {
     setLoadingRoots(true)
+    setRootsError(undefined)
     try {
       const result = await requestAuthorizedEntries()
       applyEntries(result)
-    } catch {
+    } catch (error: unknown) {
       setTreeData([])
       entries.current.clear()
       onEntries?.([], undefined)
+      setRootsError(error instanceof Error ? error.message : t('loadFailed'))
     } finally {
       setLoadingRoots(false)
     }
-  }, [applyEntries, onEntries])
+  }, [applyEntries, onEntries, t])
 
   useEffect(() => {
     setLoadingRoots(true)
@@ -399,9 +402,13 @@ export function FnosAuthorizedPicker({
       ? node.key
       : undefined
     if (key === undefined) return
-    const result = await requestAuthorizedEntries(key)
-    applyEntries(result, key)
-  }, [applyEntries])
+    try {
+      const result = await requestAuthorizedEntries(key)
+      applyEntries(result, key)
+    } catch (error: unknown) {
+      setRootsError(error instanceof Error ? error.message : t('loadFailed'))
+    }
+  }, [applyEntries, t])
 
   /**
    * 在面板内新增一个授权目录：唤起 fnOS 原生选择器，成功后刷新根列表并持久化。
@@ -778,10 +785,27 @@ export function FnosAuthorizedPicker({
         {...(allowsContextMenu ? {} : { onContextMenu: (event: { preventDefault: () => void }) => { event.preventDefault() } })}
       >
         {loadingRoots ? (
-          <div className="dsh-fnos-path-panel-loading" aria-busy="true" aria-live="polite">
-            <DshSpin size="middle" />
-            <span className="dsh-fnos-visually-hidden">{t('loading')}</span>
+          <div className="dsh-fnos-path-panel-loading">
+            <MenuSkeleton rows={8} withAction className="dsh-fnos-path-panel-skeleton" label={t('loading')} />
           </div>
+        ) : rootsError !== undefined ? (
+          <DshEmpty
+            className="dsh-fnos-picker-empty"
+            image={<FnosEmptyIllustration size={96} />}
+            title={t('loadFailed')}
+            description={(
+              <>
+                <span>{rootsError}</span>
+                <button type="button" className="dsh-fnos-authorized-button" onClick={() => { void reloadRoots() }}>{t('retry')}</button>
+              </>
+            )}
+          />
+        ) : treeData.length === 0 ? (
+          <DshEmpty
+            className="dsh-fnos-picker-empty"
+            image={<FnosEmptyIllustration size={96} />}
+            description={t('inputPickerEmpty')}
+          />
         ) : (
           <Tree
             aria-label={t('inputPickerTitle')}

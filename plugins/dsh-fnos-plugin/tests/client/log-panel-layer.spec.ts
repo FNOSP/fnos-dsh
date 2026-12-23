@@ -293,19 +293,18 @@ describe('工具箱按钮一致性', () => {
 })
 
 describe('授权目录：刷新不抖动', () => {
-  it('刷新时只让按钮转圈，不把列表换成骨架屏', () => {
+  it('刷新同样进入骨架态；刷新按钮转圈单独复位', () => {
     /*
-      之前刷新会把 `state.status` 切成 `loading`，整个列表被骨架屏替换——已经看到
-      的内容闪一下消失再回来，页面高度也跟着变。
-
-      骨架屏是「这里即将有内容」的占位，只该在**首次加载**时出现；已有内容时
-      再换成占位就是纯抖动。
+      FNOS-079：任何加载（首次或刷新）只显示骨架，不把旧列表、空态或错误
+      与加载态混在一起。刷新动作本身仍由独立 `refreshing` 驱动图标转圈，
+      并必须在 finally 复位，避免按钮永久转圈。
     */
     const CARD = readFileSync(new URL('../../src/components/AuthorizedDirectoriesCard.tsx', import.meta.url), 'utf8')
-    // 独立的刷新态，与列表的 status 解耦。
     expect(CARD).toContain('const [refreshing, setRefreshing]')
-    // 已就绪时不退回 loading。
-    expect(CARD).toContain("current.status === 'ready'")
+    expect(CARD).toContain("setState(current => ({ status: 'loading', directories: current.directories }))")
+    // 数据与空态只在 ready 时渲染。
+    expect(CARD).toContain("state.status === 'ready' && state.directories.length === 0")
+    expect(CARD).toContain("state.status === 'ready' && userDirectories.length > 0")
     // 刷新按钮按 refreshing 转圈。
     expect(CARD).toContain('data-spinning={refreshing}')
 
@@ -341,7 +340,9 @@ describe('agent skill 清理', () => {
   it('没有可清理目录时按钮置灰', () => {
     // 一个永远点得动却什么也不做的按钮，比没有按钮更让人困惑。
     const CARD = readFileSync(new URL('../../src/components/DependencyRepairCard.tsx', import.meta.url), 'utf8')
-    expect(CARD).toContain('disabled={skillsTask.running || skillsPresent.length === 0}')
+    // 加载或错误时不给动作按钮（只显示骨架或错误重试）；无目录时按钮置灰。
+    expect(CARD).toContain('action={skillsLoading || skillsError !== undefined ? undefined : (')
+    expect(CARD).toContain('disabled={skillsPresent.length === 0}')
   })
 
   it('执行日志进任务浮层与运行日志中心', () => {

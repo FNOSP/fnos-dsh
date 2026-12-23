@@ -407,4 +407,12 @@ export const de: { [Key in FnosLocaleKey]: string } = {
   webConfigRestartFailed: "DSH Web startete nicht; alte Einstellungen wiederhergestellt.",
   webConfigSavedToast: "Gespeichert",
   webConfigWarnings: "Konfigurationswarnungen: ",
+  menuLoading: "Wird geladen…",
+  gatewayProxyLoading: "Einheitliche Gateway-Einstellungen werden geladen…",
+  mirrorEmpty: "Keine npm-Spiegel konfiguriert.",
+  indexSourcesEmpty: "Keine Plugin-Indexquellen konfiguriert.",
+  runtimeProcessEmpty: "Keine laufenden Prozesse.",
+  runtimeLogLoading: "Protokolle werden geladen…",
+  gatewayProxyAutoUnavailableTitle: "Automatische Erkennung nicht verfügbar",
+  runtimeMetricsEmpty: "Keine Live-Metriken verfügbar.",
 }

@@ -411,6 +411,14 @@ export const en = {
   installedAheadOfRegistry: "Local version",
   installedManageHint: "Reinstall in the \"Plugin install & issues\" tab to manage this plugin.",
   configSectionRepairNew: "Plugin install & issues",
+  menuLoading: "Loading…",
+  gatewayProxyLoading: "Loading unified gateway settings…",
+  mirrorEmpty: "No npm mirrors are configured.",
+  indexSourcesEmpty: "No plugin index sources are configured.",
+  runtimeProcessEmpty: "No processes are running.",
+  runtimeLogLoading: "Loading logs…",
+  gatewayProxyAutoUnavailableTitle: "Auto-detection unavailable",
+  runtimeMetricsEmpty: "No live metrics available.",
 }
 
 export type FnosLocaleKey = keyof typeof en
@@ -832,4 +840,12 @@ export const zh: { [Key in FnosLocaleKey]: string } = {
   installedAheadOfRegistry: "本地版本",
   installedManageHint: "在「插件安装与异常」tab 中重新安装后可管理此插件。",
   configSectionRepairNew: "插件安装与异常",
+  menuLoading: "正在加载…",
+  gatewayProxyLoading: "正在读取统一网关设置…",
+  mirrorEmpty: "还没有配置 npm 镜像源。",
+  indexSourcesEmpty: "还没有配置自定义插件索引源。",
+  runtimeProcessEmpty: "当前没有运行中的进程。",
+  runtimeLogLoading: "正在读取运行日志…",
+  gatewayProxyAutoUnavailableTitle: "无法自动识别",
+  runtimeMetricsEmpty: "暂无实时指标。",
 }

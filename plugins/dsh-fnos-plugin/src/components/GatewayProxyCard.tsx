@@ -30,6 +30,7 @@ import { InstalledPluginsPanel } from './InstalledPluginsPanel.tsx'
 import { OutboundProxyCard } from './OutboundProxyCard.tsx'
 import { PluginIndexPanel } from './PluginIndexPanel.tsx'
 import { NpmMirrorCard } from './NpmMirrorCard.tsx'
+import { MenuSkeleton } from './MenuSkeleton.tsx'
 import {
   fetchGatewayProxyPaths,
   saveGatewayProxyPaths,
@@ -66,11 +67,15 @@ export function GatewayProxyCard({ t }: GatewayProxyCardProps): React.ReactNode 
   const [message, setMessage] = useState<string>()
   const [auto, setAuto] = useState<GatewayAutoPathsStatus>()
   const [busy, setBusy] = useState(false)
+  /** 首次或重试加载中只渲染骨架，不先渲染空表单或「自动区为空」。 */
+  const [loading, setLoading] = useState(true)
   /** 读取配置失败（能力不可用）。与「保存失败」是两回事，见 `load`。 */
   const [loadFailed, setLoadFailed] = useState(false)
 
   /** 载入当前配置与自动识别状态。 */
   const load = useCallback(async () => {
+    setLoading(true)
+    setLoadFailed(false)
     try {
       const snapshot = await fetchGatewayProxyPaths()
       const text = snapshot.paths.join('\n')
@@ -91,6 +96,8 @@ export function GatewayProxyCard({ t }: GatewayProxyCardProps): React.ReactNode 
         读取失败时整块换成缺省页并给出重试入口。
       */
       setLoadFailed(true)
+    } finally {
+      setLoading(false)
     }
     // 不再依赖 `t`：读取失败只切状态，文案由渲染层给。
   }, [])
@@ -147,7 +154,9 @@ export function GatewayProxyCard({ t }: GatewayProxyCardProps): React.ReactNode 
   const hasAuto = groups.length > 0
 
   /** 「插件反代」面板：自动识别 + 手动补充；能力不可用时整块换成缺省页。 */
-  const proxyPanel = loadFailed ? (
+  const proxyPanel = loading ? (
+    <MenuSkeleton rows={3} label={t('gatewayProxyLoading')} />
+  ) : loadFailed ? (
     /*
       **能力不可用用缺省页，不渲染半残的编辑器。**
 
@@ -187,11 +196,20 @@ export function GatewayProxyCard({ t }: GatewayProxyCardProps): React.ReactNode 
       </div>
 
       {auto !== undefined && !auto.available ? (
-        <p className="dsh-fnos-repair-muted">{`${t('gatewayProxyAutoUnavailable')}${auto.reason ?? ''}`}</p>
+        <DshEmpty
+          className="dsh-fnos-proxy-empty"
+          image={<FnosEmptyIllustration size={96} />}
+          title={t('gatewayProxyAutoUnavailableTitle')}
+          description={`${t('gatewayProxyAutoUnavailable')}${auto.reason ?? ''}`}
+        />
       ) : null}
 
       {auto?.available === true && !hasAuto ? (
-        <p className="dsh-fnos-repair-muted">{t('gatewayProxyAutoEmpty')}</p>
+        <DshEmpty
+          className="dsh-fnos-proxy-empty"
+          image={<FnosEmptyIllustration size={96} />}
+          description={t('gatewayProxyAutoEmpty')}
+        />
       ) : null}
 
       {hasAuto ? (

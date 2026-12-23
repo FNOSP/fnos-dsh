@@ -57,6 +57,7 @@ import { tlsManagedDisplayPaths } from '../contracts/path-display.ts'
 import { notifyFailure, notifySuccess } from '../client/notify.ts'
 import { FnosEmptyIllustration } from './FnosEmptyIllustration.tsx'
 import { FnosAuthorizedPicker, type FnosAuthorizedPickerSelection } from './FnosAuthorizedPicker.tsx'
+import { MenuSkeleton } from './MenuSkeleton.tsx'
 
 type Translate = (key: FnosLocaleKey) => string
 
@@ -135,6 +136,7 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
   const [action, setAction] = useState<'save' | 'restore'>()
   const [loading, setLoading] = useState(true)
   const [loadFailed, setLoadFailed] = useState(false)
+  /** 首次或重试加载时只渲染骨架；不在骨架期间保留旧表单或先闪缺省页。 */
   const [pickerTarget, setPickerTarget] = useState<PickerTarget>()
   const [pickerLoading, setPickerLoading] = useState(false)
   /** 保存前检查发现可信访问地址未覆盖对外访问地址时的补充确认。 */
@@ -167,6 +169,7 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
 
   const load = useCallback(async (): Promise<void> => {
     setLoading(true)
+    setLoadFailed(false)
     try {
       const next = await fetchDshWebConfig()
       applySnapshot(next)
@@ -352,7 +355,15 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
   }, [save])
 
   if (loading) {
-    return <p className="dsh-fnos-webconfig-loading">{t('webConfigLoading')}</p>
+    return (
+      <MenuSkeleton
+        variant="form"
+        rows={3}
+        withAction
+        className="dsh-fnos-webconfig-skeleton-root"
+        label={t('webConfigLoading')}
+      />
+    )
   }
 
   if (loadFailed || snapshot === undefined || resolved === undefined) {

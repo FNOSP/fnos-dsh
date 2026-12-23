@@ -416,4 +416,12 @@ export const ko: { [Key in FnosLocaleKey]: string } = {
   webConfigRestartFailed: "DSH Web did not start; previous settings restored.",
   webConfigSavedToast: "Saved",
   webConfigWarnings: "구성 경고: ",
+  menuLoading: "불러오는 중…",
+  gatewayProxyLoading: "통합 게이트웨이 설정을 불러오는 중…",
+  mirrorEmpty: "설정된 npm 미러가 없습니다.",
+  indexSourcesEmpty: "설정된 플러그인 인덱스 소스가 없습니다.",
+  runtimeProcessEmpty: "실행 중인 프로세스가 없습니다.",
+  runtimeLogLoading: "로그를 불러오는 중…",
+  gatewayProxyAutoUnavailableTitle: "자동 감지할 수 없음",
+  runtimeMetricsEmpty: "실시간 지표가 없습니다.",
 }

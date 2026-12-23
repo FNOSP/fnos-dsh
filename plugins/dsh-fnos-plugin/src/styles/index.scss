@@ -1443,18 +1443,21 @@ img.dsh-fnos-file-manager-icon {
 }
 
 /*
- * 首次加载的 loading：**垂直水平都居中**。
- *
- * 占满树那块区域（不是一小条），加载完成后是列表在同位置替换，视觉上不跳动。
- * 高度跟树的常用高度对齐，避免加载中面板忽然缩一半、完成后再撑开。
+ * 首次/重载的选择器加载：占满树区域并渲染骨架行，不做居中文字占位。
+ * 高度与树区域对齐，加载完成前后不跳动。
  */
 .dsh-fnos-path-panel-loading {
   display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: center;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: flex-start;
   min-height: 160px;
-  padding: 24px 0;
+  padding: 12px 10px;
+  overflow: auto;
+}
+
+.dsh-fnos-path-panel-skeleton {
+  width: 100%;
 }
 
 .dsh-fnos-path-panel-tree {
@@ -3768,6 +3771,131 @@ body[data-dsh-semi-theme] .semi-modal-content.dsh-fnos-config-dialog>.semi-modal
 }
 
 /*
+ * 统一菜单骨架：列表行、表单字段、运行读数与图表共用同一套
+ * `DshSkeleton active + placeholder` 与语义变量，不再各写一份文字占位。
+ */
+.dsh-fnos-menu-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dsh-fnos-menu-skeleton-row {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 42px;
+  padding: 10px 12px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 8px;
+}
+
+.dsh-fnos-menu-skeleton-line {
+  width: 60%;
+  height: 14px;
+}
+
+.dsh-fnos-menu-skeleton-action {
+  flex: 0 0 auto;
+  width: 120px;
+  height: 28px;
+}
+
+.dsh-fnos-webconfig-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.dsh-fnos-webconfig-skeleton-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dsh-fnos-webconfig-skeleton-label {
+  width: 120px;
+  height: 14px;
+}
+
+.dsh-fnos-webconfig-skeleton-input {
+  width: 100%;
+  height: 32px;
+}
+
+.dsh-fnos-webconfig-skeleton-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.dsh-fnos-webconfig-skeleton-action {
+  width: 88px;
+  height: 32px;
+}
+
+.dsh-fnos-runtime-ports-skeleton {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.dsh-fnos-runtime-ports-skeleton>div,
+.dsh-fnos-runtime-now-skeleton>div {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 56px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--dsw-alias-interactive-bg-hover-solid, rgb(0 0 0 / 5%));
+}
+
+.dsh-fnos-runtime-now-skeleton {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.dsh-fnos-runtime-skeleton-label {
+  width: 70%;
+  height: 14px;
+}
+
+.dsh-fnos-runtime-skeleton-value {
+  width: 50%;
+  height: 14px;
+}
+
+.dsh-fnos-runtime-chart-skeleton {
+  width: 100%;
+  height: 340px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 8px;
+}
+
+.dsh-fnos-runtime-chart-skeleton-line {
+  width: 100%;
+  height: 300px;
+  border-radius: 8px;
+}
+
+.dsh-fnos-logs-skeleton {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/*
  * 日志框：**固定显示三行**（3 × 16px 行高 + 上下 padding = 56px）。
  *
  * 固定而不自适应：pnpm 输出长度不可预期，撑开会把下面的卡片顶走。更多内容在框内滚动。
@@ -5172,12 +5300,6 @@ body[theme-mode='dark'] .dsh-fnos-loganchor {
   gap: 18px;
 }
 
-.dsh-fnos-webconfig-loading {
-  margin: 0;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 14px;
-}
-
 .dsh-fnos-webconfig-intro {
   margin: 0;
   color: var(--dsw-alias-label-secondary);
@@ -5394,13 +5516,6 @@ body[data-ds-dark-theme] .dsh-fnos-webconfig .semi-select-selection {
   display: flex;
   flex-direction: column;
   gap: 12px;
-}
-
-.dsh-fnos-outbound-loading {
-  margin: 0;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 14px;
-  line-height: 20px;
 }
 
 .dsh-fnos-outbound-inherited {

@@ -16,12 +16,13 @@ import { notifyFailure, notifySuccess } from '../client/notify.ts'
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { DshButton } from '@tnnevol/dsh-semi-ui'
+import { DshButton, DshEmpty } from '@tnnevol/dsh-semi-ui'
 import type { FnosLocaleKey } from '../client/locales.ts'
 import { logPanelStore } from '../client/log-panel-store.ts'
 import { levelOfInstallLine } from '../client/log-line-level.ts'
 import { taskStore, useTaskSlot } from '../client/task-store.ts'
 import { ToolboxSection, ToolboxSectionSkeleton } from './ToolboxSection.tsx'
+import { FnosEmptyIllustration } from './FnosEmptyIllustration.tsx'
 import { fetchNpmMirrorStatus, installNrm, switchNpmMirror, uninstallNrm, type NpmMirrorStatus } from '../client/services/npm-mirror-client.ts'
 import { fetchInstallLog } from '../client/services/gateway-proxy-client.ts'
 
@@ -40,6 +41,7 @@ export interface NpmMirrorCardProps {
  */
 export function NpmMirrorCard({ t }: NpmMirrorCardProps): React.ReactNode {
   const [status, setStatus] = useState<NpmMirrorStatus>()
+  const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState<string>()
   /**
    * 安装/卸载的运行态放在**模块级 store**，不用组件内 `useState`。
@@ -73,11 +75,15 @@ export function NpmMirrorCard({ t }: NpmMirrorCardProps): React.ReactNode {
   const [error, setError] = useState<string>()
 
   const load = useCallback(async () => {
+    setLoading(true)
+    setError(undefined)
+    setInstallError(undefined)
     try {
       setStatus(await fetchNpmMirrorStatus())
-      setError(undefined)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
+    } finally {
+      setLoading(false)
     }
   }, [])
 
@@ -217,9 +223,9 @@ export function NpmMirrorCard({ t }: NpmMirrorCardProps): React.ReactNode {
     <ToolboxSection
       id="dsh-fnos-mirror-title"
       title={t('mirrorTitle')}
-      badge={status?.version === undefined
-        ? undefined
-        : <span className="dsh-fnos-installed-badge">{`nrm ${status.version}`}</span>}
+      badge={!loading && error === undefined && status?.version !== undefined
+        ? <span className="dsh-fnos-installed-badge">{`nrm ${status.version}`}</span>
+        : undefined}
       action={(
         <>
         {/*
@@ -229,7 +235,7 @@ export function NpmMirrorCard({ t }: NpmMirrorCardProps): React.ReactNode {
           未安装时只有一个按钮，原先它掉在标题下面自成一行；移到头部右侧后，这一块
           与其它卡片是同一种排布。
         */}
-        {status !== undefined && !status.available ? (
+        {!loading && error === undefined && status !== undefined && !status.available ? (
           <DshButton
             htmlType="button"
             theme="solid"
@@ -247,7 +253,7 @@ export function NpmMirrorCard({ t }: NpmMirrorCardProps): React.ReactNode {
           装得上去不掉，用户只能去终端手动处理——而这个界面已经承担了安装。
           用 borderless 弱化：它是退路，不是主路径，不该与「切换」抢注意力。
         */}
-        {status?.available === true ? (
+        {!loading && error === undefined && status?.available === true ? (
           <DshButton
             htmlType="button"
             theme="borderless"
@@ -268,7 +274,14 @@ export function NpmMirrorCard({ t }: NpmMirrorCardProps): React.ReactNode {
         看到「检测中」和「安装」按钮，等于在状态未知时就给了结论。现在整个主体换成
         骨架，既不出现「安装」也不出现镜像列表，加载完成才落到真实状态。
       */}
-      {status === undefined ? <ToolboxSectionSkeleton rows={3} label={t('mirrorLoading')} /> : null}
+      {loading ? <ToolboxSectionSkeleton rows={3} label={t('mirrorLoading')} /> : null}
+      {!loading && error === undefined && status !== undefined && !status.available ? (
+        <DshEmpty
+          className="dsh-fnos-authorized-empty"
+          image={<FnosEmptyIllustration size={96} />}
+          description={`${t(status.reason === 'nrm-not-installed' ? 'mirrorNrmMissing' : 'mirrorNrmFailed')}${status.error ?? ''}`}
+        />
+      ) : null}
 
       {/*
         未安装：只给一个「安装」按钮，不解释。
@@ -278,16 +291,14 @@ export function NpmMirrorCard({ t }: NpmMirrorCardProps): React.ReactNode {
         按钮点下去就是执行「安装 nrm 并刷新状态」，用户不需要先读懂它。
         装了之后这一块整块消失，直接展示镜像列表。
       */}
-      {status !== undefined && !status.available ? (
+      {!loading && error === undefined && status !== undefined && !status.available && installError !== undefined ? (
         <div className="dsh-fnos-mirror-missing">
-          {installError === undefined ? null : (
-            <pre className="dsh-fnos-mirror-error">{installError}</pre>
-          )}
+          <pre className="dsh-fnos-mirror-error">{installError}</pre>
         </div>
       ) : null}
 
       {/* 已安装：列出全部源，当前源高亮，其余可切换。 */}
-      {status?.available === true ? (
+      {!loading && error === undefined && status?.available === true && status.mirrors.length > 0 ? (
         <ul className="dsh-fnos-mirror-list">
           {status.mirrors.map(mirror => (
             <li key={mirror.name} className={`dsh-fnos-mirror-item${mirror.current ? ' dsh-fnos-mirror-item--current' : ''}`}>
@@ -322,7 +333,20 @@ export function NpmMirrorCard({ t }: NpmMirrorCardProps): React.ReactNode {
         </ul>
       ) : null}
 
-      {error === undefined ? null : <p className="dsh-fnos-repair-error" role="alert">{error}</p>}
+      {!loading && error === undefined && status?.available === true && status.mirrors.length === 0 ? (
+        <DshEmpty
+          className="dsh-fnos-authorized-empty"
+          image={<FnosEmptyIllustration size={96} />}
+          description={t('mirrorEmpty')}
+        />
+      ) : null}
+
+      {error === undefined ? null : (
+        <>
+          <p className="dsh-fnos-repair-error" role="alert">{error}</p>
+          <button type="button" className="dsh-fnos-authorized-button" onClick={() => { void load() }}>{t('retry')}</button>
+        </>
+      )}
     </ToolboxSection>
   )
 }

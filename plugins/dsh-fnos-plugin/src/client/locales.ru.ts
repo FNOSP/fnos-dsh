@@ -407,4 +407,12 @@ export const ru: { [Key in FnosLocaleKey]: string } = {
   webConfigRestartFailed: "DSH Web did not start; previous settings restored.",
   webConfigSavedToast: "Saved",
   webConfigWarnings: "Предупреждения конфигурации: ",
+  menuLoading: "Загрузка…",
+  gatewayProxyLoading: "Загрузка параметров шлюза…",
+  mirrorEmpty: "Зеркала npm не настроены.",
+  indexSourcesEmpty: "Источники индекса плагинов не настроены.",
+  runtimeProcessEmpty: "Нет запущенных процессов.",
+  runtimeLogLoading: "Загрузка журналов…",
+  gatewayProxyAutoUnavailableTitle: "Автоопределение недоступно",
+  runtimeMetricsEmpty: "Нет данных метрик в реальном времени.",
 }

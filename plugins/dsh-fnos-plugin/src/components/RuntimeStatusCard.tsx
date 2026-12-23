@@ -34,6 +34,9 @@ import { IconifyIcon } from './IconifyIcon.tsx'
 import type { UsedIconName } from './IconifyIcon.tsx'
 import type { RuntimeInfo, RuntimeMetrics } from '../contracts/runtime-status-contract.ts'
 import { RuntimeProcessList } from './RuntimeProcessList.tsx'
+import { MenuSkeleton } from './MenuSkeleton.tsx'
+import { DshEmpty } from '@tnnevol/dsh-semi-ui'
+import { FnosEmptyIllustration } from './FnosEmptyIllustration.tsx'
 
 echartsCore.use([LineChart, GridComponent, TooltipComponent, CanvasRenderer])
 
@@ -132,6 +135,9 @@ export function RuntimeStatusCard({ t }: RuntimeStatusCardProps): React.ReactNod
   const [frames, setFrames] = useState<readonly Frame[]>([])
   const [error, setError] = useState<string>()
   const [infoError, setInfoError] = useState<string>()
+  const [metricsLoading, setMetricsLoading] = useState(true)
+  const [infoRetryTick, setInfoRetryTick] = useState(0)
+  const [metricsRetryTick, setMetricsRetryTick] = useState(0)
   const hostRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<ECharts>(undefined)
   /** 上一帧的累计读写字节，用来求速率；跨渲染保留，所以放 ref。 */
@@ -142,6 +148,7 @@ export function RuntimeStatusCard({ t }: RuntimeStatusCardProps): React.ReactNod
   /** 收到一帧实时指标，换算速率并压入有界序列。 */
   const pushMetrics = useCallback((m: RuntimeMetrics) => {
     setError(undefined)
+    setMetricsLoading(false)
     // 读写与网络都是**累计值**，画到图上必须换成每秒增量，否则是一条单调上升的
     // 斜线，看不出「此刻在不在动」。
     const io = m.diskReadBytes !== null && m.diskWriteBytes !== null
@@ -189,18 +196,25 @@ export function RuntimeStatusCard({ t }: RuntimeStatusCardProps): React.ReactNod
       next => { if (active) { setInfo(next); setInfoError(undefined) } },
       (cause: unknown) => { if (active) setInfoError(cause instanceof Error ? cause.message : String(cause)) },
     )
+    return () => { active = false }
+  }, [infoRetryTick])
+
+  useEffect(() => {
     const stream = subscribeRuntimeMetrics({
       onMetrics: pushMetrics,
-      onOpen: () => { setError(undefined) },
-      onError: message => { setError(message) },
+      onOpen: () => { setError(undefined); setMetricsLoading(true) },
+      onError: (message) => { setMetricsLoading(false); setError(message) },
     })
-    return () => { active = false; stream.close() }
-  }, [pushMetrics])
+    return () => { stream.close() }
+  }, [pushMetrics, metricsRetryTick])
 
-  /** 建图 + 增量更新；只创建一次实例，避免每秒重建导致闪烁。 */
+  const infoLoading = info === undefined && infoError === undefined
+  const showMetrics = !metricsLoading && error === undefined && frames.length > 0
+
+  /** 建图 + 增量更新；只在有指标后创建实例，重新进入加载时销毁，避免闪烁。 */
   useEffect(() => {
     const host = hostRef.current
-    if (host === null) return
+    if (!showMetrics || host === null) return
     const chart = echartsCore.init(host, undefined, { renderer: 'canvas' })
     chartRef.current = chart
     const onResize = (): void => { chart.resize() }
@@ -210,7 +224,7 @@ export function RuntimeStatusCard({ t }: RuntimeStatusCardProps): React.ReactNod
       chart.dispose()
       chartRef.current = undefined
     }
-  }, [])
+  }, [showMetrics])
 
   /** 数据变化时刷新图表。 */
   useEffect(() => {
@@ -396,7 +410,7 @@ export function RuntimeStatusCard({ t }: RuntimeStatusCardProps): React.ReactNod
         }
       }),
     }, { notMerge: true })
-  }, [frames, t])
+  }, [frames, t, showMetrics])
 
   const latest = frames.at(-1)
   /*
@@ -427,39 +441,88 @@ export function RuntimeStatusCard({ t }: RuntimeStatusCardProps): React.ReactNod
         </div>
       </header>
 
-      {/* 端口：DSH Web 端口直接读，缺省时说「未知」而不是编一个默认值；网关只监听 Unix Socket，显示为通道语义。 */}
-      <dl className="dsh-fnos-runtime-ports">
-        <div>
-          <dt><IconifyIcon name="lucide:plug" />{t('runtimeWebPort')}</dt>
-          <dd>{info?.ports.web === undefined ? '—' : String(info.ports.web)}</dd>
-        </div>
-        <div>
-          <dt><IconifyIcon name="lucide:route" />{t('runtimeGatewayChannel')}</dt>
-          <dd>{t('runtimeGatewayChannelValue')}</dd>
-        </div>
-        <div>
-          <dt><IconifyIcon name="lucide:list-tree" />{t('runtimePid')}</dt>
-          <dd>{info === undefined ? '—' : String(info.pid)}</dd>
-        </div>
-      </dl>
-
-      {/* 当前值只保留三个数，细节交给曲线与提示框，避免满屏描述文案。 */}
-      <div className="dsh-fnos-runtime-now">
-        {cards.map(c => (
-          <div key={c.key} className="dsh-fnos-runtime-now-item">
-            <span className="dsh-fnos-runtime-now-label">
-              <IconifyIcon name={c.icon} />
-              {t(c.key)}
+      {/* 加载中只渲染骨架；错误与空结果不混入读数或图表。 */}
+      {infoLoading ? (
+        <MenuSkeleton rows={1} variant="runtime-ports" label={t('loading')} />
+      ) : infoError !== undefined ? (
+        <DshEmpty
+          className="dsh-fnos-authorized-empty"
+          image={<FnosEmptyIllustration size={96} />}
+          title={t('runtimeFailed')}
+          description={(
+            <span className="dsh-fnos-proxy-empty-desc">
+              {infoError}
+              <button
+                type="button"
+                className="dsh-fnos-authorized-button"
+                onClick={() => { setInfo(undefined); setInfoError(undefined); setInfoRetryTick(value => value + 1) }}
+              >
+                {t('retry')}
+              </button>
             </span>
-            <strong className="dsh-fnos-runtime-now-value">{c.value}</strong>
+          )}
+        />
+      ) : (
+        <dl className="dsh-fnos-runtime-ports">
+          <div>
+            <dt><IconifyIcon name="lucide:plug" />{t('runtimeWebPort')}</dt>
+            <dd>{info?.ports.web === undefined ? '—' : String(info.ports.web)}</dd>
           </div>
-        ))}
-      </div>
+          <div>
+            <dt><IconifyIcon name="lucide:route" />{t('runtimeGatewayChannel')}</dt>
+            <dd>{t('runtimeGatewayChannelValue')}</dd>
+          </div>
+          <div>
+            <dt><IconifyIcon name="lucide:list-tree" />{t('runtimePid')}</dt>
+            <dd>{info === undefined ? '—' : String(info.pid)}</dd>
+          </div>
+        </dl>
+      )}
 
-      <div ref={hostRef} className="dsh-fnos-runtime-chart" role="img" aria-label={t('runtimeTitle')} />
+      {metricsLoading ? (
+        <MenuSkeleton rows={1} variant="runtime-metrics" label={t('loading')} />
+      ) : error !== undefined ? (
+        <DshEmpty
+          className="dsh-fnos-authorized-empty"
+          image={<FnosEmptyIllustration size={96} />}
+          title={t('runtimeFailed')}
+          description={(
+            <span className="dsh-fnos-proxy-empty-desc">
+              {error}
+              <button
+                type="button"
+                className="dsh-fnos-authorized-button"
+                onClick={() => { setFrames([]); setError(undefined); setMetricsLoading(true); setMetricsRetryTick(value => value + 1) }}
+              >
+                {t('retry')}
+              </button>
+            </span>
+          )}
+        />
+      ) : frames.length === 0 ? (
+        <DshEmpty
+          className="dsh-fnos-authorized-empty"
+          image={<FnosEmptyIllustration size={96} />}
+          description={t('runtimeMetricsEmpty')}
+        />
+      ) : (
+        <>
+          {/* 当前值只保留五个数，细节交给曲线与提示框。 */}
+          <div className="dsh-fnos-runtime-now">
+            {cards.map(c => (
+              <div key={c.key} className="dsh-fnos-runtime-now-item">
+                <span className="dsh-fnos-runtime-now-label">
+                  <IconifyIcon name={c.icon} />
+                  {t(c.key)}
+                </span>
+                <strong className="dsh-fnos-runtime-now-value">{c.value}</strong>
+              </div>
+            ))}
+          </div>
 
-      {infoError === undefined ? null : <p className="dsh-fnos-repair-error" role="alert">{`${t('runtimeFailed')}${infoError}`}</p>}
-      {error === undefined ? null : <p className="dsh-fnos-repair-error" role="alert">{`${t('runtimeFailed')}${error}`}</p>}
+          <div ref={hostRef} className="dsh-fnos-runtime-chart" role="img" aria-label={t('runtimeTitle')} />
+        </>
+      )}
 
       {/* 进程树放在曲线下面：指标回答「忙不忙」，进程列表回答「忙在哪个进程上」。 */}
       <RuntimeProcessList t={t} />

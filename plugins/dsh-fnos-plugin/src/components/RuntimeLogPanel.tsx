@@ -21,7 +21,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { DshButton, DshIconFolder, DshInput, DshInputNumber, DshSelect } from '@tnnevol/dsh-semi-ui'
+import { DshButton, DshEmpty, DshIconFolder, DshInput, DshInputNumber, DshSelect } from '@tnnevol/dsh-semi-ui'
 import type { FnosLocaleKey } from '../client/locales.ts'
 import { subscribeRuntimeLogs } from '../client/services/runtime-status-client.ts'
 import { notifyFailure } from '../client/notify.ts'
@@ -34,6 +34,8 @@ import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso'
 import dayjs from 'dayjs'
 import { stripTimePrefix } from '../client/log-time-prefix.ts'
 import { presentLogEntry } from '../client/log-display.ts'
+import { MenuSkeleton } from './MenuSkeleton.tsx'
+import { FnosEmptyIllustration } from './FnosEmptyIllustration.tsx'
 
 type Translate = (key: FnosLocaleKey) => string
 
@@ -77,6 +79,10 @@ export function RuntimeLogPanel({ t }: RuntimeLogPanelProps): React.ReactNode {
   const environment = useFnosEnvironment()
   const canOpenLogDirectory = showsFnosFileManagerEntry(environment)
   const [entries, setEntries] = useState<readonly RuntimeLogEntry[]>([])
+  /** 首次与筛选/条数变化重建 SSE 时只显示骨架；收到快照后才进入数据或空态。 */
+  const [loading, setLoading] = useState(true)
+  const [streamError, setStreamError] = useState<string>()
+  const [retryTick, setRetryTick] = useState(0)
   const [level, setLevel] = useState<'all' | RuntimeLogLevel>('all')
   const [query, setQuery] = useState('')
   /*
@@ -125,11 +131,15 @@ export function RuntimeLogPanel({ t }: RuntimeLogPanelProps): React.ReactNode {
   */
   useEffect(() => {
     errorNotifiedRef.current = false
+    setLoading(true)
+    setStreamError(undefined)
     const notifyError = (message: string): void => {
       /*
         一次断流只提示一次：EventSource 自带重连，重连期间会反复触发 error；
         每几秒弹一次 toast 会把正常内容盖住。
       */
+      setLoading(false)
+      setStreamError(message)
       if (errorNotifiedRef.current) return
       errorNotifiedRef.current = true
       notifyFailure(`${t('runtimeLogFailed')}${message}`)
@@ -141,11 +151,13 @@ export function RuntimeLogPanel({ t }: RuntimeLogPanelProps): React.ReactNode {
       /* 有搜索词就连磁盘历史一起查。 */
       scope: hasQuery ? 'files' : 'memory',
     }, {
-      onOpen: () => { errorNotifiedRef.current = false },
+      onOpen: () => { errorNotifiedRef.current = false; setStreamError(undefined); setLoading(true) },
       onSnapshot: (snapshot) => {
         errorNotifiedRef.current = false
+        setStreamError(undefined)
         setEntries(snapshot.entries)
         setLogDirectory(snapshot.logDirectory)
+        setLoading(false)
       },
       onEntry: (entry) => {
         errorNotifiedRef.current = false
@@ -157,7 +169,7 @@ export function RuntimeLogPanel({ t }: RuntimeLogPanelProps): React.ReactNode {
       onError: notifyError,
     })
     return () => { stream.close() }
-  }, [limit, level, query, hasQuery, t])
+  }, [limit, level, query, hasQuery, t, retryTick])
 
   /*
     **用 `Virtuoso`，不用 `react-window`。**
@@ -300,8 +312,30 @@ export function RuntimeLogPanel({ t }: RuntimeLogPanelProps): React.ReactNode {
         行高**固定**（正文单行省略），用 `FixedSizeList`——位置计算不依赖运行时测量。
       */}
       <div className="dsh-fnos-logs-body">
-        {entries.length === 0 ? (
-          <p className="dsh-fnos-repair-muted">{t('runtimeLogEmpty')}</p>
+        {loading ? (
+          <MenuSkeleton rows={6} className="dsh-fnos-logs-skeleton" label={t('runtimeLogLoading')} />
+        ) : streamError !== undefined ? (
+          <>
+            <DshEmpty
+              className="dsh-fnos-authorized-empty"
+              image={<FnosEmptyIllustration size={96} />}
+              title={t('runtimeLogFailed')}
+              description={streamError}
+            />
+            <button
+              type="button"
+              className="dsh-fnos-authorized-button"
+              onClick={() => { setStreamError(undefined); setLoading(true); setRetryTick(value => value + 1) }}
+            >
+              {t('retry')}
+            </button>
+          </>
+        ) : entries.length === 0 ? (
+          <DshEmpty
+            className="dsh-fnos-authorized-empty"
+            image={<FnosEmptyIllustration size={96} />}
+            description={t('runtimeLogEmpty')}
+          />
         ) : (
           <div ref={listRef} className="dsh-fnos-logs-list" role="log" aria-live="polite">
             <Virtuoso

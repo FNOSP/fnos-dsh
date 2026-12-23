@@ -48,7 +48,6 @@ function logAuthorizedDirectoryWarning(stage: string, details: Record<string, un
 
 
 type LoadState =
-  | { status: 'idle'; directories: AuthorizedDirectory[] }
   | { status: 'loading'; directories: AuthorizedDirectory[] }
   | { status: 'ready'; directories: AuthorizedDirectory[] }
   | { status: 'error'; directories: AuthorizedDirectory[]; code?: string }
@@ -133,7 +132,7 @@ export function AuthorizedDirectoriesCard({ t }: AuthorizedDirectoriesCardProps)
   const showsFileManagerEntry = showsFnosFileManagerEntry(environment)
   /** 授权目录的管理动作只在网关环境出现；非网关只展示数据。 */
   const showsAuthorizedActions = isFnosGatewayEnvironment()
-  const [state, setState] = useState<LoadState>({ status: 'idle', directories: [] })
+  const [state, setState] = useState<LoadState>({ status: 'loading', directories: [] })
   const [busy, setBusy] = useState(false)
   const [pendingDeletePath, setPendingDeletePath] = useState<string>()
   /** 正在打开哪个目录（按路径区分，避免多行同时转圈）。 */
@@ -149,20 +148,15 @@ export function AuthorizedDirectoriesCard({ t }: AuthorizedDirectoriesCardProps)
 
 
   /**
-   * 刷新中：**只让按钮转圈，不动列表**。
-   *
-   * 之前刷新会把 `state.status` 切成 `loading`，于是整个列表被骨架屏替换——用户
-   * 已经看到的内容闪一下消失再回来，页面高度也跟着变。首次加载才需要骨架屏，
-   * 那是「这里即将有内容」的占位；已经有内容时再换成占位就是纯抖动。
+   * 刷新中也进入加载态：按统一三态规则，加载中只显示骨架图，不保留旧列表或空态。
+   * 刷新按钮的转圈仍由独立状态驱动，避免请求结束后按钮永久转圈。
    */
   const [refreshing, setRefreshing] = useState(false)
 
   const refresh = useCallback(async (): Promise<void> => {
     logAuthorizedDirectoryEvent('refresh-start', {})
-    /* 首次加载（还没有数据）才走骨架屏；已有列表时只在后台换数据。 */
-    setState(current => current.status === 'ready'
-      ? current
-      : { status: 'loading', directories: current.directories })
+    /* 任何一次加载都进入骨架态；旧数据仅留作内部快照，不与骨架同时渲染。 */
+    setState(current => ({ status: 'loading', directories: current.directories }))
     setRefreshing(true)
     try {
       const directories = await requestAuthorizedDirectories()
@@ -597,7 +591,7 @@ export function AuthorizedDirectoriesCard({ t }: AuthorizedDirectoriesCardProps)
                   className="dsh-fnos-icon-button"
                   aria-label={t('refresh')}
                   disabled={busy || refreshing}
-                  /* 刷新中：图标转圈，列表保持原样。 */
+                  /* 刷新中：图标转圈；主体进入加载态时只显示骨架。 */
                   data-spinning={refreshing}
                   onClick={() => { void refresh() }}
                 >
@@ -624,14 +618,19 @@ export function AuthorizedDirectoriesCard({ t }: AuthorizedDirectoriesCardProps)
                 这些子组件没有自己的 `active`。只写子组件的话，骨架条有底色但
                 **不动**（实测 `animationName: none`），看起来就是几块静止的灰条。
               */}
-              <DshSkeleton active>
-                {[0, 1, 2].map(index => (
-                  <div key={index} className="dsh-fnos-authorized-path-row dsh-fnos-authorized-skeleton-row">
-                    <DshSkeleton.Title className="dsh-fnos-authorized-skeleton-bar" />
-                    <DshSkeleton.Button className="dsh-fnos-authorized-skeleton-button" />
-                  </div>
-                ))}
-              </DshSkeleton>
+              <DshSkeleton
+                active
+                placeholder={(
+                  <>
+                    {[0, 1, 2].map(index => (
+                      <div key={index} className="dsh-fnos-authorized-path-row dsh-fnos-authorized-skeleton-row">
+                        <DshSkeleton.Title className="dsh-fnos-authorized-skeleton-bar" />
+                        <DshSkeleton.Button className="dsh-fnos-authorized-skeleton-button" />
+                      </div>
+                    ))}
+                  </>
+                )}
+              />
             </div>
           ) : null}
           {/*
@@ -645,10 +644,17 @@ export function AuthorizedDirectoriesCard({ t }: AuthorizedDirectoriesCardProps)
             <DshEmpty
               className="dsh-fnos-authorized-empty"
               image={<FnosEmptyIllustration size={120} />}
-              description={state.code ?? t('loadFailed')}
+              description={(
+                <span className="dsh-fnos-proxy-empty-desc">
+                  {state.code ?? t('loadFailed')}
+                  <button type="button" className="dsh-fnos-authorized-button" onClick={() => { void refresh() }}>
+                    {t('retry')}
+                  </button>
+                </span>
+              )}
             />
           ) : null}
-          {validateNotice === undefined ? null : <p className="dsh-fnos-authorized-body">{validateNotice}</p>}
+          {state.status === 'ready' && validateNotice !== undefined ? <p className="dsh-fnos-authorized-body">{validateNotice}</p> : null}
           {/*
             **没有数据用缺省组件，不用纯文案。**
 
@@ -657,7 +663,7 @@ export function AuthorizedDirectoriesCard({ t }: AuthorizedDirectoriesCardProps)
 
             原先这里是一行灰字，与同一面板里其它空状态（带插画的缺省页）形态不一致。
           */}
-          {state.status !== 'loading' && state.status !== 'error' && state.directories.length === 0
+          {state.status === 'ready' && state.directories.length === 0
             ? (
               <DshEmpty
                 className="dsh-fnos-authorized-empty"
@@ -677,7 +683,7 @@ export function AuthorizedDirectoriesCard({ t }: AuthorizedDirectoriesCardProps)
             状态标签而不是分组——而且用户真正要找「我授权了哪些目录」时，得逐行
             跳过这些只读项。
           */}
-          {userDirectories.length > 0 ? (
+          {state.status === 'ready' && userDirectories.length > 0 ? (
             <>
               <h4 className="dsh-fnos-authorized-group-title">{t('authorizedDirectories')}</h4>
               <ul className="dsh-fnos-authorized-path-list">
@@ -685,7 +691,7 @@ export function AuthorizedDirectoriesCard({ t }: AuthorizedDirectoriesCardProps)
               </ul>
             </>
           ) : null}
-          {sharedDirectories.length > 0 ? (
+          {state.status === 'ready' && sharedDirectories.length > 0 ? (
             <>
               <h4 className="dsh-fnos-authorized-group-title">{t('sharedDirectory')}</h4>
               <ul className="dsh-fnos-authorized-path-list">
