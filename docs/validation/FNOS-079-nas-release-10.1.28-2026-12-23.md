@@ -101,7 +101,7 @@ status: partial
 | BUG-07 | 出向代理 GET 500 显示「当前环境无法配置代理 / 无法定位 DSH 主目录的 .env 文件」 | 把读取失败与 `snapshot.available === false` 混为一个分支 | 分离读取失败（新 `outboundProxyLoadFailedTitle/Hint`，可重试）与 `!snapshot.available`（保留原提示与重试） | 包级修复通过，待真机复验 |
 | BUG-08 | 工具箱「清理 agent skill」无可清理项时仍显示带插画的缺省页和「没有需要清理的 skill。」 | 空数组走 `DshEmpty` 分支 | 按用户截图要求，无待清理项时不渲染内容区，保留标题/说明与置灰清理按钮；加载骨架、错误重试不变；删除无引用的 `agentSkillsNone` 九语言键 | 包级修复通过，待真机复验 |
 
-> 修复提交与 10.1.29 版本构建由后续提交记录；本记录只记载 10.1.28 真机结果与缺陷。
+> 修复提交为 `fed29eb5`（`fix(fnos): 修正设置菜单失败提示并去除清理空态`），版本提交 `e3934d0e`（`chore: release v10.1.29`，本地 tag `v10.1.29` 未推送）；10.1.29 x86 FPK 为 1,537,499 字节，SHA-256 `ece385b2ab59d10102a72ed96a0aafdf8463833f83eefcb6f9e7bd18bec57aff`，构建日志 `tmp/fnos079-10.1.29-fpk-build.log`。本记录只记载 10.1.28 真机结果与缺陷，10.1.29 未部署。
 
 ## 未覆盖项与说明
 

@@ -14,7 +14,7 @@ lastVerified: 2026-12-23
 | --- | --- |
 | 需求编号 | FNOS-079 |
 | 提出日期 | 2026-12-23 |
-| 需求状态 | 真机验收修复中（10.1.28 已通过应用中心部署到真实 NAS 并逐项复核；发现加载读屏文案错用、出向代理读取失败误报、NAS 导出目录读取失败标题重复等缺陷，按用户反馈「清理 agent skill」无可清理项时去除缺省页；修复提交并推进 10.1.29 后待真机复验） |
+| 需求状态 | 真机验收修复中（10.1.28 已通过应用中心部署到真实 NAS 并逐项复核；发现加载读屏文案错用、出向代理读取失败误报、NAS 导出目录读取失败标题重复等缺陷，按用户反馈「清理 agent skill」无可清理项时去除缺省页；修复已提交（`fed29eb5`）并发布 10.1.29（`e3934d0e`，本地 tag 未推送），x86 FPK 已构建，待真机复验） |
 | 关联计划 | [PLAN-FNOS-079 设置菜单统一加载骨架与空态互斥](/plans/PLAN-FNOS-079-settings-menu-loading-states) |
 | 前序需求 | [FNOS-069](/requirements/FNOS-069-dsh-web-runtime-settings)、[FNOS-072](/requirements/FNOS-072-web-params-and-authorized-picker)、[FNOS-074](/requirements/FNOS-074-runtime-sse-split)、[FNOS-076](/requirements/FNOS-076-fnos-settings-all-web-and-web-actions)、[FNOS-078](/requirements/FNOS-078-runtime-log-request-prefix) |
 | 影响应用 | `fn-deepseek-harness`、`@tnnevol/dsh-fnos` |
@@ -82,4 +82,4 @@ lastVerified: 2026-12-23
 | 日期 | 变更 |
 | --- | --- |
 | 2026-12-23 | 初始登记：飞牛设置所有数据菜单与数据选择视图统一为加载中只显示骨架、数据/空态/错误严格互斥，补齐九语言与回归测试；目标版本 10.1.28。 |
-| 2026-12-23 | 10.1.28 已通过应用中心部署到真实 NAS，并用 Chrome 逐项复核：多数菜单加载骨架、数据/空态/失败互斥通过；记录 BUG-05～08（加载读屏文案、NAS 导出读取失败原因重复、出向代理读取失败误报、清理 agent skill 空态占位）。按用户截图反馈去除 agent skill 无待清理项时的缺省页；修复提交推进 10.1.29，因 10.1.28 首验发现缺陷，本需求目标版本更新为 10.1.29，待用户通知后继续真机复验。 |
+| 2026-12-23 | 10.1.28 已通过应用中心部署到真实 NAS，并用 Chrome 逐项复核：多数菜单加载骨架、数据/空态/失败互斥通过；记录 BUG-05～08（加载读屏文案、NAS 导出读取失败原因重复、出向代理读取失败误报、清理 agent skill 空态占位）。按用户截图反馈去除 agent skill 无待清理项时的缺省页；修复提交 `fed29eb5` 并发布 10.1.29（`e3934d0e`，本地 tag 未推送），x86 FPK 已构建（1,537,499 字节，SHA-256 `ece385b2…`）；因 10.1.28 首验发现缺陷，目标版本更新为 10.1.29；待用户通知后继续真机复验。 |
