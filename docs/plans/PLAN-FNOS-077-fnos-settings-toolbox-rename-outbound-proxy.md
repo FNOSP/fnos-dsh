@@ -17,7 +17,7 @@ lastVerified: 2026-12-22
 | 计划编号 | PLAN-FNOS-077 |
 | 计划日期 | 2026-12-22 |
 | 对应需求 | [FNOS-077](/requirements/FNOS-077-fnos-settings-toolbox-rename-outbound-proxy) |
-| 计划状态 | 实施中（10.1.24 真机部署并发现 no_proxy 回环误报；10.1.25 修复与包级回归完成，待真机复验） |
+| 计划状态 | 已完成（包级回归通过；10.1.24 真机部署、10.1.25 修复 `no_proxy` 回环误报并真机复验通过；仅真实外网代理连通性与推送待后续） |
 
 ## 计划目标
 
@@ -92,14 +92,14 @@ flowchart LR
 | PLAN-FNOS-077-T02 | FNOS-077-03/04 | 出向代理契约、`.env` 托管读写模块、宿主路由与入口注册 | T01 | `outbound-proxy` 与 `outbound-proxy-routes` 单测、类型检查 | 已完成 |
 | PLAN-FNOS-077-T03 | FNOS-077-03/04 | 客户端服务、`OutboundProxyCard`、样式与高级设置内挂载 | T02 | 客户端静态/单测、类型检查、构建 | 已完成 |
 | PLAN-FNOS-077-T04 | 全部 | 文档、索引、侧边栏、插件/应用说明、i18n 变更日志；功能提交与版本提交 | T01–T03 | 全量测试、共享包/插件/网关构建、SDD/i18n 检查、`git diff --check`、版本 10.1.25 | 已完成（真机待验收） |
-| PLAN-FNOS-077-T06 | FNOS-077-03/04 | 真机部署 10.1.24 后修正 `no_proxy` 上游回环条目误报（`overridden`/`pendingRestart`）；空配置清除不创建空 `.env`；补回归断言与真机记录 | T04 | `outbound-proxy.spec.ts`、`outbound-proxy-routes.spec.ts`、真机复验 | 已完成（10.1.25 待真机复验） |
+| PLAN-FNOS-077-T06 | FNOS-077-03/04 | 真机部署 10.1.24 后修正 `no_proxy` 上游回环条目误报（`overridden`/`pendingRestart`）；空配置清除不创建空 `.env`；补回归断言与真机记录 | T04 | `outbound-proxy.spec.ts`、`outbound-proxy-routes.spec.ts`、真机复验 | 已完成（10.1.25 真机复验通过） |
 | PLAN-FNOS-077-T05 | FNOS-077-03 | 工具箱「npm 镜像管理」源列表最多显示三行、超出内部滚动；补静态回归断言 | T03 | `config-dialog.spec.ts`、全量插件测试、类型检查、构建、文档校验 | 已完成（10.1.24 真机核对通过） |
 
 ## 验证层次与环境
 
 - **包级（Vitest/Node）**：插件宿主路由、`.env` 托管块读写、纯校验函数、客户端静态契约与九语言键；共享包与网关回归。
 - **类型与构建**：`pnpm --filter @tnnevol/dsh-fnos exec tsc -p tsconfig.json --noEmit`、`pnpm --filter @tnnevol/dsh-fnos build`；如改动共享包则重建并回归 `@tnnevol/dsh-semi-ui`，网关回归并构建 `@tnnevol/fnos-gateway`。
-- **真实 NAS（10.1.24 已部署验证，10.1.25 复验待执行）**：10.1.24 已在真实 NAS 升级并通过应用中心界面核对菜单/tab 名称与 npm 镜像列表三行上限（180px，7 源内部滚动）；保存代理后重启，真机发现 `dsh-http-proxy` 追加的回环 `no_proxy` 条目被误判为继承覆盖/待重启，10.1.25 已修复比较逻辑。待部署 10.1.25 后复验：重启后 `pendingRestart=false`、`overridden` 不误报，保存代理时模型请求、插件安装与进程代理变量生效，`.env` 其它变量保留与清除清空后代理变量移除。
+- **真实 NAS（10.1.24 与 10.1.25 均已部署验证）**：10.1.24 经应用中心升级并核对菜单/tab 名称与 npm 镜像列表三行上限（180px，7 源内部滚动），保存代理/重启/清空接口通过；真机发现 `dsh-http-proxy` 追加的回环 `no_proxy` 条目被误判为继承覆盖/待重启，10.1.25 修复后复验：重启后 `pendingRestart=false`、`overridden=[]`，卡片回填保存值且不再显示待重启提示/重启按钮；清空保存并重启后配置为空、无残留（记录见 `docs/validation/FNOS-077-nas-release-10.1.24-2026-12-23.md` 与 `docs/validation/FNOS-077-nas-release-10.1.25-2026-12-23.md`）。未在真机实测真实外网代理连通性（模型请求/插件安装实际经代理出网）。
 - **上游事实依据**：`@deepseek-ai/dsh` 0.3.0-rc.2 的 `docs/user/guide/network-proxy.zh.md` 与 `dsh-app-boot` / `dsh-http-proxy` / `dsh-subprocess` 实现（`$DSH_HOME/.env` 层级、home 层允许代理变量、代理变量传播到子进程）。
 
 ## 风险与回滚
@@ -118,4 +118,4 @@ flowchart LR
 | --- | --- |
 | 2026-12-22 | 初始登记并完成 T01–T04：九语言更名、统一网关文案、出向代理契约/托管/路由/卡片/测试与文档；版本 10.1.23。 |
 | 2026-12-22 | T05：npm 镜像源列表最多三行、内部滚动（10.1.24）。 |
-| 2026-12-23 | 真机部署 10.1.24 并验证菜单/tab 与 npm 列表三行滚动；真机发现上游 `no_proxy` 追加回环条目导致误报待重启/继承覆盖，T06 修复比较逻辑并补测试，10.1.25 版本提交（本地 tag，未 push）。 |
+| 2026-12-23 | 真机部署 10.1.24 并验证菜单/tab 与 npm 列表三行滚动；真机发现上游 `no_proxy` 追加回环条目导致误报待重启/继承覆盖，T06 修复比较逻辑并补测试；10.1.25 版本提交并在真实 NAS 复验通过（保存/重启/回读/清空，`overridden: []`、`pendingRestart: false`），NAS 恢复无代理残留状态。 |

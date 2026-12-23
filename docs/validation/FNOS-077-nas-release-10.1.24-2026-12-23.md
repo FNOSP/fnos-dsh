@@ -35,4 +35,4 @@ status: partial
 
 - 验证用测试代理配置已通过 `PUT /app/fn-deepseek-harness/plugins/dsh-fnos/outbound-proxy` 清空并重启 DSH Web，重启后 GET 返回 `{"available":true,"config":{"proxyUrl":"","noProxy":[]},"overridden":[],"pendingRestart":false}`，NAS 上不残留 `127.0.0.1:7890` 测试配置。
 - 未执行：真实外网代理出网（模型请求/插件安装实际经代理连通）、DSH Desktop、非中文浏览器界面；待 10.1.25 部署后复验 `no_proxy` 误报修复与实际代理连通性。
-- 本记录 `status: partial`：10.1.24 的菜单/列表/卡片/读写/重启通过，等待 10.1.25 真机复验后再更新。
+- 本记录 `status: partial`：10.1.24 的菜单/列表/卡片/读写/重启通过。后续已在同一 NAS 升级到 10.1.25 并复验 `no_proxy` 误报修复，结论见 [`FNOS-077-nas-release-10.1.25-2026-12-23`](/validation/FNOS-077-nas-release-10.1.25-2026-12-23)。
