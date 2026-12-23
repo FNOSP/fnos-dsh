@@ -6,7 +6,7 @@ requirement: /requirements/FNOS-077-fnos-settings-toolbox-rename-outbound-proxy
 plan: /plans/PLAN-FNOS-077-fnos-settings-toolbox-rename-outbound-proxy
 status: in-progress
 owner: tnnevol
-targetVersion: 10.1.24
+targetVersion: 10.1.25
 lastVerified: 2026-12-22
 verifiedAt: 2026-12-22
 ---
@@ -45,13 +45,14 @@ verifiedAt: 2026-12-22
 | TC-077-08 | 03/04 | 路由保存/读取/非法输入不写盘 | 临时 DSH Home | GET 空配置 → PUT 合法 → GET → PUT 非法 → PUT 空；检查文件内容与响应 | 空配置返回空；保存返回新配置；非法返回 400 且文件不变；清空移除托管块；响应不回传其它 `.env` 内容 | P0 | 通过 | `outbound-proxy-routes.spec.ts`：GET 空配置 → PUT 合法 → GET → PUT 非法 400 不写盘 → PUT 空清除；响应不含 `.env` 其它内容；超大请求体 413；读写失败 500 且日志不含代理凭据 |
 | TC-077-09 | 04 | 继承环境代理变量提示 | 进程环境含 `HTTP_PROXY` 等 | GET 快照；核对是否回传值 | `overridden` 列出冲突变量名且快照不含代理变量值；无环境变量时为空数组；`pendingRestart` 在保存未重启时为 true、重启生效后为 false | P1 | 通过 | `outbound-proxy.spec.ts` 与 `outbound-proxy-routes.spec.ts`：快照 `overridden` 只返回冲突变量名（`HTTP_PROXY`/`ALL_PROXY`/`NO_PROXY` 等），不含变量值；`pendingRestart` 在保存未重启时为 true、重启后环境变量与保存值一致为 false |
 | TC-077-10 | 03 | 高级设置卡片与重启入口 | `OutboundProxyCard.tsx`、`GatewayProxyCard.tsx`、客户端服务 | 静态断言卡片位于 `toolbox` tab 的 `PluginIndexPanel` 之后；客户端 GET/PUT 同源路由；保存成功/失败 Toast；重启按钮调用 `restartFnosWeb`；九语言新键齐全 | 卡片位于「高级设置」内；无硬编码颜色与奇数字号；保存后提示重启并可触发重启；错误有可读提示 | P1 | 通过 | `tests/client/outbound-proxy.spec.ts`（11 条）：卡片位置、共享 Semi 组件与 `ToolboxSection`、无硬编码颜色/奇数字号、保存成功/失败 Toast、重启按钮调用 `restartFnosWeb`、Ctrl/⌘+S、继承环境提示、九语言键齐全 |
-| TC-077-11 | 全部 | 回归、类型检查、构建与文档校验 | 工作区 | 运行插件测试、共享包测试、网关测试、类型检查、构建、`check --sdd`、`check --i18n`、`git diff --check` | 全部通过；版本推进到 10.1.24；tag 仅本地不推送 | P0 | 通过（本轮未部署、未 push） | `pnpm --filter @tnnevol/dsh-fnos test` 78 文件 1175 条通过；`@tnnevol/dsh-semi-ui` 5 文件 21 条通过；`@tnnevol/fnos-gateway` 37 文件 269 条通过；`tsc --noEmit` 通过；插件 `build` 通过；`check --sdd`、`check --i18n`、`git diff --check` 通过；版本提交推进到 10.1.24（版本提交另见版本记录） |
-| TC-077-12 | 03 | 真实 NAS 验收 | 真实 fnOS NAS，统一部署 10.1.24 后 | 升级应用；打开飞牛设置核对菜单/tab 与统一网关文案；保存代理并重启；检查模型请求、插件安装日志、进程代理变量；清空保存并重启 | 菜单/tab 名称正确；重启后代理生效、模型请求与插件安装经代理；清理后代理变量移除且 `.env` 其它内容保留 | P0 | 未执行 | 等待用户统一部署 10.1.24 后在真实 fnOS NAS 上验收：菜单/tab 文案、保存代理并重启后模型请求/插件安装走代理、`.env` 其它变量保留、清空保存并重启后代理变量移除 |
+| TC-077-11 | 全部 | 回归、类型检查、构建与文档校验 | 工作区 | 运行插件测试、共享包测试、网关测试、类型检查、构建、`check --sdd`、`check --i18n`、`git diff --check` | 全部通过；版本推进到 10.1.25；tag 仅本地不推送 | P0 | 通过（本轮未部署、未 push） | `pnpm --filter @tnnevol/dsh-fnos test` 78 文件 1175 条通过；`@tnnevol/dsh-semi-ui` 5 文件 21 条通过；`@tnnevol/fnos-gateway` 37 文件 269 条通过；`tsc --noEmit` 通过；插件 `build` 通过；`check --sdd`、`check --i18n`、`git diff --check` 通过；版本提交推进到 10.1.25（版本提交另见版本记录） |
+| TC-077-12 | 03 | 真实 NAS 验收 | 真实 fnOS NAS，统一部署 10.1.24 后 | 升级应用；打开飞牛设置核对菜单/tab 与统一网关文案；保存代理并重启；检查模型请求、插件安装日志、进程代理变量；清空保存并重启 | 菜单/tab 名称正确；重启后代理生效、模型请求与插件安装经代理；清理后代理变量移除且 `.env` 其它内容保留 | P0 | 部分通过（10.1.24 真机已升级验证界面/列表/读写/重启；10.1.25 复验修复） | 10.1.24 经应用中心「手动安装 → 从电脑上传」从 10.1.23 升级到 10.1.24（产物 1,528,417 字节，SHA-256 `11b3d2f7…`），`@tnnevol/dsh-fnos` 10.1.24 加载；左侧菜单「工具箱」、页签「高级设置/插件管理/统一网关」、`.dsh-fnos-mirror-list` 7 源 180px 三行内部滚动（scrollTop 0→248）；保存 `http://127.0.0.1:7890` 与绕过列表后 GET `pendingRestart:true`、Toast/提示/重启按钮出现，点重启 202 后新实例恢复且配置持久化。真机发现卸载后 `overridden:["no_proxy"], pendingRestart:true` 误报（上游追加回环条目），已在 10.1.25 修复，待真机复验；真实外网经代理连通待复验 |
 | TC-077-13 | 03 | npm 镜像源列表最多三行，超出内部滚动 | `NpmMirrorCard.tsx`、`styles/index.scss` | 静态检查 `.dsh-fnos-mirror-list` 与 `.dsh-fnos-mirror-item` 规则 | 列表容器 `max-height` 为 3 行行高 + 2 个间隙且 `overflow-y: auto`；列表项固定行高、不随 flex 压缩；下方卡片不被大量源顶远 | P1 | 通过 | `config-dialog.spec.ts` 新增断言通过；插件 78 文件 1175 条通过 |
+| TC-077-14 | 04 | 上游追加回环 `no_proxy` 不误报待重启/继承覆盖 | `outbound-proxy-env.ts`、上游 `dsh-http-proxy` 行为 | 进程环境 `no_proxy` 含保存值 + `localhost,127.0.0.1,::1,[::1]`；大小写或顺序不同；额外用户条目；空配置清除 | `outboundProxyPendingRestart` 返回 false（回环条目被剔除、按集合比较）；`overriddenOutboundProxyEnv` 不回环误报；用户额外条目或代理地址不同仍报告（同时列出 `no_proxy`/`NO_PROXY` 两套变量）；空配置清除不创建空 `.env` | P1 | 通过 | `tests/host/outbound-proxy.spec.ts` 新增回环/集合比较/空配置断言；插件全量 78 文件 1175 条通过，类型检查与 ESLint 通过 |
 
 ## 结论
 
-包级验证通过：TC-077-01 至 TC-077-11、TC-077-13 已完成（插件 78 文件 1175 条、共享包 5 文件 21 条、网关 37 文件 269 条、类型检查、插件构建与文档/i18n 校验）；版本提交推进到 10.1.24，tag 仅本地、未 push、未部署。TC-077-12 真实 fnOS NAS 验收等待用户统一部署后执行并回填结论。
+包级验证通过：TC-077-01 至 TC-077-11、TC-077-13 已完成（插件 78 文件 1175 条、共享包 5 文件 21 条、网关 37 文件 269 条、类型检查、插件构建与文档/i18n 校验）；版本提交推进到 10.1.24 并已部署真实 NAS。真机部署 10.1.24 通过菜单/页签、npm 源列表三行滚动、出向代理保存/重启/清除接口验证，并发现上游回环 `no_proxy` 条目被误报为待重启/继承覆盖；10.1.25 修复比较逻辑、空配置清除不创建空 `.env` 并补 TC-077-14（包级通过），待部署 10.1.25 真机复验后更新 TC-077-12 结论。
 
 ## 变更记录
 
@@ -60,3 +61,4 @@ verifiedAt: 2026-12-22
 | 2026-12-22 | 初始登记 12 条用例：菜单/tab 更名、统一网关文案、`.env` 托管块读写与清除、继承环境提示、URL/绕过校验、路由鉴权/同源边界、卡片位置与重启入口、回归/构建与真实 NAS 验收。 |
 | 2026-12-22 | 包级回归完成：实现九语言更名/统一网关文案、出向代理契约/托管 `.env` 模块/宿主同源路由/客户端/卡片；TC-077-01~11 通过（插件 78 文件 1174 条、共享包 5 文件 21 条、网关 37 文件 269 条、类型检查与构建通过），TC-077-12 真实 NAS 待统一部署；快照字段按实现更新为 `overridden`/`pendingRestart`。 |
 | 2026-12-22 | 跟进修复（10.1.24）：npm 镜像源列表最多显示三行、超出内部滚动；新增 TC-077-13 与 `config-dialog.spec.ts` 静态断言（插件 1175 条通过），同步应用九语言 changelog 与版本记录。 |
+| 2026-12-23 | 真机部署 10.1.24 并验证：菜单/tab 更名、npm 镜像源列表三行内部滚动、出向代理卡片读写与重启/清除；真机发现上游 `dsh-http-proxy` 启动时把回环条目追加进 `no_proxy`/`NO_PROXY`，原比较逻辑重启后误报 `overridden:["no_proxy"]`/`pendingRestart:true`；10.1.25 修复为剔除回环条目并按集合比较（同时报告两套大小写变量名），空配置清除不创建空 `.env`，新增 TC-077-14 与 `outbound-proxy.spec.ts` 断言（插件 1175 条通过），真实 NAS 记录见 `docs/validation/FNOS-077-nas-release-10.1.24-2026-12-23.md`。 |

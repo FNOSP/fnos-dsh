@@ -192,6 +192,45 @@ function effectiveEnvValue(env: NodeJS.ProcessEnv, lower: string, upper: string)
 }
 
 /**
+ * 上游会把 `no_proxy` 与 `NO_PROXY` 同时写成同一个值（`applyPolicyEnv`），且
+ * `.env` 里只保存小写 `no_proxy`。比较「是否已采用」时看小写优先的生效值即可；
+ * 但判断「是否有继承环境覆盖」时，两套大小写只要任一值与保存值不同都应列出，
+ * 让用户能看到是哪一个变量名。因此这里单独收集 `no_proxy`/`NO_PROXY`。
+ */
+function effectiveNoProxyNames(env: NodeJS.ProcessEnv): string[] {
+  const names: string[] = []
+  for (const name of ['no_proxy', 'NO_PROXY']) {
+    const value = env[name]?.trim()
+    if (value !== undefined && value !== '') names.push(name)
+  }
+  return names
+}
+
+/**
+ * 上游 `dsh-http-proxy` 启动时会把这组回环条目并入 `no_proxy` 再写回进程环境
+ * （`LOOPBACK_NO_PROXY`），并保留用户原有条目与顺序。它们只表示本机回环直连，
+ * 比较保存值与环境值时必须先剔除，否则重启后会被误判为「配置未生效」或
+ * 「继承环境覆盖」。
+ */
+const UPSTREAM_LOOPBACK_NO_PROXY = new Set(['localhost', '127.0.0.1', '::1', '[::1]'])
+
+/** 归一化绕过列表：去空、转小写、丢弃上游自动并入的回环条目、按集合比较。 */
+function normalizedBypassList(value: string | undefined): string[] {
+  if (value === undefined) return []
+  const entries = noProxyListFromText(value)
+    .map(entry => entry.toLowerCase())
+    .filter(entry => !UPSTREAM_LOOPBACK_NO_PROXY.has(entry))
+  return [...new Set(entries)].sort()
+}
+
+/** 比较两份绕过列表：忽略上游自动并入的回环条目、大小写与顺序差异。 */
+function sameBypassList(left: string | undefined, right: string | undefined): boolean {
+  const a = normalizedBypassList(left)
+  const b = normalizedBypassList(right)
+  return a.length === b.length && a.every((entry, index) => entry === b[index])
+}
+
+/**
  * 找出当前进程环境与托管配置不同的代理变量名（不回传值）。
  *
  * 重启后 DSH 会把 `.env` 的值 materialize 进 `process.env`，此时同名变量与托管
@@ -212,9 +251,9 @@ export function overriddenOutboundProxyEnv(env: NodeJS.ProcessEnv, config: Outbo
   // `ALL_PROXY` 不是我们管理的键：托管配置为空时它会作为两种协议的兜底把流量
   // 带走；托管配置非空时 `http_proxy`/`https_proxy` 优先于它，无需警告。
   if (all !== undefined && desired === '') overridden.push(all.name)
-  const no = effectiveEnvValue(env, 'no_proxy', 'NO_PROXY')
-  const desiredNo = config.noProxy.join(',').toLowerCase()
-  if (no !== undefined && no.value.toLowerCase() !== desiredNo) overridden.push(no.name)
+  for (const name of effectiveNoProxyNames(env)) {
+    if (!sameBypassList(env[name], config.noProxy.join(','))) overridden.push(name)
+  }
   return [...new Set(overridden)]
 }
 
@@ -231,12 +270,16 @@ export async function writeOutboundProxyConfig(file: string, config: OutboundPro
   const previous = writeQueues.get(file) ?? Promise.resolve()
   const queued = previous.catch(() => undefined).then(async () => {
     let existing = ''
+    let existed = true
     try {
       existing = await readFile(file, 'utf8')
     } catch (error) {
       if ((error as NodeJS.ErrnoException | null)?.code !== 'ENOENT') throw error
+      existed = false
     }
     const next = mergeOutboundProxyEnv(existing, config)
+    // 文件本来就不存在且清除后仍为空：不为了「清除」创建一份空 `.env`。
+    if (!existed && next === '') return
     await mkdir(dirname(file), { recursive: true, mode: 0o700 })
     temporaryCounter += 1
     const temporary = `${file}.${process.pid}.${temporaryCounter}.tmp`
@@ -273,8 +316,5 @@ export function outboundProxyPendingRestart(env: NodeJS.ProcessEnv, config: Outb
   const https = effectiveEnvValue(env, 'https_proxy', 'HTTPS_PROXY')
   if (http?.value !== desired || https?.value !== desired) return true
   const no = effectiveEnvValue(env, 'no_proxy', 'NO_PROXY')
-  const current = no === undefined ? [] : noProxyListFromText(no.value).map(entry => entry.toLowerCase())
-  const saved = config.noProxy.map(entry => entry.toLowerCase())
-  if (current.length !== saved.length) return true
-  return current.some((entry, index) => entry !== saved[index])
+  return !sameBypassList(no?.value, config.noProxy.join(','))
 }

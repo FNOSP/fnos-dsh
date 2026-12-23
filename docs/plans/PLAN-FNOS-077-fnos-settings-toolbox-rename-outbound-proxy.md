@@ -1,12 +1,12 @@
 ---
 id: PLAN-FNOS-077
 title: PLAN-FNOS-077 飞牛设置菜单更名与高级设置新增出向反向代理
-description: 九语言同步飞牛设置菜单与 tab 更名及统一网关文案；新增出向代理契约、宿主 `.env` 托管读写与同源路由、客户端与高级设置卡片；保存后提示重启 DSH Web 并复用既有重启路由；补包级/静态契约测试，更新文档、应用说明与 i18n 变更日志，版本推进到 10.1.24。
+description: 九语言同步飞牛设置菜单与 tab 更名及统一网关文案；新增出向代理契约、宿主 `.env` 托管读写与同源路由、客户端与高级设置卡片；保存后提示重启 DSH Web 并复用既有重启路由；补包级/静态契约测试，更新文档、应用说明与 i18n 变更日志，版本推进到 10.1.25。
 requirement: /requirements/FNOS-077-fnos-settings-toolbox-rename-outbound-proxy
 status: in-progress
 owner: tnnevol
 planDate: 2026-12-22
-targetVersion: 10.1.24
+targetVersion: 10.1.25
 lastVerified: 2026-12-22
 ---
 
@@ -17,7 +17,7 @@ lastVerified: 2026-12-22
 | 计划编号 | PLAN-FNOS-077 |
 | 计划日期 | 2026-12-22 |
 | 对应需求 | [FNOS-077](/requirements/FNOS-077-fnos-settings-toolbox-rename-outbound-proxy) |
-| 计划状态 | 实施中（包级实现、验证与版本推进 10.1.24 完成；真实 NAS 待统一部署后验收） |
+| 计划状态 | 实施中（10.1.24 真机部署并发现 no_proxy 回环误报；10.1.25 修复与包级回归完成，待真机复验） |
 
 ## 计划目标
 
@@ -58,7 +58,7 @@ lastVerified: 2026-12-22
 - 新增 `tests/host/outbound-proxy.spec.ts`（托管块读写、保留其它行、清除、校验、继承环境检测）、`tests/host/outbound-proxy-routes.spec.ts`（鉴权默认、同源、GET/PUT、400/405、文件权限与原子写入、不写入非法输入）、`tests/client/outbound-proxy.spec.ts`（卡片位置、客户端调用、九语言键、无硬编码颜色/奇数字号）。
 - 更新 `tests/client/config-dialog.spec.ts`、`detail-section-ui.spec.ts` 等既有断言。
 - 更新 `docs/requirements|plans|tests/index.md`、`docs/.vitepress/config.mts` 侧边栏、`docs/plugins/dsh-fnos.md`、`docs/apps/fn-deepseek-harness.md`、应用 `i18n/*` 的 `changelog`（同时恢复 zh-CN/en-US 缺失的 `[entry] title` 块，使九语言键集合与 `check --i18n` 一致）。
-- 流程：先功能提交，再 `pnpm run version -- patch --yes` 生成 10.1.24 版本提交（tag 仅本地，不 push、不部署）。
+- 流程：先功能提交，再 `pnpm run version -- patch --yes` 生成 10.1.25 版本提交（tag 仅本地，不 push、不部署）。
 
 ## 影响范围分析
 
@@ -91,14 +91,15 @@ flowchart LR
 | PLAN-FNOS-077-T01 | FNOS-077-01/02 | 九语言菜单、tab 与统一网关文案；注释与既有测试断言更新 | 需求登记 | `config-dialog`、`detail-section-ui`、`plugin-updates` 静态/单测 | 已完成 |
 | PLAN-FNOS-077-T02 | FNOS-077-03/04 | 出向代理契约、`.env` 托管读写模块、宿主路由与入口注册 | T01 | `outbound-proxy` 与 `outbound-proxy-routes` 单测、类型检查 | 已完成 |
 | PLAN-FNOS-077-T03 | FNOS-077-03/04 | 客户端服务、`OutboundProxyCard`、样式与高级设置内挂载 | T02 | 客户端静态/单测、类型检查、构建 | 已完成 |
-| PLAN-FNOS-077-T04 | 全部 | 文档、索引、侧边栏、插件/应用说明、i18n 变更日志；功能提交与版本提交 | T01–T03 | 全量测试、共享包/插件/网关构建、SDD/i18n 检查、`git diff --check`、版本 10.1.24 | 已完成（真机待验收） |
-| PLAN-FNOS-077-T05 | FNOS-077-03 | 工具箱「npm 镜像管理」源列表最多显示三行、超出内部滚动；补静态回归断言 | T03 | `config-dialog.spec.ts`、全量插件测试、类型检查、构建、文档校验 | 已完成（真机待验收） |
+| PLAN-FNOS-077-T04 | 全部 | 文档、索引、侧边栏、插件/应用说明、i18n 变更日志；功能提交与版本提交 | T01–T03 | 全量测试、共享包/插件/网关构建、SDD/i18n 检查、`git diff --check`、版本 10.1.25 | 已完成（真机待验收） |
+| PLAN-FNOS-077-T06 | FNOS-077-03/04 | 真机部署 10.1.24 后修正 `no_proxy` 上游回环条目误报（`overridden`/`pendingRestart`）；空配置清除不创建空 `.env`；补回归断言与真机记录 | T04 | `outbound-proxy.spec.ts`、`outbound-proxy-routes.spec.ts`、真机复验 | 已完成（10.1.25 待真机复验） |
+| PLAN-FNOS-077-T05 | FNOS-077-03 | 工具箱「npm 镜像管理」源列表最多显示三行、超出内部滚动；补静态回归断言 | T03 | `config-dialog.spec.ts`、全量插件测试、类型检查、构建、文档校验 | 已完成（10.1.24 真机核对通过） |
 
 ## 验证层次与环境
 
 - **包级（Vitest/Node）**：插件宿主路由、`.env` 托管块读写、纯校验函数、客户端静态契约与九语言键；共享包与网关回归。
 - **类型与构建**：`pnpm --filter @tnnevol/dsh-fnos exec tsc -p tsconfig.json --noEmit`、`pnpm --filter @tnnevol/dsh-fnos build`；如改动共享包则重建并回归 `@tnnevol/dsh-semi-ui`，网关回归并构建 `@tnnevol/fnos-gateway`。
-- **真实 NAS（未执行）**：升级到 10.1.24 后打开飞牛设置核对菜单/tab 名称、统一网关文案与 npm 镜像列表三行上限；在高级设置保存代理并重启，观察模型请求、插件安装与 `env | grep -i proxy` 代理变量生效，确认 `.env` 其它变量保留与清除后代理变量移除。需用户统一部署安排。
+- **真实 NAS（10.1.24 已部署验证，10.1.25 复验待执行）**：10.1.24 已在真实 NAS 升级并通过应用中心界面核对菜单/tab 名称与 npm 镜像列表三行上限（180px，7 源内部滚动）；保存代理后重启，真机发现 `dsh-http-proxy` 追加的回环 `no_proxy` 条目被误判为继承覆盖/待重启，10.1.25 已修复比较逻辑。待部署 10.1.25 后复验：重启后 `pendingRestart=false`、`overridden` 不误报，保存代理时模型请求、插件安装与进程代理变量生效，`.env` 其它变量保留与清除清空后代理变量移除。
 - **上游事实依据**：`@deepseek-ai/dsh` 0.3.0-rc.2 的 `docs/user/guide/network-proxy.zh.md` 与 `dsh-app-boot` / `dsh-http-proxy` / `dsh-subprocess` 实现（`$DSH_HOME/.env` 层级、home 层允许代理变量、代理变量传播到子进程）。
 
 ## 风险与回滚
@@ -106,6 +107,15 @@ flowchart LR
 - **重启前不生效**：写入 `.env` 后当前 DSH 进程不重读；界面明确提示需重启 DSH Web，并由用户点击重启按钮触发；重启中断期间页面按既有 PID 轮询逻辑处理。
 - **继承环境优先**：网关或 shell 继承的 `HTTP_PROXY` 等变量优先于 `.env`，界面提示来源；不擅自修改进程环境或网关配置。
 - **不支持的能力**：SOCKS 代理、`NO_PROXY` CIDR、PAC、TLS 拦截代理证书均由上游边界决定；界面校验拒绝并给出说明，不静默失败。
+- **上游回环 `no_proxy`**：`@deepseek-ai/dsh-http-proxy` 启动后会把 `localhost,127.0.0.1,::1,[::1]` 追加到 `no_proxy`/`NO_PROXY` 并写回进程环境；插件只读比较时先剔除这 4 项再做集合比较，不修改上游也不改写用户 `.env`。
 - **npm 镜像源列表三行上限**：行高固定 56px、间距 6px，容器 `max-height` 为 3 行 + 2 个间隙（180px）；行 `flex: 0 0 auto` 防止纵向压缩。用户自定义源数量超过 3 个时依靠内部滚动查看其余源，列表仍可切换任意源；只影响「高级设置」工具箱内该列表，不改 nrm 数据或切换接口。
 - **入口与路径**：卡片只在飞牛设置弹框的「高级设置」tab 展示（所有 DSH Web 环境都注册）；DSH Desktop 无此设置弹框，只能通过环境变量或手改 `.env` 配置。读写请求使用与其他插件宿主路由一致的绝对路径 `/plugins/dsh-fnos/outbound-proxy`（不受网关 `<base>` 影响，沿用登录态与同源校验）。
 - **凭据**：代理 URL 可能携带用户名密码；仅写入权限 `0600` 的 `.env`，不写日志、不在错误消息中回显；接口仅在已登录的同源管理界面返回保存值。撤销可清空代理地址保存（只移除托管块）或回退功能提交与版本提交。
+
+## 变更记录
+
+| 日期 | 变更 |
+| --- | --- |
+| 2026-12-22 | 初始登记并完成 T01–T04：九语言更名、统一网关文案、出向代理契约/托管/路由/卡片/测试与文档；版本 10.1.23。 |
+| 2026-12-22 | T05：npm 镜像源列表最多三行、内部滚动（10.1.24）。 |
+| 2026-12-23 | 真机部署 10.1.24 并验证菜单/tab 与 npm 列表三行滚动；真机发现上游 `no_proxy` 追加回环条目导致误报待重启/继承覆盖，T06 修复比较逻辑并补测试，10.1.25 版本提交（本地 tag，未 push）。 |

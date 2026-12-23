@@ -157,12 +157,15 @@ describe('FNOS-077 托管块与 .env 读写', () => {
     expect(home).not.toBe('')
   })
 
-  it('文件不存在时视为空配置；首次保存会创建，清空代理地址只移除托管块', async () => {
+  it('文件不存在时视为空配置；空配置保存不创建空文件，首次保存会创建，清空代理地址只移除托管块', async () => {
     const { home, envFile } = await tempDshHome()
     expect(await readOutboundProxyConfig(envFile)).toEqual({
       ok: true,
       config: { proxyUrl: '', noProxy: [] },
     })
+    // 清除请求对不存在的文件不产生副作用。
+    await writeOutboundProxyConfig(envFile, { proxyUrl: '', noProxy: [] })
+    await expect(stat(envFile)).rejects.toMatchObject({ code: 'ENOENT' })
     await writeOutboundProxyConfig(envFile, { proxyUrl: 'http://u:p@proxy.example.com:8080', noProxy: ['internal.local'] })
     expect((await stat(envFile)).mode & 0o777).toBe(0o600)
     expect((await stat(home)).mode & 0o777).toBe(0o700)
@@ -228,6 +231,18 @@ describe('FNOS-077 托管块与 .env 读写', () => {
       https_proxy: 'http://127.0.0.1:7890',
       no_proxy: 'other.local',
     } as NodeJS.ProcessEnv, config)).toBe(true)
+    // 绕过列表只有顺序或大小写差异、以及上游追加的回环条目，都不算未生效。
+    expect(outboundProxyPendingRestart({
+      http_proxy: 'http://127.0.0.1:7890',
+      https_proxy: 'http://127.0.0.1:7890',
+      NO_PROXY: 'internal.local,127.0.0.1,localhost',
+    } as NodeJS.ProcessEnv, config)).toBe(false)
+    // 用户自己额外写了别的绕过条目（不是上游追加的回环条目）→ 进程环境与保存值不同。
+    expect(outboundProxyPendingRestart({
+      http_proxy: 'http://127.0.0.1:7890',
+      https_proxy: 'http://127.0.0.1:7890',
+      no_proxy: 'internal.local,EXTRA.local',
+    } as NodeJS.ProcessEnv, config)).toBe(true)
   })
 
   it('继承环境提示只返回冲突变量名，不回传值；与托管配置相等的已生效值不算冲突', async () => {
@@ -238,6 +253,15 @@ describe('FNOS-077 托管块与 .env 读写', () => {
       https_proxy: 'http://127.0.0.1:7890',
       no_proxy: 'internal.local',
     } as NodeJS.ProcessEnv, config)).toEqual([])
+    // 上游 dsh-http-proxy 启动时会把回环条目并入 no_proxy 写回进程环境：
+    // 这些条目不算继承覆盖，也不应让界面误报需要重启。
+    const withLoopback = {
+      http_proxy: 'http://127.0.0.1:7890',
+      https_proxy: 'http://127.0.0.1:7890',
+      no_proxy: 'internal.local,localhost,127.0.0.1,::1,[::1]',
+    } as NodeJS.ProcessEnv
+    expect(overriddenOutboundProxyEnv(withLoopback, config)).toEqual([])
+    expect(outboundProxyPendingRestart(withLoopback, config)).toBe(false)
     // 继承环境提供不同的 HTTP_PROXY/NO_PROXY：列出变量名，不含值。
     const overridden = overriddenOutboundProxyEnv({
       HTTP_PROXY: 'http://inherited.example:3128',
