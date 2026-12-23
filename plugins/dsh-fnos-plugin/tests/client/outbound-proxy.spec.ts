@@ -11,10 +11,10 @@ import {
 } from '../../src/client/services/outbound-proxy-client.ts'
 
 /**
- * FNOS-077 「高级设置 → 出向反向代理」客户端与界面静态契约：
+ * FNOS-077 「高级设置 → 代理」客户端与界面静态契约：
  * - 同源 GET/PUT 路由、请求体形状与错误字段透传；
  * - 卡片位于 GatewayProxyCard 的 toolbox tab 末尾（PluginIndexPanel 之后）；
- * - 保存成功/失败 Toast、常驻重启提示与重启按钮、继承环境提示、Ctrl/⌘+S；
+ * - 保存即重启（保存与重启合并，卡片不再有独立重启按钮/待重启提示）、失败 Toast、继承环境提示、Ctrl/⌘+S；
  * - 九语言键集合齐全且英文/其它语言不出现 fnOS/飞牛，样式无硬编码颜色与奇数字号。
  */
 const read = (relative: string): string => readFileSync(new URL(relative, import.meta.url), 'utf8')
@@ -51,8 +51,6 @@ const OUTBOUND_KEYS = [
   'outboundProxyNoProxyHint',
   'outboundProxySaved',
   'outboundProxyCleared',
-  'outboundProxyRestartNeeded',
-  'outboundProxyRestartNow',
   'outboundProxyRestarting',
   'outboundProxyRestartFailed',
   'outboundProxyInheritedHint',
@@ -160,12 +158,17 @@ describe('FNOS-077 卡片位置与交互契约', () => {
     expect(CARD).toContain("import { DshButton, DshEmpty, DshInput, DshTextArea } from '@tnnevol/dsh-semi-ui'")
     expect(CARD).toContain('<ToolboxSection')
     expect(CARD).toContain('FnosEmptyIllustration')
-    for (const token of ['outboundProxyUrlLabel', 'outboundProxyNoProxyLabel', 'outboundProxyRestartNeeded', 'outboundProxyRestartNow', 'outboundProxyInheritedHint', 'outboundProxyInvalidUrl', 'outboundProxyInvalidNoProxy', 'outboundProxyRestartFailed']) {
+    for (const token of ['outboundProxyUrlLabel', 'outboundProxyNoProxyLabel', 'outboundProxyInheritedHint', 'outboundProxyInvalidUrl', 'outboundProxyInvalidNoProxy', 'outboundProxyRestartFailed', 'outboundProxyRestarting']) {
       expect(CARD, token).toContain(`t('${token}')`)
     }
     for (const token of ['notifySuccess', 'notifyFailure', 'restartFnosWeb', 'fetchOutboundProxy', 'saveOutboundProxy']) {
       expect(CARD, token).toContain(token)
     }
+    // 代理卡片不再有独立重启按钮或常驻待重启提示：保存成功即重启。
+    expect(CARD).not.toContain('outboundProxyRestartNow')
+    expect(CARD).not.toContain('outboundProxyRestartNeeded')
+    expect(CARD).not.toContain('DshButton\n              theme="light"')
+    expect(CARD).not.toContain('const restart = ')
     expect(CARD).toContain("event.key === 's' && (event.metaKey || event.ctrlKey)")
     expect(CARD).not.toMatch(/#[0-9a-fA-F]{3,8}\b/u)
     expect(CARD).not.toMatch(/\brgba?\(/u)
@@ -184,17 +187,36 @@ describe('FNOS-077 卡片位置与交互契约', () => {
     }
   })
 
-  it('卡片保存流程不自动重启：成功后显示重启提示与手动重启按钮，重启失败有 Toast', () => {
+  it('卡片保存即重启：保存成功同一次动作调用 restartFnosWeb，重启失败有 Toast，无独立重启按钮', () => {
     const saveBody = CARD.slice(CARD.indexOf('const save = '), CARD.indexOf('const discard = '))
     expect(saveBody).toContain('apply(next)')
-    expect(saveBody).toContain("setSavedState(cleared ? 'cleared' : 'saved')")
+    expect(saveBody).toContain('await saveOutboundProxy(proxyUrl, noProxy)')
+    expect(saveBody).toContain('await restartFnosWeb()')
     expect(saveBody).toContain('notifySuccess')
-    expect(saveBody).not.toContain('restartFnosWeb')
-    const restartBody = CARD.slice(CARD.indexOf('const restart = '), CARD.indexOf('const handleKeyDown = '))
-    expect(restartBody).toContain('await restartFnosWeb()')
-    expect(restartBody).toContain("notifyFailure(t('outboundProxyRestartFailed'))")
-    expect(CARD).toContain('const restartNeeded = savedState !== undefined || snapshot.pendingRestart')
-    expect(CARD).toContain("t(cleared ? 'outboundProxyCleared' : 'outboundProxySaved')")
+    expect(saveBody).toContain("notifyFailure(t('outboundProxyRestartFailed'))")
+    expect(saveBody).toContain("t(cleared ? 'outboundProxyCleared' : 'outboundProxySaved')")
+    expect(saveBody.indexOf('saveOutboundProxy')).toBeLessThan(saveBody.indexOf('restartFnosWeb'))
+    // 保存中按钮显示 loading，不再有独立的重启回调或按钮。
+    expect(CARD).not.toContain('const restart = ')
+    expect(CARD).not.toContain('const restartNeeded')
+    expect(CARD).toContain('loading={saving}')
+    expect(CARD).toContain("t('outboundProxyRestarting') : t('save')")
+    expect(CARD).not.toContain("action === 'restart'")
+  })
+
+  it('代理卡片中文标题为「代理」，保存/重启文案体现合并与立即生效', () => {
+    expect(zhCopy('outboundProxyTitle')).toBe('代理')
+    expect(enCopy('outboundProxyTitle')).toBe('Proxy')
+    for (const locale of ['de', 'es', 'fr', 'it', 'ja', 'ko', 'ru']) {
+      const text = read(`../../src/client/locales.${locale}.ts`)
+      expect(text, locale).toContain("outboundProxyTitle: '")
+      expect(text, locale).not.toContain('outboundProxyRestartNow')
+      expect(text, locale).not.toContain('outboundProxyRestartNeeded')
+    }
+    expect(zhCopy('outboundProxySaved')).toContain('已重启')
+    expect(zhCopy('outboundProxyCleared')).toContain('已重启')
+    expect(zhCopy('outboundProxyRestartFailed')).toContain('重启')
+    expect(enCopy('outboundProxySaved')).toContain('restarted')
   })
 })
 

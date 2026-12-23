@@ -10,7 +10,7 @@ import { FNOS_OUTBOUND_PROXY_ROUTE } from '../../src/contracts/outbound-proxy-co
 import { registerOutboundProxyRoutes, type OutboundProxyRouteOptions } from '../../src/host/outbound-proxy-routes.ts'
 
 /**
- * FNOS-077 出向反向代理宿主路由：
+ * FNOS-077 代理配置宿主路由：
  * - 默认要求 DSH 登录态（不显式放开 auth），处理器内校验同源；
  * - GET 返回当前托管配置与冲突的进程环境变量名（不回传值、不泄漏 .env 其它内容）；
  * - PUT 校验 http(s) URL 与绕过条目，写入 $DSH_HOME/.env 托管块并保留其它行；

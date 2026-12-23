@@ -1,12 +1,13 @@
 /**
- * 「高级设置 → 出向反向代理」的同源客户端（FNOS-077）。
+ * 「高级设置 → 代理」的同源客户端（FNOS-077）。
  *
  * 走宿主同源路由 `/plugins/dsh-fnos/outbound-proxy`：GET 读取当前托管配置与
  * 与当前进程环境冲突的代理变量名；PUT 保存代理地址与绕过列表。宿主把配置写进
  * `$DSH_HOME/.env` 的托管块，重启 DSH Web 后由上游启动读取并生效。
  *
- * 保存不自动重启：页面在成功后提示用户并给出「重启 DSH Web」按钮，复用既有
- * `restartFnosWeb()`（宿主 web-actions/restart + 新 PID 轮询）。
+ * 保存与重启在界面动作中合并：卡片保存成功即调用既有 `restartFnosWeb()`
+ * （宿主 web-actions/restart + 新 PID 轮询并重载页面）；本模块只负责同源读写，
+ * 不自行重启。
  *
  * @module dsh-fnos/client/outbound-proxy-client
  */

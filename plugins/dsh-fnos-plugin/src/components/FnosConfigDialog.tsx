@@ -113,7 +113,7 @@ export function FnosConfigDialog({ visible, onClose, t }: FnosConfigDialogProps)
             | 分组 | 数据来源 |
             | --- | --- |
             | 授权目录 | 插件宿主路由（读取当前授权/持久化列表）；管理按钮只在网关环境显示 |
-            | 工具箱 | npm 镜像/依赖修复/自定义索引、出向反向代理（宿主同源路由）、统一网关与插件管理 |
+            | 工具箱 | npm 镜像/依赖修复/自定义索引、代理（宿主同源路由）、统一网关与插件管理 |
             | Web 参数 | 网关环境走网关控制接口；直连 DSH Web 走插件宿主代理/只读快照 |
             | 运行 | 插件自己的 runtime-status 路由 |
             | 日志 | 插件自己的 runtime-logs 路由 |

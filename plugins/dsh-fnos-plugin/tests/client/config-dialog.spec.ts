@@ -307,7 +307,7 @@ describe('fnOS 配置弹框', () => {
     expect(npmAt).toBeGreaterThan(-1)
     expect(npmAt).toBeLessThan(repairAt)
     expect(repairAt).toBeLessThan(indexAt)
-    // FNOS-077：出向反向代理卡片放在高级设置末尾。
+    // FNOS-077：代理卡片放在高级设置末尾。
     expect(indexAt).toBeLessThan(outboundAt)
   })
 

@@ -1,14 +1,15 @@
 /**
- * 「高级设置 → 出向反向代理」卡片（FNOS-077）。
+ * 「高级设置 → 代理」卡片（FNOS-077）。
  *
  * 让模型请求、插件接口与插件安装子进程经代理出网：填写 HTTP(S) 代理地址与
  * 不走代理列表，保存后由宿主写入 `$DSH_HOME/.env` 的托管块（保留其它用户变量），
- * 重启 DSH Web 后上游启动读取并安装全局代理。
+ * 随后**立即重启 DSH Web**：上游启动时读取 `.env` 并安装全局代理。
  *
  * - 卡片位于「高级设置」tab（原工具箱）内，复用 `ToolboxSection` 外壳与共享
  *   Semi 组件；不使用物理值样式或硬编码颜色。
- * - 保存成功用 Toast 提示，并显示常驻提示说明需要重启才生效，提供重启按钮
- *   （复用 `restartFnosWeb()`）；重启中按钮只显示 loading。
+ * - 不再提供独立的重启按钮或待重启提示：保存与重启合并为同一动作，保存中
+ *   按钮显示 loading；保存成功即调用 `restartFnosWeb()`（复用既有宿主重启路由
+ *   与 PID 轮询并重载页面），重启失败以 Toast 提示手动重启。
  * - 继承环境已设置冲突的代理变量时提示环境变量优先；`ALL_PROXY` 等不由本功能
  *   管理的变量同样提示。
  *
@@ -41,9 +42,6 @@ export interface OutboundProxyCardProps {
   readonly t: Translate
 }
 
-/** 保存后的常驻状态：需要重启才生效。 */
-type SavedState = 'saved' | 'cleared'
-
 /**
  * 客户端预校验：与服务端使用同一组纯函数，先把错误字段转成可读提示；
  * 服务端仍独立完整校验，客户端校验不放宽任何规则。
@@ -59,7 +57,7 @@ function validateDraft(proxyUrl: string, noProxyText: string): readonly ('proxyU
 }
 
 /**
- * 出向反向代理卡片。
+ * 代理卡片。
  * @param props - 组合后的 props。
  * @param props.t - 翻译函数。
  * @returns 卡片元素。
@@ -72,10 +70,8 @@ export function OutboundProxyCard({ t }: OutboundProxyCardProps): React.ReactNod
   const [noProxy, setNoProxy] = useState('')
   const [loading, setLoading] = useState(true)
   const [loadFailed, setLoadFailed] = useState(false)
-  const [action, setAction] = useState<'save' | 'restart'>()
+  const [saving, setSaving] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<{ readonly url: boolean, readonly noProxy: boolean }>({ url: false, noProxy: false })
-  /** 最近一次保存是否成功等待重启；切到「放弃」或再次保存时清除。 */
-  const [savedState, setSavedState] = useState<SavedState>()
   const restartingRef = useRef(false)
 
   const apply = useCallback((next: OutboundProxySnapshot): void => {
@@ -95,7 +91,6 @@ export function OutboundProxyCard({ t }: OutboundProxyCardProps): React.ReactNod
       const next = await fetchOutboundProxy()
       apply(next)
       setLoadFailed(false)
-      setSavedState(undefined)
     } catch {
       setLoadFailed(true)
     } finally {
@@ -106,10 +101,10 @@ export function OutboundProxyCard({ t }: OutboundProxyCardProps): React.ReactNod
   useEffect(() => { void load() }, [load])
 
   const dirty = proxyUrl.trim() !== savedUrl || noProxyListFromText(noProxy).join(',') !== noProxyListFromText(savedNoProxy).join(',')
-  const busy = action !== undefined
+  const busy = saving
 
   const save = useCallback(async (): Promise<void> => {
-    if (busy || !dirty) return
+    if (busy || !dirty || restartingRef.current) return
     const fields = validateDraft(proxyUrl, noProxy)
     if (fields.length > 0) {
       setFieldErrors({ url: fields.includes('proxyUrl'), noProxy: fields.includes('noProxy') })
@@ -121,13 +116,22 @@ export function OutboundProxyCard({ t }: OutboundProxyCardProps): React.ReactNod
       return
     }
     setFieldErrors({ url: false, noProxy: false })
-    setAction('save')
+    setSaving(true)
     try {
       const next = await saveOutboundProxy(proxyUrl, noProxy)
       const cleared = next.config.proxyUrl === ''
       apply(next)
-      setSavedState(cleared ? 'cleared' : 'saved')
+      // 保存与重启合并：保存成功即触发重启，成功时页面由 restartFnosWeb 重载；
+      // 重启成功提示放在重载之后不可见，改为先提示已保存再等待重载/失败提示。
+      restartingRef.current = true
       notifySuccess(t(cleared ? 'outboundProxyCleared' : 'outboundProxySaved'))
+      try {
+        await restartFnosWeb()
+      } catch {
+        notifyFailure(t('outboundProxyRestartFailed'))
+      } finally {
+        restartingRef.current = false
+      }
     } catch (cause) {
       if (cause instanceof OutboundProxySaveError && cause.fields.length > 0) {
         setFieldErrors({ url: cause.fields.includes('proxyUrl'), noProxy: cause.fields.includes('noProxy') })
@@ -140,7 +144,7 @@ export function OutboundProxyCard({ t }: OutboundProxyCardProps): React.ReactNod
         notifyFailure(t('outboundProxyFailed'))
       }
     } finally {
-      setAction(undefined)
+      setSaving(false)
     }
   }, [apply, busy, dirty, noProxy, proxyUrl, t])
 
@@ -150,22 +154,6 @@ export function OutboundProxyCard({ t }: OutboundProxyCardProps): React.ReactNod
     setNoProxy(savedNoProxy)
     setFieldErrors({ url: false, noProxy: false })
   }, [busy, savedNoProxy, savedUrl])
-
-  /** 重启 DSH Web：复用 FNOS-076 的宿主重启路由与页面 PID 轮询。 */
-  const restart = useCallback(async (): Promise<void> => {
-    if (restartingRef.current) return
-    restartingRef.current = true
-    setAction('restart')
-    try {
-      // 内部轮询 runtime/info 直到新 PID 上线后重载页面；失败或超时抛错。
-      await restartFnosWeb()
-    } catch {
-      notifyFailure(t('outboundProxyRestartFailed'))
-    } finally {
-      restartingRef.current = false
-      setAction(undefined)
-    }
-  }, [t])
 
   const handleKeyDown = useCallback((event: React.KeyboardEvent<HTMLDivElement>): void => {
     if (event.key === 's' && (event.metaKey || event.ctrlKey)) {
@@ -200,8 +188,6 @@ export function OutboundProxyCard({ t }: OutboundProxyCardProps): React.ReactNod
   }
 
   const overridden = snapshot.overridden
-  // 刚保存（含清除）后提示重启；重新打开时若进程环境尚未采用已保存配置也提示。
-  const restartNeeded = savedState !== undefined || snapshot.pendingRestart
 
   return (
     <ToolboxSection
@@ -258,12 +244,6 @@ export function OutboundProxyCard({ t }: OutboundProxyCardProps): React.ReactNod
             : <p className="dsh-fnos-webconfig-hint">{t('outboundProxyNoProxyHint')}</p>}
         </div>
 
-        {restartNeeded ? (
-          <p className="dsh-fnos-outbound-restart-needed" role="note">
-            {t('outboundProxyRestartNeeded')}
-          </p>
-        ) : null}
-
         <div className="dsh-fnos-authorized-row dsh-fnos-authorized-row--end dsh-fnos-outbound-actions">
           <DshButton
             theme="borderless"
@@ -278,23 +258,12 @@ export function OutboundProxyCard({ t }: OutboundProxyCardProps): React.ReactNod
             theme="solid"
             type="primary"
             size="small"
-            loading={action === 'save'}
+            loading={saving}
             disabled={busy || !dirty}
             onClick={() => { void save() }}
           >
-            {t('save')}
+            {saving ? t('outboundProxyRestarting') : t('save')}
           </DshButton>
-          {restartNeeded ? (
-            <DshButton
-              theme="light"
-              type="primary"
-              size="small"
-              loading={action === 'restart'}
-              onClick={() => { void restart() }}
-            >
-              {action === 'restart' ? t('outboundProxyRestarting') : t('outboundProxyRestartNow')}
-            </DshButton>
-          ) : null}
         </div>
       </div>
     </ToolboxSection>

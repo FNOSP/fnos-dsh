@@ -1,5 +1,5 @@
 /**
- * 「高级设置 → 出向反向代理」的宿主同源路由（FNOS-077）。
+ * 「高级设置 → 代理」的宿主同源路由（FNOS-077）。
  *
  * - `GET /plugins/dsh-fnos/outbound-proxy`：返回当前托管配置与冲突的进程环境
  *   代理变量名（仅变量名，不回传值、不回传 `.env` 其它内容）。
@@ -76,7 +76,7 @@ function fieldErrorsMessage(fields: readonly OutboundProxyFieldError[]): string 
 }
 
 /**
- * 注册出向反向代理的同源读写路由（默认要求 DSH 登录态）。
+ * 注册代理配置的同源读写路由（默认要求 DSH 登录态）。
  * @param ctx - 宿主上下文，需要 webServer。
  * @param options - 测试注入。
  */
