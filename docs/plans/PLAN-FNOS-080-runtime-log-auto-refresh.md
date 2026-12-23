@@ -3,7 +3,7 @@ id: PLAN-FNOS-080
 title: PLAN-FNOS-080 运行日志自动刷新开关
 description: 在 RuntimeLogPanel 底部增加基于 DshSwitch 的自动刷新开关，以 autoRefresh 状态门控日志 SSE Effect 并在清理函数关闭连接；补齐九语言文案、样式、契约测试、应用变更日志与真实 NAS 验证。
 requirement: /requirements/FNOS-080-runtime-log-auto-refresh
-status: in-progress
+status: completed
 owner: tnnevol
 planDate: 2026-12-23
 targetVersion: 10.1.30
@@ -17,7 +17,7 @@ lastVerified: 2026-12-23
 | 计划编号 | PLAN-FNOS-080 |
 | 计划日期 | 2026-12-23 |
 | 对应需求 | [FNOS-080 运行日志自动刷新开关](/requirements/FNOS-080-runtime-log-auto-refresh) |
-| 计划状态 | 实施中（代码与文档完成后进行包级验证、10.1.30 发布与真实 NAS Chrome 验收） |
+| 计划状态 | 已完成（包级验证、10.1.30 发布、真实 NAS 应用中心升级与 Chrome 验收均完成） |
 | 目标版本 | 10.1.30（patch，版本提交单独生成） |
 
 ## 计划目标
@@ -100,14 +100,15 @@ sequenceDiagram
 
 | 任务 | 对应功能 | 内容 | 验证 | 状态 |
 | --- | --- | --- | --- | --- |
-| PLAN-FNOS-080-T01 | FNOS-080-01/02 | 在 `RuntimeLogPanel` 增加 `autoRefresh`、开关处理、Effect 门控与暂停态渲染 | 类型检查与源码契约测试 | 待执行 |
-| PLAN-FNOS-080-T02 | FNOS-080-03 | 补齐九语言开关/暂停说明、底部页脚样式与共享 Switch 的可访问名称 | 九语言与样式契约、类型检查 | 待执行 |
-| PLAN-FNOS-080-T03 | FNOS-080-01/02/03 | 新增 `log-auto-refresh.spec.ts` 并同步既有日志契约；写九语言应用 changelog 与插件说明 | 插件测试、`check --sdd`、`check --i18n`、文档构建、差异检查 | 待执行 |
-| PLAN-FNOS-080-T04 | FNOS-080-03 | 功能提交、独立 `patch` 版本提交 10.1.30、构建 x86 FPK 并记录产物 | `git log`、`git status`、构建产物大小与 SHA-256 | 待执行 |
-| PLAN-FNOS-080-T05 | FNOS-080-03 | 真实 NAS 应用中心升级 10.1.30，Chrome 验证自动刷新开关及 10.1.29 遗留修复复验，回填文档 | Chrome 观察与新增验收记录，`check --sdd` | 待执行 |
+| PLAN-FNOS-080-T01 | FNOS-080-01/02 | 在 `RuntimeLogPanel` 增加 `autoRefresh`、开关处理、Effect 门控与暂停态渲染 | 类型检查与源码契约测试 | 已完成 |
+| PLAN-FNOS-080-T02 | FNOS-080-03 | 补齐九语言开关/暂停说明、底部页脚样式与共享 Switch 的可访问名称 | 九语言与样式契约、类型检查 | 已完成 |
+| PLAN-FNOS-080-T03 | FNOS-080-01/02/03 | 新增 `log-auto-refresh.spec.ts` 并同步既有日志契约；写九语言应用 changelog 与插件说明 | 插件测试、`check --sdd`、`check --i18n`、文档构建、差异检查 | 已完成 |
+| PLAN-FNOS-080-T04 | FNOS-080-03 | 功能提交、独立 `patch` 版本提交 10.1.30、构建 x86 FPK 并记录产物 | `git log`、`git status`、构建产物大小与 SHA-256 | 已完成 |
+| PLAN-FNOS-080-T05 | FNOS-080-03 | 真实 NAS 应用中心升级 10.1.30，Chrome 验证自动刷新开关及 10.1.29 遗留修复复验，回填文档 | Chrome 观察与新增验收记录，`check --sdd` | 已完成 |
 
 ## 变更记录
 
 | 日期 | 变更 |
 | --- | --- |
 | 2026-12-23 | 初始登记并设计：日志页底部「自动刷新」开关默认开启；关闭时清理函数断开日志 SSE、保留当前日志并在暂停期间阻止重连；开启按当前级别/搜索/条数重连；同步九语言与测试计划，目标版本 10.1.30。 |
+| 2026-12-23 | T01–T05 完成：实现底部 `DshSwitch`（默认 `autoRefresh=true`）和九语言/暂停说明/页脚样式/契约测试；插件 typecheck 通过、81 文件 1200 条测试、SDD/i18n、文档构建、差异检查通过；功能提交 `a5a7f960`、版本提交 `ae0d988d`（10.1.30，tag 仅本地），x86 FPK 1,539,575 字节 SHA-256 `0ee2174a…`。经应用中心升级真实 NAS，Chrome 实测开关默认态/关闭断开 SSE 保留记录/暂停改筛选不联网/开启先骨架并按当前筛选重连恢复实时更新均通过，同时复核 10.1.29 四项遗留修复在 10.1.30 真机通过，证据见 `docs/validation/FNOS-080-nas-release-10.1.30-2026-12-23.md`。 |
