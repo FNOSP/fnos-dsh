@@ -66,7 +66,7 @@ verifiedAt: 2026-12-24
 - **鉴权隔离与占位符展开**：在隔离 `HOME` 的临时配置下，`pnpm config get registry` 返回测试配置中的 `https://example.invalid/`，`pnpm config list` 显示 token 为 `(protected)`，使用故意无效 token 的 `pnpm whoami --registry https://registry.npmjs.org/` 返回 `ERR_PNPM_WHOAMI_FAILED`（401）且退出码 1，未回退到开发环境原有有效登录。另用本地回环 HTTP mock registry 收到 pnpm 请求 `/pnpm` 且 `Authorization` 为 `Bearer <mock-secret-123>`，确认 `.npmrc` 里的 `${MOCK_AUTH_TOKEN}` 在运行时从环境变量展开；仅使用模拟值，没有向 npm 发起 whoami。
 - **GitHub secret**：`gh secret list --repo FNOSP/fnos-dsh` 已确认存在 `NPM_TOKEN`（及既有的其它 secret），未读取值、未在日志或文档写入凭据。
 - **仓库门禁与构建**：`git diff --check` 通过；`pnpm run check -- --all` 退出码 0，输出 `SDD docs check passed: 81 requirement document(s), 81 plan document(s), 70 test document(s)`、`i18n check passed: 9 locale(s) × 22 key(s), 6 plugin(s)`、Turbo `28 successful, 28 total`；VitePress `build complete in 43.92s`。完整检查过程中先发现并修复文档 Vue 插值 SSR 错误（BUG-03）。改动文件 ESLint 0 错误（BUG-04 修复后）。执行 CI 同款 `pnpm exec turbo run build --filter='./plugins/*...' --filter @tnnevol/fnos-dsh-cli` 退出码 0、`11 successful, 11 total`（全缓存）。本地回环 mock 与无效 token 验证未执行任何 npm 发布。
-- **收尾门禁与版本**：功能改动提交与独立 `chore: release v10.2.1` 版本提交按仓库规则在本地生成，不推送；实际提交哈希与本地 tag 在提交完成后记录。截至当前未推送、未触发 Actions、未实际发布 npm；真实 CI 验收仍待用户授权。
+- **收尾门禁与版本**：功能改动提交 `ee476745`（`feat(ci): v* Tag 发布自动推送 npm 插件`），随后独立版本提交 `chore: release v10.2.1`（当前 HEAD），本地 tag `v10.2.1` 指向该版本提交；pre-commit 的 catalog-drift 与 staged-lint、commit-msg 的 commitlint 全部通过，版本同步 7 个插件、清单、manifest 与文档到 10.2.1。提交与 tag 均未推送；未触发 Actions、未实际发布 npm；真实 CI 验收仍待用户授权。
 
 ## Bug 记录
 
@@ -74,8 +74,9 @@ verifiedAt: 2026-12-24
 | --- | --- | --- | --- | --- |
 | BUG-01 | 原 Commander action 用属性名 `skipMarketIndex` 拼出 `--skipMarketIndex`，而 `runPublish` 只认 `--skip-market-index`，导致该选项被静默忽略 | 中 | 已修复 | 抽出 `publishArgs` 显式还原 kebab-case 选项，TC-083-11 覆盖；同时新增 `--skip-existing` 正确还原 |
 | BUG-02 | 首轮 `release-workflow.spec.ts` 用裸字符串 `indexOf('pnpm run publish')` 检查顺序，误命中 `publish-npm` 任务上方注释中的同名字符串导致 1 条测试失败（29 条中 28 通过） | 低（测试缺陷） | 已修复 | 改为按 `- name: <步骤名>` 定位各 step 再比较顺序；重跑 5 文件 29 条通过 |
-| BUG-03 | 新增 SDD 文档中的 GitHub Actions `${{ ... }}` 被 VitePress 当作 Vue 插值求值，首轮文档构建出现 3 个 SSR `TypeError` 页面 | 低（文档构建缺陷） | 已修复 | 改用仓内既有 `<code v-pre>...</code>` 写法；`pnpm run build -- --docs` 重建成功（18.77s），`check -- --all` 文档任务通过 |
+| BUG-03 | 新增 SDD 文档中的 GitHub Actions <code v-pre>${{ ... }}</code> 被 VitePress 当作 Vue 插值求值，首轮文档构建出现 3 个 SSR `TypeError` 页面 | 低（文档构建缺陷） | 已修复 | 改用仓内既有 `<code v-pre>...</code>` 写法；`pnpm run build -- --docs` 重建成功（18.77s），`check -- --all` 文档任务通过；后续回填测试结论时该行内代码再次引入原始插值并在版本提交后检查触发 BUG-05，已改用同样转义 |
 | BUG-04 | 新增工作流契约测试触发 ESLint `no-regex-spaces` 与 `no-template-curly-in-string` 共 5 处错误 | 低（测试代码风格） | 已修复 | 正则改为显式 `{2}`、字面量字符串避免模板插值告警；改动文件 ESLint 退出码 0，重跑定向测试通过 |
+| BUG-05 | 回填测试结论时再次写入未转义 Vue 插值，提交后 `check --all` 的文档任务构建失败（`tests/FNOS-083-ci-publish-npm-plugins.md` 解析 JavaScript expression 报错），其余 28 任务成功 | 低（文档构建缺陷） | 已修复 | BUG-03 与 BUG-05 行内示例均改为 <code v-pre>${{ ... }}</code>；重新执行完整 `pnpm run check -- --all` 与文档构建验证 |
 
 ## 最终结论
 
