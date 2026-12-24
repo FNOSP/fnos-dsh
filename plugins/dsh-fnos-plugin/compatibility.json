@@ -4,9 +4,10 @@
     "node": "^24.22.3 || >=26.13.1"
   },
   "dshPluginApi": {
-    "version": "0.3.0-rc.2",
+    "version": "0.3.0-rc.5",
     "packages": [
       "@deepseek-ai/dsh-api-remotes",
+      "@deepseek-ai/dsh-api-session-controller",
       "@deepseek-ai/dsh-app-boot",
       "@deepseek-ai/dsh-client-locale",
       "@deepseek-ai/dsh-client-shortcuts",

@@ -128,5 +128,6 @@ flowchart TD
 
 | PLAN-FNOS-082 | [通用飞牛 FPK 开发调试预设](/plans/PLAN-FNOS-082-fnos-fpk-preset) | 本地实现与声明加载通过，待界面/真实 NAS 使用验证（独立可选预设、通用技能、profile 本地安装） |
 | PLAN-FNOS-083 | [v* Tag 自动发布 npm 插件](/plans/PLAN-FNOS-083-ci-publish-npm-plugins) | 已完成（T01–T07：本地验证、推送 `main`/`v10.2.1`、真实 CI run `51568579043` 通过、Release 定稿与 npm 7 包校验、补同步市场索引 `f0923e33` 并部署验证） |
+| PLAN-FNOS-084 | [DSH 0.3.0-rc.5 基线升级](/plans/PLAN-FNOS-084-dsh-030-rc5-adaptation) | 实施中（最小适配、本地全量回归、回填及双客户端实测已完成；真实 NAS 未认证故保留阻塞；剩最终版本/FPK 核验与 NAS 验收；收口实际用 `major --yes`，变更记录说明） |
 
 只有进入当前实施阶段的需求功能才应在本页建立计划。未排期的 P2、后续计划和待确认功能保留在需求清单中。

@@ -4,7 +4,7 @@ DSH 的 ChatGPT / Codex 登录、模型目录和账号用量插件。
 
 ## 安装
 
-插件发布在 npm，要求 DSH `0.3.0-rc.2` 。安装命令：
+插件发布在 npm，要求 DSH `0.3.0-rc.5` 。安装命令：
 
 ```sh
 dsh plugin --profile web add @tnnevol/dsh-codex-auth@10.2.1

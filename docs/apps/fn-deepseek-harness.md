@@ -19,10 +19,10 @@
 
 | 项目 | 值 |
 | --- | --- |
-| 应用版本 | `8.1.136` |
+| 应用版本 | `10.2.1` |
 | 目标平台 | x86（已真机验证）；arm（Releases 提供，社区自测） |
 | 运行依赖 | `nodejs_v24` |
-| DSH 基线 | `0.3.0-rc.2` |
+| DSH 基线 | `0.3.0-rc.5` |
 | 入口形态 | iframe / `/app/fn-deepseek-harness` |
 | 分发 | [GitHub Releases](https://github.com/FNOSP/fnos-dsh/releases) |
 

@@ -3,6 +3,8 @@
 import '../styles/index.scss'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
+// 会话控制器 /client 声明 ctx.sessions；从 rc.5 起不再由 ui-session 传递提供，必须显式声明。
+import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type { FnosLocaleKey } from './locales.ts'

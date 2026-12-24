@@ -307,7 +307,12 @@ describe('FNOS-076 web-config through gateway control socket', () => {
     expect(ok.json).toEqual({ ok: true, accepted: true, operationId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', action: 'gateway-async' })
     // 宿主响应先完成；触发延迟结束前网关不能收到保存请求。
     expect(gateway.requests).toHaveLength(0)
-    await new Promise(resolve => setTimeout(resolve, 160))
+    // 异步派发由真实计时器在 80ms 后触发；高并发测试时事件循环可能延后，
+    // 用有限期限等待实际套接字到达，避免把机器负载误判为保存丢失。
+    const deadline = Date.now() + 2000
+    while (gateway.requests.length === 0 && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 20))
+    }
     expect(gateway.requests).toHaveLength(1)
     const forwarded = gateway.requests[0]
     expect(`${forwarded?.method ?? ''} ${forwarded?.url ?? ''}`).toBe('POST /app/fn-deepseek-harness/__fnos-gateway/control/web/config/async?operation=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')

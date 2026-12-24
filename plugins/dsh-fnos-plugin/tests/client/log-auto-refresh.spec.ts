@@ -108,14 +108,22 @@ describe('FNOS-080 九语言与发布文案', () => {
     expect(zhSection).toContain("runtimeLogPaused: '自动刷新已关闭")
   })
 
-  it('九份应用变更日志都追加了本次自动刷新开关说明', () => {
+  it('九份应用更新日志反映当前 rc.5 基线，非中文不含禁用品牌词', () => {
     const appLocales = ['zh-CN', 'en-US', 'de-DE', 'es-ES', 'fr-FR', 'it-IT', 'ja-JP', 'ko-KR', 'ru-RU']
     for (const id of appLocales) {
       const source = readFileSync(new URL(`../../../../apps/fn-deepseek-harness/i18n/${id}`, import.meta.url), 'utf8')
       const line = source.split('\n').find(item => item.startsWith('changelog='))
       expect(line, id).toBeDefined()
-      expect(line?.length, id).toBeGreaterThan(100)
-      expect(line, id).toMatch(/自动刷新|Auto-refresh|Automatisch aktualisieren|Actualización automática|Actualisation automatique|Aggiornamento automatico|自動更新|자동 새로고침|Автообновление/u)
+      expect(source.match(/^changelog="/gmu), id).toHaveLength(1)
+      expect(line?.length, id).toBeGreaterThan(60)
+      // FNOS-084 发布会覆盖旧批次 changelog；自动刷新功能说明仍由上面的插件文案契约守卫。
+      expect(line, id).toContain('0.3.0-rc.5')
+      expect(line, id).not.toContain('0.3.0-rc.2')
+      const desc = source.split('\n').find(item => item.startsWith('desc='))
+      expect(desc, id).toContain('0.3.0-rc.5')
+      if (id !== 'zh-CN') {
+        expect(line, id).not.toMatch(/fnOS|飞牛/u)
+      }
     }
   })
 })

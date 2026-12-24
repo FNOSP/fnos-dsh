@@ -16,6 +16,12 @@ async function workspaceRuntimeBaseline(): Promise<string> {
 
 describe('dsh-fnos package contract', () => {
   it('declares the remote desktopFiles namespace before using it', async () => {
+    // FNOS-084：rc.5 的 DSH 运行时所需共享依赖对齐到 cordis 4.2.1 与
+    // schemastery 3.20.1；本插件只沿用 catalog 协议，不直接锚定版本。
+    // 三类真实调用（Remote 兼容包装、配置表单和会话作用域）需在同一份运行时上解析。
+    const contract = await readFile(new URL('../../../../pnpm-workspace.yaml', import.meta.url), 'utf8')
+    expect(contract).toMatch(/^\s+'@deepseek-ai\/cordis': ~4\.2\.1$/mu)
+    expect(contract).toMatch(/^\s+'@deepseek-ai\/schemastery': ~3\.20\.1$/mu)
     const source = await readFile(new URL('../../src/client/index.ts', import.meta.url), 'utf8')
 
     expect(source).toMatch(/export const inject = \[[\s\S]*'remote', 'remote\.desktopFiles'/u)
@@ -623,7 +629,8 @@ describe('dsh-fnos package contract', () => {
     expect(compatibility.dshPluginApi.version).toBe(await workspaceRuntimeBaseline())
     expect(compatibility.dshPluginApi.packages).toEqual([
       '@deepseek-ai/dsh-api-remotes',
-    '@deepseek-ai/dsh-app-boot',
+      '@deepseek-ai/dsh-api-session-controller',
+      '@deepseek-ai/dsh-app-boot',
       '@deepseek-ai/dsh-client-locale',
       '@deepseek-ai/dsh-client-shortcuts',
       '@deepseek-ai/dsh-client-ui-commands',

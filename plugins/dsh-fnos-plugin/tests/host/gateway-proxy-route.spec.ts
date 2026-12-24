@@ -258,6 +258,13 @@ describe('fnOS gateway proxy path route', () => {
     // a mirror write. A process-wide `.tmp` atomic rename would make one of
     // them fail with ENOENT and silently drop those paths.
     register({ describe: describe_, update })
+    const file = join(directory, 'gateway', 'path-allowlist.json')
+    // 注册本身会 fire-and-forget 写入空设置镜像；先等它完成，防止它排在
+    // 下面两个 PUT 的写盘之后，测试却只等 PUT 返回就检查目录。
+    await vi.waitFor(async () => {
+      const initial = JSON.parse(await readFile(file, 'utf8')) as { paths: string[] }
+      expect(initial.paths).toEqual([])
+    })
     const write = captured
 
     const first = fakeResponse()
@@ -270,7 +277,6 @@ describe('fnOS gateway proxy path route', () => {
     expect(first.statusCode).toBe(200)
     expect(second.statusCode).toBe(200)
 
-    const file = join(directory, 'gateway', 'path-allowlist.json')
     const written = JSON.parse(await readFile(file, 'utf8')) as { paths: string[] }
     // Whichever write lands last must be intact, not truncated or missing.
     expect(['["/first"]', '["/second"]']).toContain(JSON.stringify(written.paths))

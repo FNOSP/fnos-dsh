@@ -201,10 +201,14 @@ describe('FNOS-007 DSH baseline', () => {
 
   it('aligns shared upstream support packages with the target checkout', async () => {
     const workspace = await readFile(new URL('../../../pnpm-workspace.yaml', import.meta.url), 'utf8')
-    // 与上游 checkout 的 vendor 版本对齐；这里只断言「存在且为 4.x / 3.x」，
-    // 具体补丁号随基线走，不在此重述。
-    expect(workspace).toMatch(/'@deepseek-ai\/cordis':\s*\^4\./u)
-    expect(workspace).toMatch(/'@deepseek-ai\/schemastery':\s*3\./u)
+    // FNOS-084：与上游 rc.5 的 vendor 版本对齐；范围仍须是同一次版本兼容线，
+    // 避免 pnpm 同时解析旧的 Context / Schema 副本。
+    expect(workspace).toMatch(/'@deepseek-ai\/cordis':\s*~4\.2\.1/u)
+    expect(workspace).toMatch(/'@deepseek-ai\/schemastery':\s*~3\.20\.1/u)
+    const lock = await readFile(new URL('../../../pnpm-lock.yaml', import.meta.url), 'utf8')
+    // 锁定图不再引用旧版本；未参与解析的磁盘遗留缓存不属于安装图。
+    expect(lock).not.toMatch(/^ {2}'@deepseek-ai\/cordis@4\.2\.0/mu)
+    expect(lock).not.toMatch(/^ {2}'@deepseek-ai\/schemastery@3\.20\.0/mu)
   })
 
   it('keeps terminal environment adaptation in the gateway runtime', async () => {
@@ -437,6 +441,33 @@ describe('FNOS-007 DSH baseline', () => {
       expect([...sourcePackages].filter(name => !declared.has(name)), directory).toEqual([])
       expect([...declared].filter(name => name.startsWith('@deepseek-ai/dsh') && !sourcePackages.has(name)), directory).toEqual([])
     }
+  })
+
+  it('keeps the fnOS session-controller contract declared instead of relying on a transitive client type', async () => {
+    // FNOS-084：ui-session 的会话作用域适配不再能独自传递 ctx.sessions 的声明。
+    // fnOS 的 /fn 插入直接按 sessionId 调用会话作用域，声明缺失会使客户端无法构建；
+    // 兼容清单同受该契约约束，不能仅在本地把类型错误压掉。
+    const clientFiles = [
+      'plugins/dsh-fnos-plugin/src/client/index.ts',
+      'plugins/dsh-fnos-plugin/src/client/input-references/input-reference-actions.ts',
+    ]
+    for (const file of clientFiles) {
+      const source = await readFile(new URL(`../../../${file}`, import.meta.url), 'utf8')
+      expect(source, `${file}: explicit session-controller client type`).toContain("import type {} from '@deepseek-ai/dsh-api-session-controller/client'")
+    }
+    const manifest = JSON.parse(await readFile(new URL('../../../plugins/dsh-fnos-plugin/package.json', import.meta.url), 'utf8')) as {
+      peerDependencies?: Record<string, string>
+      devDependencies?: Record<string, string>
+    }
+    const compatibility = JSON.parse(await readFile(new URL('../../../plugins/dsh-fnos-plugin/compatibility.json', import.meta.url), 'utf8')) as {
+      dshPluginApi: { packages: string[] }
+    }
+    const contract = '@deepseek-ai/dsh-api-session-controller'
+    expect(manifest.peerDependencies?.[contract]).toBe('catalog:dsh')
+    expect(manifest.devDependencies?.[contract]).toBe('catalog:dsh')
+    expect(compatibility.dshPluginApi.packages).toContain(contract)
+    expect(JSON.parse(await readFile(new URL('../../../packages/dsh-fnos-fpk-preset/package.json', import.meta.url), 'utf8')) as { engines: { dsh: string } })
+      .toMatchObject({ engines: { dsh: targetVersion } })
   })
 })
 

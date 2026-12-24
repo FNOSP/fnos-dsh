@@ -540,6 +540,10 @@ const requirementsSidebar = [
       {
         text: 'FNOS-083 v* Tag 自动发布 npm 插件',
         link: '/requirements/FNOS-083-ci-publish-npm-plugins'
+      },
+      {
+        text: 'FNOS-084 DSH 0.3.0-rc.5 基线升级',
+        link: '/requirements/FNOS-084-dsh-030-rc5-adaptation'
       }
     ]
   }
@@ -841,6 +845,10 @@ const plansSidebar = [
       {
         text: 'PLAN-FNOS-083 v* Tag 自动发布 npm 插件',
         link: '/plans/PLAN-FNOS-083-ci-publish-npm-plugins'
+      },
+      {
+        text: 'PLAN-FNOS-084 DSH 0.3.0-rc.5 基线升级',
+        link: '/plans/PLAN-FNOS-084-dsh-030-rc5-adaptation'
       }
     ]
   }
@@ -1107,6 +1115,10 @@ const testsSidebar = [
       {
         text: 'FNOS-083 v* Tag 自动发布 npm 插件',
         link: '/tests/FNOS-083-ci-publish-npm-plugins'
+      },
+      {
+        text: 'FNOS-084 DSH 0.3.0-rc.5 基线升级',
+        link: '/tests/FNOS-084-dsh-030-rc5-adaptation'
       }
     ]
   }
