@@ -96,6 +96,8 @@ pnpm run publish -- --all                     # 发完全部插件后自动重�
 pnpm run publish -- --all --skip-market-index # 显式跳过（例如离线）
 ```
 
+**CI 的 Tag 发布明确跳过索引同步**：`.github/workflows/build-release.yml` 的 `publish-npm` 使用 `--skip-market-index`，因为生成器不在本仓库内；Release 定稿后维护者需在具备生成器的环境执行下面的独立入口，核对 `docs/public/plugins/market/index.json` 后提交到 `main` 并让文档站重新部署。不要把 `publish-npm`/Release 成功当作索引已更新。
+
 需要单独重跑时用独立入口——发布时生成器不可用（未配置 `DSH_DESKTOP_APP_DIR`、网络不通）事后补跑，或只改了已发布版本的元数据后刷新：
 
 ```sh

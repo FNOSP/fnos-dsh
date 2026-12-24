@@ -14,7 +14,8 @@ on:
 permissions:
   contents: write
 
-# 推送 v* tag 后先创建草稿 Release，再调用可复用 workflow 构建并上传 FPK，最后由 changelogithub 生成说明并发布 Release。
+# 推送 v* tag 后先创建草稿 Release；FPK 构建与 npm 插件发布并行，两者都成功后才由
+# changelogithub 生成说明并定稿 Release；任一失败都保持草稿。
 jobs:
   prepare-release:
     name: Create draft release
@@ -102,9 +103,70 @@ jobs:
       release_id: ${{ needs.prepare-release.outputs.release_id }}
     secrets: inherit
 
+  publish-npm:
+    name: Publish npm plugins
+    needs: prepare-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
+
+      - name: Setup pnpm 11 for npm publishing
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.16.0
+
+      - name: Setup Node.js 24 for npm publishing
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      # `pnpm run publish` 只做 pack + publish，不会构建插件；先按依赖图重新构建全部
+      # 插件与 CLI，否则磁盘上可能残留旧 `lib/`，发布出去的版本会带着旧代码。
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build plugins and CLI before publishing
+        run: pnpm exec turbo run build --filter='./plugins/*...' --filter @tnnevol/fnos-dsh-cli
+
+      # 用临时 npmrc 把 GitHub Secret 注入 pnpm，不读取仓库或 runner 的全局 npm 配置。
+      # 单引号保留 `${NODE_AUTH_TOKEN}` 字面量，由 pnpm 运行时从环境变量展开；secret
+      # 不写入文件、不出现在命令行。`umask 077` 保证凭据文件仅当前用户可读。
+      - name: Configure npm authentication
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
+            echo "ERROR: NPM_TOKEN secret is not configured for this repository" >&2
+            exit 1
+          fi
+          umask 077
+          printf '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}\n' > "$RUNNER_TEMP/.npmrc"
+          echo "NPM_CONFIG_USERCONFIG=$RUNNER_TEMP/.npmrc" >> "$GITHUB_ENV"
+
+      - name: Verify npm authentication
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: pnpm whoami --registry https://registry.npmjs.org/
+
+      # 与手写 `pnpm publish` 相比复用仓库 CLI：pack 校验 `catalog:` 已解析、发布后同步
+      # `latest`/`next`，并以官方 registry 为准。`--skip-existing` 保证重跑同一 Tag 时
+      # 跳过已发布版本且不动 dist-tag；市场索引生成器不在本仓库，CI 用
+      # `--skip-market-index` 跳过，待文档站发布时由维护流程单独同步。
+      - name: Publish plugins to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: pnpm run publish -- --all --skip-existing --skip-market-index
+
   publish-release:
     name: Publish release
-    needs: [prepare-release, build-dsh]
+    needs: [prepare-release, build-dsh, publish-npm]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -190,8 +252,8 @@ jobs:
 
   report-failure:
     name: Report failed release
-    if: ${{ always() && (needs.prepare-release.result != 'success' || needs.build-dsh.result != 'success' || needs.publish-release.result != 'success') }}
-    needs: [prepare-release, build-dsh, publish-release]
+    if: ${{ always() && (needs.prepare-release.result != 'success' || needs.build-dsh.result != 'success' || needs.publish-npm.result != 'success' || needs.publish-release.result != 'success') }}
+    needs: [prepare-release, build-dsh, publish-npm, publish-release]
     runs-on: ubuntu-latest
     steps:
       - name: Update draft release with failure status
@@ -204,6 +266,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           PREPARE_RESULT: ${{ needs.prepare-release.result }}
           DSH_RESULT: ${{ needs.build-dsh.result }}
+          NPM_RESULT: ${{ needs.publish-npm.result }}
           PUBLISH_RESULT: ${{ needs.publish-release.result }}
         run: |
           set -euo pipefail
@@ -211,12 +274,13 @@ jobs:
           cat >> "$GITHUB_STEP_SUMMARY" <<EOF
           ## ❌ fnOS Apps ${TAG} 构建未完成
 
-          FPK 构建或 Release 发布流程失败，当前 Release 保持草稿状态。请查看 [GitHub Actions 运行日志](${RUN_URL}) 后重试。
+          FPK 构建、npm 插件发布或 Release 发布流程失败，当前 Release 保持草稿状态。请查看 [GitHub Actions 运行日志](${RUN_URL}) 后重试。
 
           | 阶段 | 状态 |
           |------|------|
           | 创建草稿 Release | ${PREPARE_RESULT} |
           | 构建 DeepSeek Harness | ${DSH_RESULT} |
+          | 发布 npm 插件 | ${NPM_RESULT} |
           | 发布 Release | ${PUBLISH_RESULT} |
           EOF
 

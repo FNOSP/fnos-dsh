@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   askPublishPlugins: vi.fn(),
   readFile: vi.fn(),
   checkPublishAuth: vi.fn(),
+  isVersionPublished: vi.fn(),
 }))
 
 const targets = [
@@ -48,6 +49,11 @@ vi.mock('../src/commands/publish-tags.js', () => ({ syncReleaseTags: mocks.syncR
 vi.mock('../src/ui/prompts.js', () => ({ askPublishPlugins: mocks.askPublishPlugins }))
 // 发布前的 pnpm 登录自检单独有用例（tests/npm-auth.spec.ts）；这里默认放行。
 vi.mock('../src/core/npm-auth.js', () => ({ checkPublishAuth: mocks.checkPublishAuth }))
+// `--skip-existing` 的官方 registry 查询单独有测试；这里按需控制返回结果。
+vi.mock('../src/core/npm-registry.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('../src/core/npm-registry.js')>()),
+  isVersionPublished: mocks.isVersionPublished,
+}))
 // 发布流程先用 `pnpm pack` 出产物再校验（只有 pnpm 会解析 catalog:），用例里用假产物替代。
 vi.mock('node:child_process', async importOriginal => ({
   ...(await importOriginal<typeof import('node:child_process')>()),
@@ -58,7 +64,7 @@ vi.mock('node:fs/promises', async importOriginal => ({
   readFile: mocks.readFile,
 }))
 
-const { runPublish } = await import('../src/commands/publish.js')
+const { publishArgs, runPublish } = await import('../src/commands/publish.js')
 
 describe('publish：latest/next 同步失败不中断整批发布', () => {
   // 实测背景：`dist-tag` 需要写权限，凭据过期时可能 401。该失败曾中断循环，导致本批
@@ -67,6 +73,7 @@ describe('publish：latest/next 同步失败不中断整批发布', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.checkPublishAuth.mockResolvedValue({ ok: true, message: 'pnpm 已登录：tester' })
+    mocks.isVersionPublished.mockResolvedValue(false)
     mocks.askPublishPlugins.mockResolvedValue(targets)
     mocks.runCommand.mockResolvedValue(undefined)
     mocks.readFile.mockResolvedValue(JSON.stringify({ name: 'x', version: '1.2.3' }))
@@ -138,6 +145,8 @@ describe('publish：--all 一次性发布全部插件', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.runCommand.mockResolvedValue(undefined)
+    mocks.checkPublishAuth.mockResolvedValue({ ok: true, message: 'pnpm 已登录：tester' })
+    mocks.isVersionPublished.mockResolvedValue(false)
     mocks.readFile.mockResolvedValue(JSON.stringify({ name: 'x', version: '1.2.3' }))
     const impl = (command: string): Promise<{ stdout: string, stderr: string }> => {
       if (command === 'pnpm') return Promise.resolve({ stdout: '/tmp/fake-package.tgz\n', stderr: '' })
@@ -180,5 +189,97 @@ describe('publish：--all 一次性发布全部插件', () => {
     // 静默选择会让人以为「只发指定那个」而实际发了全部——这类误发无法撤回。
     await expect(runPublish(['--all', '--plugin', 'alpha'])).rejects.toThrow(/Cannot combine --all and --plugin/u)
     expect(mocks.runCommand).not.toHaveBeenCalled()
+  })
+})
+
+describe('publish：--skip-existing 让 CI 重跑不重复发布', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.runCommand.mockResolvedValue(undefined)
+    mocks.checkPublishAuth.mockResolvedValue({ ok: true, message: 'pnpm 已登录：tester' })
+    mocks.askPublishPlugins.mockResolvedValue(targets)
+    mocks.syncReleaseTags.mockResolvedValue(undefined)
+    mocks.isVersionPublished.mockResolvedValue(false)
+    mocks.readFile.mockResolvedValue(JSON.stringify({ name: 'x', version: '1.2.3' }))
+    const impl = (command: string): Promise<{ stdout: string, stderr: string }> => {
+      if (command === 'pnpm') return Promise.resolve({ stdout: '/tmp/fake-package.tgz\n', stderr: '' })
+      if (command === 'tar') {
+        return Promise.resolve({
+          stdout: JSON.stringify({ name: '@tnnevol/dsh-x', version: '1.2.3', dependencies: { dayjs: '^1.11.13' } }),
+          stderr: '',
+        })
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`))
+    }
+    mocks.execFile.mockImplementation(impl)
+    Object.defineProperty(mocks.execFile, Symbol.for('nodejs.util.promisify.custom'), {
+      value: impl,
+      configurable: true,
+    })
+  })
+
+  it('已存在的版本跳过发布与 dist-tag 同步，避免重跑旧 tag 拉回 latest/next', async () => {
+    mocks.isVersionPublished.mockResolvedValueOnce(true)
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    await runPublish(['--plugin', 'alpha', '--skip-existing'])
+
+    expect(mocks.isVersionPublished).toHaveBeenCalledWith('@tnnevol/dsh-codebuddy', '1.2.3')
+    expect(mocks.runCommand).not.toHaveBeenCalled()
+    expect(mocks.syncReleaseTags).not.toHaveBeenCalled()
+    expect(log.mock.calls.flat().join('\n')).toContain('已存在 @tnnevol/dsh-codebuddy@1.2.3')
+    log.mockRestore()
+  })
+
+  it('只跳过已存在的版本，未发布的版本继续 pack、发布并同步标签', async () => {
+    mocks.isVersionPublished
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false)
+
+    await runPublish(['--skip-existing'])
+
+    expect(mocks.isVersionPublished.mock.calls).toEqual([
+      ['@tnnevol/dsh-codebuddy', '1.2.3'],
+      ['@tnnevol/dsh-codex-auth', '1.2.3'],
+    ])
+    // 只有 beta（codex-auth）真正发布并同步标签；alpha 没有 pack/publish。
+    const published = mocks.runCommand.mock.calls.filter(call => call[0] === 'pnpm')
+    expect(published).toHaveLength(1)
+    expect(String(published[0]?.[2])).toContain('dsh-codex-auth-plugin')
+    expect(mocks.runCommand.mock.calls.some(call => String(call[2]).includes('dsh-codebuddy-plugin'))).toBe(false)
+    expect(mocks.syncReleaseTags).toHaveBeenCalledTimes(1)
+    expect(mocks.syncReleaseTags).toHaveBeenCalledWith('@tnnevol/dsh-codex-auth', '1.2.3')
+  })
+
+  it('未传 --skip-existing 时不查询 registry，保持原有发布语义', async () => {
+    await runPublish(['--all'])
+
+    expect(mocks.isVersionPublished).not.toHaveBeenCalled()
+    expect(mocks.syncReleaseTags).toHaveBeenCalledWith('@tnnevol/dsh-codex-auth', '1.2.3')
+  })
+
+  it('无法读取版本号时拒绝继续，不用 --skip-existing 猜是否已发布', async () => {
+    mocks.readFile.mockResolvedValueOnce(JSON.stringify({ name: 'x' }))
+
+    await expect(runPublish(['--plugin', 'alpha', '--skip-existing'])).rejects.toThrow(/版本号/u)
+    expect(mocks.isVersionPublished).not.toHaveBeenCalled()
+    expect(mocks.runCommand).not.toHaveBeenCalled()
+  })
+
+  it('registry 查询失败时抛出并终止，不会把网络故障当成未发布', async () => {
+    mocks.isVersionPublished.mockRejectedValueOnce(new Error('无法确认 npm registry 上的 @tnnevol/dsh-codebuddy@1.2.3：HTTP 503'))
+
+    await expect(runPublish(['--plugin', 'alpha', '--skip-existing'])).rejects.toThrow(/无法确认/u)
+    expect(mocks.runCommand).not.toHaveBeenCalled()
+  })
+
+  it('CLI 参数还原保留 kebab-case，--skip-existing 与 --skip-market-index 都能传到发布实现', () => {
+    expect(publishArgs({ all: true, skipExisting: true, skipMarketIndex: true })).toEqual([
+      '--all',
+      '--skip-existing',
+      '--skip-market-index',
+    ])
+    expect(publishArgs({ plugin: 'fnos', all: true })).toEqual(['--plugin', 'fnos', '--all'])
+    expect(publishArgs({})).toEqual([])
   })
 })

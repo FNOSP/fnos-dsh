@@ -5,7 +5,7 @@ import { program } from '../program.js'
 import { repositoryRoot } from '../config/paths.js'
 import { findPluginTarget, pluginTargets, type PluginTarget } from '../config/targets.js'
 import { optionValue } from '../core/args.js'
-import { NPM_OFFICIAL_REGISTRY } from '../core/npm-registry.js'
+import { NPM_OFFICIAL_REGISTRY, isVersionPublished } from '../core/npm-registry.js'
 import { runCommand } from '../core/process.js'
 import { addBooleanArgs, addOptionalValueArg } from '../core/command-args.js'
 import { syncReleaseTags } from './publish-tags.js'
@@ -42,7 +42,7 @@ function selectPublishTargets(
   return [target]
 }
 
-/** 从插件 package.json 读取刚发布的版本号；缺失时返回 undefined（latest 维护跳过）。 */
+/** 读取插件 package.json 的版本号；缺失时返回 undefined（正常发布后跳过标签同步）。 */
 async function publishedVersion(packageDirectory: string): Promise<string | undefined> {
   try {
     const manifest = JSON.parse(await readFile(join(packageDirectory, 'package.json'), 'utf8')) as {
@@ -128,6 +128,7 @@ async function runCommandCaptured(
 
 export async function runPublish(args: string[]): Promise<void> {
   const skipMarketIndex = args.includes('--skip-market-index')
+  const skipExisting = args.includes('--skip-existing')
   const targets = await selectPublishTargets(optionValue(args, '--plugin'), args.includes('--all'))
   if (targets === undefined) return
 
@@ -147,6 +148,18 @@ export async function runPublish(args: string[]): Promise<void> {
   for (const target of targets) {
     const packageDirectory = join(repositoryRoot, dirname(target.path))
     console.log(`\nPublishing npm package: ${target.label}`)
+    const version = await publishedVersion(packageDirectory)
+    // CI 重跑安全：已存在的精确版本不能再被 `pnpm publish` 覆盖，显式跳过它以及它的
+    // dist-tag 同步（重跑旧 tag 的 workflow 时不能把 latest/next 拉回旧版本）。
+    if (skipExisting) {
+      if (version === undefined) {
+        throw new Error(`无法读取 ${target.name} 的版本号，不能用 --skip-existing 判断是否已发布：${target.path}`)
+      }
+      if (await isVersionPublished(target.name, version)) {
+        console.log(`  已存在 ${target.name}@${version}，跳过发布与 dist-tag 同步（--skip-existing）`)
+        continue
+      }
+    }
     // 先 pack（解析 catalog: 并校验），再用 pnpm 发布那个 tarball。
     //
     // `catalog:` 是 pnpm 的工作区协议，**只有 pnpm 的打包器会把它换成真实版本**；
@@ -165,7 +178,6 @@ export async function runPublish(args: string[]): Promise<void> {
     //
     // 同步**失败不得中断整批发布**：包已经发出去了，dist-tag 是事后可补的动作；
     // 凭据过期时 dist-tag 可能 401。这里降级为警告并给出可直接执行的补救命令。
-    const version = await publishedVersion(packageDirectory)
     if (version === undefined) continue
     try {
       await syncReleaseTags(target.name, version)
@@ -182,15 +194,28 @@ export async function runPublish(args: string[]): Promise<void> {
   await regenerateMarketIndex({ skip: skipMarketIndex })
 }
 
+/**
+ * 把 commander 解析出的选项还原成 `runPublish` 的参数。
+ *
+ * 带连字符的布尔选项必须还原成 kebab-case；`addBooleanArgs` 按属性名拼接，直接传
+ * `skipMarketIndex` 会生成 `--skipMarketIndex`，而 `runPublish` 只认 `--skip-market-index`。
+ */
+export function publishArgs(options: OptionValues): string[] {
+  const args: string[] = []
+  addOptionalValueArg(args, options, 'plugin')
+  addBooleanArgs(args, options, ['all'])
+  if (options.skipExisting) args.push('--skip-existing')
+  if (options.skipMarketIndex) args.push('--skip-market-index')
+  return args
+}
+
 program
   .command('publish')
   .description('Publish DSH plugins to npm using pnpm, then point latest and next at the released version')
   .option('--plugin [plugin]', 'publish one plugin, or prompt for plugins')
   .option('--all', 'publish every plugin without prompting (for CI and non-interactive runs)')
+  .option('--skip-existing', 'skip plugin versions already published to npm without moving dist-tags (for CI retries)')
   .option('--skip-market-index', 'do not regenerate the plugin market index after publishing')
   .action(async (options: OptionValues) => {
-    const args: string[] = []
-    addOptionalValueArg(args, options, 'plugin')
-    addBooleanArgs(args, options, ['all', 'skipMarketIndex'])
-    await runPublish(args)
+    await runPublish(publishArgs(options))
   })

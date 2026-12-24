@@ -16,7 +16,7 @@
 | `pnpm run build` | 构建 FPK 应用、文档和 harness 插件（交互按此顺序询问；FPK 可再选 x86 / arm 平台，`--platform` 可重复指定） | 可选 |
 | `pnpm run check` | 检查 SDD、文档、共享包、harness 插件和构建工具 | 可选 |
 | `pnpm run version` | 统一维护项目与全部插件版本（同号，bumpp 档位 patch/minor/major） | 可选 |
-| `pnpm run publish` | 发布 DSH 插件到 npm（pnpm CLI；发布后 `latest` 与 `next` 同指本次版本）：不带参数进入交互多选，`--plugin <名字>` 发单个，`--all` 发全部（非交互场景用）；发布收尾自动重新生成插件市场索引，`--skip-market-index` 可跳过 | 可选 |
+| `pnpm run publish` | 发布 DSH 插件到 npm（pnpm CLI；发布后 `latest` 与 `next` 同指本次版本）：不带参数进入交互多选，`--plugin <名字>` 发单个，`--all` 发随仓发布的全部插件（跳过 `localOnly` 插件，非交互场景用）；`--skip-existing` 跳过官方 registry 已存在（HTTP 200）的精确版本且不重动其 dist-tag，供 CI 在推 `v*` Tag 时安全重跑（`build-release.yml` 的 `publish-npm` 使用 `--all --skip-existing --skip-market-index` 先构建再发布）；发布收尾自动重新生成插件市场索引，`--skip-market-index` 可跳过 | 可选 |
 | `pnpm exec fnos-dsh-cli market:index` | 单独重新生成插件市场索引（发布时生成器不可用，或改了已发布版本元数据后刷新） | 可选 |
 | `pnpm run release:notes` | 使用 `changelogithub` 生成 Release 说明 | 否 |
 | `pnpm run typecheck` | 通过 Turbo 执行所有包的类型检查 | 否 |

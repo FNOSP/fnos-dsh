@@ -25,16 +25,21 @@ v5.0.7
 
 ## 发布 npm 插件
 
-发布统一使用 pnpm CLI：`pnpm pack` 打包、`pnpm publish` 上传、`pnpm dist-tag` 维护标签、`pnpm whoami` 鉴权自检。三种入口：
+发布统一使用 pnpm CLI：`pnpm pack` 打包、`pnpm publish` 上传、`pnpm dist-tag` 维护标签、`pnpm whoami` 鉴权自检。手动入口（推送 `v*` Tag 时 CI 会自动执行同一条发布链路）：
 
 ```bash
 pnpm run publish                        # 交互多选要发布的插件
 pnpm run publish -- --plugin fnos       # 只发一个
 pnpm run publish -- --all               # 发全部插件（CI 与非交互环境用）
 pnpm run publish -- --all --skip-market-index   # 跳过收尾的索引同步
+pnpm run publish -- --all --skip-existing --skip-market-index   # CI 重跑安全模式：已发版本跳过
 ```
 
 `--all` 与 `--plugin` 同时给出会**直接报错**，不会静默取其一——静默选择会让人以为「只发了指定的那个」而实际发了全部，这类误发无法撤回。
+
+`--skip-existing` 让重跑安全：每个插件发布前向官方 registry 查询**精确版本**，只有 HTTP `200` 视为已在 npm 上存在并跳过该插件的发布与 dist-tag 同步；HTTP `404` 才继续 pack/publish；其它状态、网络错误或超时直接中止。已存在的版本被跳过时不会重动 `latest`/`next`，避免重跑旧 Tag 把标签拉回旧版本。不传该参数时保持原有发布行为。
+
+**CI 自动发布**：推送 `v*` Tag 后，`.github/workflows/build-release.yml` 的 `publish-npm` 任务与 `build-dsh` 并行执行 `pnpm run publish -- --all --skip-existing --skip-market-index`：先安装依赖并重新构建全部插件与 CLI，再用 repository secret `NPM_TOKEN` 鉴权发布。`publish-release` 只有在 `build-dsh` 与 `publish-npm` 都成功后才定稿 Release；任一失败时 `report-failure` 保持草稿并在摘要列出 npm 阶段结果。详细步骤见[CI 构建](./ci.md)。
 
 选定后逐个**串行**发布（不并发：同时启动会让 `pnpm` 在每个包上各弹一次授权，而首个凭据尚未落盘）。每个包先 `pnpm pack` 出产物并校验 `catalog:` 已解析，再交给 **`pnpm publish --tag next`** 上传这份产物；**发布成功后 `latest` 与 `next` 统一指向刚发布的版本**（FNOS-068），通过 `pnpm dist-tag add` 写入。共享的 `dsh-semi-ui` 包不参与发布。
 
@@ -57,6 +62,8 @@ pnpm run publish -- --all --skip-market-index   # 跳过收尾的索引同步
 - 即便发布成功，若读 dist-tag 走镜像、写 dist-tag 走官方，标签判定会基于两份
   不同步的数据，表现为「刚发布却认为最新版还是旧版」。
 
+CI 环境不交互登录：工作流把 repository secret `NPM_TOKEN` 通过环境变量注入临时 `NPM_CONFIG_USERCONFIG` 文件，不写入日志或命令行；鉴权文件内容只含官方源 `_authToken` 占位引用，并在发布前执行 `pnpm whoami --registry https://registry.npmjs.org/` 自检。`NPM_TOKEN` 由仓库管理员在 GitHub Actions Secrets 中维护，缺失时工作流立即失败，不回退到公共凭据。Token 过期前需更新 secret。
+
 ### 插件市场索引由发布命令自动同步
 
 插件市场索引（`docs/public/plugins/market/index.json`）由上游生成器读取 **npm 上已发布版本**的
@@ -65,6 +72,11 @@ tarball 产出，不随源码或 `pnpm publish` 自动变化。发布命令在�
 
 - 生成器不在本仓库内，位于上游检出。定位顺序：`DSH_DESKTOP_APP_DIR` → 工作区内的
   `fork-pj/deepseek-harness`。找不到时**只警告不中断**：包已经发出去了，索引是事后可补的动作。
+- **CI 的 Tag 发布明确跳过索引同步**（`--skip-market-index`）：生成器不在本仓库内，CI
+  checkout 中没有可用生成器，工作流不会生成也不会提交索引。`publish-npm` 成功后，由维护者在
+  具备生成器的环境执行 `pnpm exec fnos-dsh-cli market:index`，核对
+  `docs/public/plugins/market/index.json` 后提交并推送到 `main`，让文档站与索引一起更新。
+  因此不能把 Actions 绿色误认为插件市场索引已刷新。
 - 生成器不可用时（未配置检出、离线）事后补跑：`pnpm exec fnos-dsh-cli market:index`。
 - **成功判据是「索引文件真被改动」而不是退出码**：pnpm 在没有任何项目匹配 filter 时也以 0 退出，
   只看退出码会把「命令成功、索引没变」误报成同步完成。
@@ -153,6 +165,8 @@ tarball 里却没有，只有线上消费者会受影响。**以 tarball 为准�
 pnpm --filter <包名> run build
 ```
 
+CI 的 `publish-npm` 同样在 `pnpm run publish` 前执行 `turbo run build --filter='./plugins/*...' --filter @tnnevol/fnos-dsh-cli`；手动发布仍需自己先执行构建，避免发布磁盘上的旧 `lib/`。
+
 核对时不能只看版本号或文件是否存在，要**在解包后的产物里确认本次改动所在的
 代码**：
 
@@ -170,10 +184,12 @@ tar -xzf tnnevol-dsh-<插件>-<版本>.tgz
 机械保障（另行评估）：给插件加 `prepack` 脚本执行构建，让 `pnpm pack` /
 `pnpm publish` 不可能发出陈旧产物。
 
-## 发布前必须确认清单里的插件版本已发布到 npm（强制性）
+## npm 插件发布门禁（强制）
 
-**推 Tag 之前，`published-dsh-plugins.json` 里每一个插件版本都必须在目标 registry 上存在；
-缺一个就中止本次发布（打回），不得推 Tag、不得发 Release、不得提交上架申请。**
+**任何定稿的 GitHub Release，`published-dsh-plugins.json` 里每一个插件版本都必须能在**
+**目标 registry 上取得；CI 由 `publish-npm` 自动构建并发布这些版本，只有 `publish-npm`**
+**成功后 `publish-release` 才能定稿 Release。`publish-npm` 失败时 Release 必须保持草稿，**
+**不得手工绕过门禁发布或提交上架申请。**
 
 ### 为什么这条是硬门禁
 
@@ -191,7 +207,14 @@ Running dsh plugin --profile web add @tnnevol/dsh-codex-auth@<版本>
 用户侧的后果比发布失败更糟：DSH 本体已经装好，插件缺失，应用解不开——而他装的是
 一个「官方发布的稳定版」。换镜像、清缓存都无效，因为该版本在任何源上都不存在。
 
-### 校验命令（发布前必跑）
+### CI 如何满足门禁
+
+1. 推送 `v*` Tag（或 `workflow_dispatch` 传入 `release_tag`）后，`prepare-release` 先创建或重置草稿 Release。
+2. `build-dsh` 与 `publish-npm` 并行启动。`publish-npm` 在干净的 runner 上安装依赖，先重新构建全部插件与 CLI，再用 `NPM_TOKEN` 配置官方源鉴权并通过 `pnpm whoami` 自检，最后执行 `pnpm run publish -- --all --skip-existing --skip-market-index`，发布仓库内入库的 7 个插件（`--all` 跳过 `localOnly` 的 `dsh-codebuddy-plugin`）。
+3. `publish-release` 的 `needs` 同时包含 `build-dsh` 与 `publish-npm`；两者都成功才生成 Release 说明并定稿。任一阶段失败时 `report-failure` 保持草稿，并在 job summary 中列出「发布 npm 插件」结果。
+4. 失败后用 `workflow_dispatch` 传入同一 Tag 重建；`--skip-existing` 只跳过官方 registry 已存在（HTTP `200`）的精确版本且不重动其 dist-tag，缺失版本继续发布。推 Tag 前不再要求先在本地手工发布 npm 插件；`published-dsh-plugins.json` 与插件版本由 `pnpm run version` 同步，不要手改。
+
+### 校验命令（CI 后或排查时跑）
 
 ```bash
 node -e '
@@ -214,19 +237,16 @@ const { plugins } = JSON.parse(readFileSync("apps/fn-deepseek-harness/app/publis
 
 | 结果 | 含义 | 处置 |
 | --- | --- | --- |
-| 退出码 `0`，每行 `OK` | 清单里每个版本都能在 registry 取到 | 继续发布流程 |
-| 退出码 `1`，出现 `MISS` | 至少一个版本不存在 | **打回**：先修清单或先发插件，再重新校验 |
+| 退出码 `0`，每行 `OK` | 清单里每个版本都能在 registry 取到 | 可继续上架或装机验证 |
+| 退出码 `1`，出现 `MISS` | 至少一个版本不存在 | 查看 Actions 的 `publish-npm` 日志与 Release 是否保持 draft；修复后用 `workflow_dispatch` 重跑，门禁未通过前不要定稿 Release 或上架 |
 
 第三方包（`dshmarket`）同样在校验范围内：它的注册表版本就是契约本身，缺了同样装不上。
 
-### 打回后怎么修（二选一）
+### 缺失或失败时怎么修
 
-1. **先把插件发到 npm**：`pnpm run publish -- --all`（或在只改了部分插件时按需发），然后重跑校验；
-2. **把清单回退到已发布版本**：`pnpm run version` 会把清单同步成当前源码里的插件版本，
-   因此正确做法是先把插件版本发出去，而不是手改清单——手改会被下一次版本命令覆盖。
-
-两种路径都要求**先校验通过再推 Tag**：Tag 一旦推出去，CI 会为该 Tag 建 Release 并挂上 FPK，
-删 Release 要让 `Latest` 回落，已经下载过的用户也无法追回。
+- 查看失败 run 的 `publish-npm` 日志（鉴权、构建、发布或 registry 查询）；修复后用 `workflow_dispatch` 传入同一 `release_tag` 重跑。已存在的精确版本会被跳过，缺失版本继续发布。
+- 若 `published-dsh-plugins.json` 与插件 `package.json` 版本不一致，先通过 `pnpm run version` 在版本流程中修正，不要手改清单（手改会被下一次版本命令覆盖）。若错误版本已经作为 Tag 推送，保持 Release 草稿并按失败发布处理，必要时发布新的 patch 版本 Tag，不要把缺失版本当成已上线。
+- 仅当 CI 不可用需要本机补发时，仍可使用 `pnpm run publish -- --plugin <名字>` 或 `--all`，随后在具备生成器的环境补跑索引同步；之后再重跑 CI 时会因精确版本已存在而跳过发布。
 
 ### 事故记录（v6.0.2）
 
@@ -236,22 +256,24 @@ const { plugins } = JSON.parse(readFileSync("apps/fn-deepseek-harness/app/publis
 
 ## 推送并触发构建
 
-推 Tag 之前先过[插件版本校验](#发布前必须确认清单里的插件版本已发布到-npm-强制性)：校验不通过就不要推。
+推送 Tag 会自动构建 FPK、发布 npm 插件并定稿 Release。推 Tag 前确认工作区干净、本轮版本提交已由 `pnpm run version` 同步全部插件版本与 `published-dsh-plugins.json`；不需要提前手动发布 npm 插件。
 
 ```bash
 git push origin main
 git push origin v<版本号>
 ```
 
-**先 `main` 后 Tag**：发布命令产出的 release 提交之后，通常还有「重新生成插件市场索引」的提交。先把 `main` 推上去，再确认 Tag 指向的是**含该索引提交**的那个提交——否则 Tag 上的索引落后一个版本，从该 Tag 检出后跑 `pnpm --filter @tnnevol/fnos-dsh-cli test`，会踩「每个插件的最高版本等于 npm 的 next 标签」这条用例而变红。历史上 `v6.0.0` 与 `v6.1.15` 都是把 Tag 指到索引提交（`v6.1.15` 甚至是补了 CI 修复之后重指的）才推的。
+**先 `main` 后 Tag**：先 `git push origin main`，使 Tag 指向的提交包含本轮源码、版本与工作流改动；再推 `v<版本号>`，且一次只推一个 Tag。`build-dsh` 与 `publish-npm` 并行执行，两者都成功后才由 `publish-release` 生成说明并定稿 Release；任一失败时 Release 保持草稿，按[CI 构建](./ci.md)的失败处理排查并用 `workflow_dispatch` 传入原 Tag 重试。
 
-若 Tag 已经推出去才发现指早了一个提交：改写已公开的 Tag 要 force push，并会重新触发构建。是否值得这么做由发布者决定——产物内容通常不受影响（索引是文档快照，不进 FPK）；不改写时应在发布记录里注明「从该 Tag 检出需先重跑 `market:index`」。`v7.0.1` 就是这种情况：Tag 停在 release 提交，索引提交在其后。
+CI 的 `publish-npm` 使用 `--skip-market-index`，因此 Tag 本身不包含发布后的插件市场索引快照；CI 成功后由维护者在具备上游生成器的环境执行 `pnpm exec fnos-dsh-cli market:index`，核对并提交 `docs/public/plugins/market/index.json` 到 `main`（见[插件市场索引](/plugins/market)）。历史 Tag 停在发布前的索引提交属于预期，不要为此改写已推送的 Tag。
 
-构建完成后，在 GitHub Release 页面检查：
+构建与发布完成后检查：
 
+- Actions：`build-dsh`、`publish-npm` 与 `publish-release` 均成功；任一失败时 Release 保持草稿且 job summary 有阶段状态表。
 - 每个应用是否都有对应 `.fpk`。
 - 文件名中的版本是否与 Tag 一致。
 - Release 是否包含正确的提交记录。
+- npm：`published-dsh-plugins.json` 中每个插件的精确版本都能从官方 registry 取到；本次新发布版本同步维护 `latest` 与 `next`（被 `--skip-existing` 跳过的版本不会重动标签）。插件市场索引按上节在 CI 成功后单独同步。
 
 ## 在真实 NAS 上装机验证
 
@@ -263,8 +285,7 @@ Release 发布成功并取得 FPK 后，按[应用上架规范](../charter/app-l
 
 ## 手动发布前检查
 
-- **`published-dsh-plugins.json` 里每个插件版本都已在 registry 存在**（跑[校验命令](#校验命令-发布前必跑)，
-  退出码必须为 `0`）；缺失即打回，不推 Tag。
+- **发布清单与插件版本一致**：`published-dsh-plugins.json` 由 `pnpm run version` 自动同步，与待发布插件的 `package.json` 一致；CI 将在 `publish-npm` 中先构建再自动发布精确版本，推 Tag 前无需手工发布。
 - 本地 `git diff --check` 通过。
 - 目标应用可以通过 `fnpack build` 构建。
 - 项目/FPK 版本命令涉及的 Manifest 与目标项目版本一致；独立维护版本的应用和插件不要求与根 `package.json` 相同。
@@ -272,3 +293,4 @@ Release 发布成功并取得 FPK 后，按[应用上架规范](../charter/app-l
 - Manifest 的 `desc` 与 `changelog` 已随本轮功能完成及时更新：`desc` 富文本（HTML）内容与当前功能一致，`changelog` 概括本轮变更；发布前不再临时补写。
 - 待发布插件的产物已在本地用 `pnpm pack` 验证过文件清单，改动项按[发布前必须在本地验证产物](#发布前必须在本地验证产物-不要靠发布后回看-强制性)逐项核对；涉及插件市场元数据时，生成索引后的条目内容也已确认。
 - 每个待发布插件已在发布前**重新构建**（`pnpm --filter <包名> run build`），并确认 tarball 的 `package/lib/` 含本轮改动（见[发布前必须重新构建产物](#发布前必须重新构建产物-强制性)）。
+- GitHub 仓库 Actions secrets 中存在有效的 `NPM_TOKEN`；需要更新时由管理员在仓库 Secrets 中替换，不要把 token 写入仓库或日志。

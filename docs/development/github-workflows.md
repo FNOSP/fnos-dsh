@@ -6,7 +6,7 @@
 
 当前自动化分成四条路径：
 
-- `v*` Tag 触发发布链路，构建 FPK 并发布 GitHub Release。
+- `v*` Tag 触发发布链路，构建 FPK、发布 npm 插件并发布 GitHub Release。
 - Pull Request 或手动触发质量链路，检查 SDD、文档、共享包和 harness 插件。
 - `v*` Tag 或手动触发文档部署链路，构建并部署 VitePress。
 - 定时、手动或 `afdian-order` 事件触发赞助者名单更新，结果写入 `sponsors` orphan 分支。
@@ -17,6 +17,7 @@ flowchart TD
   releaseWorkflow[".github/workflows/build-release.yml"]
   prepare["prepare-release：创建或重置草稿 Release"]
   dsh["build-dsh：可复用工作流"]
+  npm["publish-npm：构建插件并用 pnpm run publish 发布 npm"]
   publish["publish-release：上传完成并生成 Release 说明"]
   releaseStatus{"发布链路成功？"}
   releaseDone["是：发布 Release"]
@@ -24,12 +25,15 @@ flowchart TD
 
   tag --> releaseWorkflow --> prepare
   prepare --> dsh
+  prepare --> npm
   dsh --> publish
+  npm --> publish
   publish --> releaseStatus
   releaseStatus -->|是| releaseDone
   releaseStatus -->|否| releaseFailure
   prepare -->|失败| releaseFailure
   dsh -->|失败| releaseFailure
+  npm -->|失败| releaseFailure
 
   qualityTrigger["Pull Request / workflow_dispatch"]
   sddWorkflow[".github/workflows/sdd-check.yml"]
@@ -46,18 +50,20 @@ flowchart TD
   docsTrigger --> docsWorkflow --> docsRun --> pages
 ```
 
-## 两个发布任务的时序
+## 发布任务的时序
 
-`prepare-release` 完成后，`build-dsh` 作为可复用工作流执行；它完成后 `publish-release` 才会继续。
+`prepare-release` 完成后，`build-dsh` 作为可复用工作流与 `publish-npm` 并行执行；两者都完成后 `publish-release` 才会继续。
 
 ```mermaid
 sequenceDiagram
   participant github as GitHub Actions
   participant prepare as prepare-release<br/>创建或重置草稿 Release
   participant dsh as build-dsh<br/>可复用工作流
+  participant npm as publish-npm<br/>构建并发布 npm 插件
   participant gateway as build:gateway<br/>构建 fnOS Gateway
   participant dshBuild as build<br/>构建 Harness FPK + 上传
-  participant publish as publish-release<br/>等待构建任务
+  participant registry as npm 官方 registry<br/>精确版本查询与发布
+  participant publish as publish-release<br/>等待构建与 npm 发布
   participant notes as pnpm run release:notes<br/>调用 changelogithub
   participant release as GitHub Release
 
@@ -68,7 +74,13 @@ sequenceDiagram
   gateway->>dsh: Gateway bundle
   dsh->>dshBuild: fnos-dsh-cli build --fpk
   dshBuild->>dsh: FPK asset uploaded
+  prepare->>npm: 并行启动（needs: prepare-release）
+  npm->>npm: 构建插件与 CLI → pnpm whoami
+  npm->>registry: --skip-existing 精确查询 → pnpm publish / dist-tag
+  registry-->>npm: 200 跳过，404 发布
+  npm->>publish: completed
   dsh->>publish: completed
+  Note over dsh,npm: build-dsh 与 publish-npm 都成功后 publish-release 才启动
   publish->>notes: assets 全部上传后
   notes->>release: changelogithub 执行完成
   release->>github: 发布 Release
@@ -79,11 +91,11 @@ sequenceDiagram
 Release 日志不是在 `build-app.yml` 中生成的，而是在 `build-release.yml` 的 `publish-release` 任务中执行。具体顺序是：
 
 1. `prepare-release` 创建或重置草稿 Release，并输出 `release_id`。
-2. `build-dsh` 构建并上传 Harness FPK。
-3. 构建任务成功后，`publish-release` 开始发布任务；成功路径不再写入自定义 Release `name/body`。
+2. `build-dsh` 构建并上传 Harness FPK；同时 `publish-npm` 安装依赖、重建插件与 CLI、通过 `NPM_TOKEN` 配置临时 npmrc、`pnpm whoami` 自检并执行 `pnpm run publish -- --all --skip-existing --skip-market-index` 发布 npm 插件。
+3. FPK 构建与 npm 发布**都成功**后，`publish-release` 才开始发布任务；成功路径不再写入自定义 Release `name/body`。
 4. `publish-release` 设置 Node.js / pnpm，安装 CLI 依赖。
 5. 执行 `pnpm run release:notes`，由 `fnos-dsh-cli release:notes` 调用 `changelogithub`，生成并写入完整 Release `name/body`。
-6. Release 日志生成完成后，GitHub Release 才会被发布；失败路径只把诊断信息写入 Actions Summary，并保留草稿。
+6. Release 日志生成完成后，GitHub Release 才会被发布；任一阶段失败时 `report-failure` 只把诊断信息（含 `publish-npm` 结果）写入 Actions Summary，并保留草稿。
 
 成功路径不再通过 `gh api` 写入自定义 Release `name` 或 `body`，避免与 `changelogithub` 的完整更新结果产生覆盖或拼接耦合。失败信息属于运行诊断，写入 `$GITHUB_STEP_SUMMARY`，不作为 Release 日志内容。
 
@@ -140,6 +152,7 @@ flowchart LR
     build["build / build:gateway"]
     check["check"]
     releaseNotes["release:notes"]
+    publishCmd["publish"]
   end
 
   subgraph packages["Workspace packages"]
@@ -156,9 +169,12 @@ flowchart LR
   subgraph tools["外部工具与发布服务"]
     fnpack["fnpack 1.2.1（CI）"]
     github["GitHub Release / Pages API"]
+    npmregistry["npm 官方 registry"]
   end
 
   release -->|workflow_call| dsh
+  release -->|publish-npm job| publishCmd
+  publishCmd -->|pnpm pack / publish / dist-tag / whoami| npmregistry
   release --> releaseNotes
   dsh -->|build:gateway + FPK| build
   dsh --> gateway
@@ -189,7 +205,7 @@ flowchart LR
 
 | 工作流 | 触发方式 | 主要职责 | 关键输入 |
 | --- | --- | --- | --- |
-| `build-release.yml` | 推送 `v*` Tag | 创建草稿 Release、调用 FPK 构建、发布 Release | `github.ref_name`、Release ID |
+| `build-release.yml` | 推送 `v*` Tag | 创建草稿 Release、调用 FPK 构建、并行发布 npm 插件、在两者都成功后发布 Release | `github.ref_name`、Release ID、`NPM_TOKEN` |
 | `build-app.yml` | 仅 `workflow_call` | 构建 Gateway、构建 Harness FPK | `release_tag`、`release_id` |
 | `deploy-docs.yml` | `v*` Tag / 手动 | 构建 VitePress 并部署 GitHub Pages | `DOCS_BASE=/` |
 | `sdd-check.yml` | Pull Request / 手动 | 执行完整 SDD、文档、包和 harness 插件检查 | 变更路径 |
@@ -223,15 +239,25 @@ git push origin v<版本号>
 2. 执行 `pnpm exec fnos-dsh-cli build --fpk --app fn-deepseek-harness --skip-bundle-dsh-plugins`，由构建流程先编译 Gateway，再构建 FPK；node-pty 使用上游 npm 包自带的平台预编译产物，构建阶段不再准备原生产物。
 3. 按 Release Tag 和 DSH 版本重命名并上传 FPK。
 
-### 3. 发布 Release
+### 3. 发布 npm 插件
 
-两份 FPK（x86 与 arm）上传成功后，`publish-release` 执行根 `release:notes`：
+`publish-npm` 与 `build-dsh` 并行运行，在全新 runner 上执行 `pnpm install --frozen-lockfile` 与 `pnpm exec turbo run build --filter='./plugins/*...' --filter @tnnevol/fnos-dsh-cli` 重新构建全部随仓发布插件与 CLI，再用 repository secret `NPM_TOKEN` 配置临时 npmrc 鉴权并执行 `pnpm whoami --registry https://registry.npmjs.org/` 自检，最后运行：
+
+```bash
+pnpm run publish -- --all --skip-existing --skip-market-index
+```
+
+命令先逐个插件按官方 registry 的精确版本查询判断是否已存在（仅 HTTP `200` 跳过，`404` 继续发布，网络错误或其它状态中止），已存在版本既不重新发布也不重动 `latest`/`next`；新版本经 `pnpm pack` 校验 `catalog:` 已解析后发布并同步 `latest` 和 `next`。`--all` 跳过 `localOnly` 的 `dsh-codebuddy-plugin`。CI 使用 `--skip-market-index`，因为市场索引生成器不在仓库内；发布成功后需要在具备生成器的环境执行 `pnpm exec fnos-dsh-cli market:index` 并提交索引，见[插件市场索引](/plugins/market)。
+
+### 4. 发布 Release
+
+两份 FPK（x86 与 arm）上传成功**且** `publish-npm` 成功后，`publish-release` 执行根 `release:notes`：
 
 ```bash
 pnpm run release:notes
 ```
 
-任一阶段失败时，`report-failure` 会将阶段状态写回草稿 Release；草稿不会被误发布。
+任一阶段（包括 `publish-npm`）失败时，`report-failure` 会将阶段状态（含 npm 结果）写回草稿 Release 的 Summary，并保持草稿；草稿不会被误发布。使用 `workflow_dispatch` 传入原 `release_tag` 重跑即可，`--skip-existing` 使已发布版本跳过、未发布版本继续。
 
 ## 文档与 SDD 链路
 
@@ -250,6 +276,7 @@ pnpm run check -- --all
 
 - [ ] 新增或修改触发器后，更新本页的触发条件和总览图。
 - [ ] 可复用工作流的输入、输出和 `needs` 关系保持一致。
+- [ ] `publish-npm` 继续先构建再发布、`publish-release` 的 `needs` 包含 `build-dsh` 与 `publish-npm`、`report-failure` 纳入 npm 阶段；`NPM_TOKEN` 只通过 `env` 注入，不写入日志或命令行。
 - [ ] FPK 构建继续通过 `fnos-dsh-cli` 和 `fnpack`，不在工作流中复制 CLI 逻辑。
 - [ ] 版本与 fnpack 版本来源保持一致；node-pty 的预编译产物由上游 npm 包提供，不在仓库内固定。
 - [ ] 文档或 Mermaid 图改动通过 `pnpm run build -- --docs`。

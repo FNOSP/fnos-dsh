@@ -536,6 +536,10 @@ const requirementsSidebar = [
       {
         text: 'FNOS-082 通用飞牛 FPK 开发调试预设',
         link: '/requirements/FNOS-082-fnos-fpk-preset'
+      },
+      {
+        text: 'FNOS-083 v* Tag 自动发布 npm 插件',
+        link: '/requirements/FNOS-083-ci-publish-npm-plugins'
       }
     ]
   }
@@ -833,6 +837,10 @@ const plansSidebar = [
       {
         text: 'PLAN-FNOS-082 通用飞牛 FPK 开发调试预设',
         link: '/plans/PLAN-FNOS-082-fnos-fpk-preset'
+      },
+      {
+        text: 'PLAN-FNOS-083 v* Tag 自动发布 npm 插件',
+        link: '/plans/PLAN-FNOS-083-ci-publish-npm-plugins'
       }
     ]
   }
@@ -1095,6 +1103,10 @@ const testsSidebar = [
       {
         text: 'FNOS-082 通用飞牛 FPK 开发调试预设',
         link: '/tests/FNOS-082-fnos-fpk-preset'
+      },
+      {
+        text: 'FNOS-083 v* Tag 自动发布 npm 插件',
+        link: '/tests/FNOS-083-ci-publish-npm-plugins'
       }
     ]
   }

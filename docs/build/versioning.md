@@ -291,13 +291,10 @@ pnpm run version -- patch --no-commit --no-tag
 2. 确认功能改动已完成 `pnpm run version` 版本更新（见[版本更新时机](#版本更新时机强制)）。
 3. 按[发布批次](#发布批次一次发布覆盖一批变化不是一个提交)判定这次是否该发版、用哪个档位，然后执行 `pnpm run version -- <档位>`。
 4. 检查版本文件和提交。
-5. 推送提交，触发对应的 CI/发布流程。
-6. **推 Tag 前校验 `apps/fn-deepseek-harness/app/published-dsh-plugins.json` 里每个插件版本都已在
-   registry 存在**（命令与判据见[发布前必须确认清单里的插件版本已发布到 npm](./release.md#发布前必须确认清单里的插件版本已发布到-npm-强制性)）：
-   FPK 是瘦包，版本没发到 npm 会让安装回调在插件步骤直接失败。缺失即**打回发布**，不推 Tag。
-7. **推送 Tag 前确认远端已有列表，一次只推一个**（`git push origin v<版本>`）；推送后核对 `gh release list` 的 `Latest` 是否落在最高版本上——多个 Tag 同时推会让 CI 并行建 Release 并按发布时间错标 `Latest`。
-8. 插件发布前运行对应插件的 `check`，再使用 `pnpm run publish` 发布。
-9. 插件发布前在本地用 `pnpm pack` 核对产物文件清单，确认本轮改动项确实进入 tarball（见[发布前必须在本地验证产物](./release.md#发布前必须在本地验证产物-不要靠发布后回看-强制性)）。该步骤在 `publish` **之前**完成：一旦版本进入公开 registry，缺内容只能靠补发新版本修正，补发的中间版本无法撤回。
+5. 推送提交，触发对应的 CI/发布流程：先 `git push origin main` 使 Tag 指向含本轮版本与源码的提交，再在下一步推 Tag。
+6. **推 Tag 前确认版本与清单已由 `pnpm run version` 同步**：`published-dsh-plugins.json` 与待发布插件的 `package.json` 一致；不需要先在本地手工发布 npm 插件。CI 的 `publish-npm` 会先构建插件与 CLI，再执行 `pnpm run publish -- --all --skip-existing --skip-market-index`；只有它和 `build-dsh` 都成功，`publish-release` 才会定稿 Release。门禁与失败处理见 [npm 插件发布门禁](./release.md#npm-插件发布门禁强制)。
+7. **推送 Tag 时一次只推一个**（`git push origin v<版本>`）；推送后核对 `gh release list` 的 `Latest` 是否落在最高版本上，并查看 Actions 的 `build-dsh` 与 `publish-npm` 结果。多个 Tag 同时推会让 CI 并行建 Release 并按发布时间错标 `Latest`；`publish-npm` 失败时 Release 保持草稿，修复后用 `workflow_dispatch` 传入原 Tag 重跑，已发布精确版本由 `--skip-existing` 跳过。
+8. 推 Tag 前仍在本地运行对应插件的 `check` 与 `pnpm pack` 核对产物文件清单，确认本轮改动项确实进入 tarball（见[发布前必须在本地验证产物](./release.md#发布前必须在本地验证产物-不要靠发布后回看-强制性)）；这一步在推 Tag 触发公开 npm 发布**之前**完成。缺内容只能靠补发新版本修正，已发布版本无法撤回。CI 成功后按 registry 校验、索引同步与 Release 页面核对收尾（见 [发布流程](./release.md)）。
 
 ### 版本发布后要维护什么
 

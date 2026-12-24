@@ -52,19 +52,20 @@ git push origin v<版本号>
 
 ### CI 自动流程
 
-推送 `v*` Tag 触发 `build-release.yml`，三个 job 依次执行：
+推送 `v*` Tag 触发 `build-release.yml`：`prepare-release` 后 `build-dsh` 与 `publish-npm` 并行执行，二者都成功后 `publish-release` 才定稿 Release：
 
 | Job | 作用 |
 | --- | --- |
 | `prepare-release` | 创建**草稿** Release；Tag 含 `-rc`/`-beta`/`-alpha` 时自动标记为预发布 |
 | `build-dsh` | 构建 FPK 并上传到该草稿，产物重命名为 `fn-deepseek-harness-<Tag>-dsh-<DSH 基线>.fpk`（基线段构建期从 catalog 派生） |
+| `publish-npm` | 重新构建全部随仓插件与 CLI，用 `NPM_TOKEN` 鉴权并以 `pnpm run publish -- --all --skip-existing --skip-market-index` 把插件精确版本发布到官方 npm；`--skip-existing` 支持同 Tag 安全重跑，不重动已存在版本的 `latest`/`next` |
 | `publish-release` | 用 `changelogithub` 生成说明并发布 Release（`draft=false`） |
 
 > 需要**把 FPK 装到真实 NAS 上验证**时，按[从电脑上传 FPK 到 NAS 并安装](/guide/nas-fpk-install)操作；该册同时记录了版本号比较规则、瘦包与升级路径的坑。
 
 ### 构建失败时
 
-任一阶段失败时 `report-failure` 会把 Release 复位为草稿，并在 job summary 里给出各阶段状态。此时**不要重新打 Tag**，用 `workflow_dispatch` 传入原 Tag 重建：
+任一阶段失败时 `report-failure` 会把 Release 复位为草稿，并在 job summary 里给出各阶段状态（含 `publish-npm`）。此时**不要重新打 Tag**，用 `workflow_dispatch` 传入原 Tag 重建：
 
 ```text
 Actions → Build FPK & Release → Run workflow
