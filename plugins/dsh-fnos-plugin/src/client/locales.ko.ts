@@ -360,7 +360,6 @@ export const ko: { [Key in FnosLocaleKey]: string } = {
   installedManageHint: "이 플러그인을 관리하려면 \"플러그인 설치 및 문제\" 탭에서 다시 설치하세요.",
   configSectionRepairNew: "플러그인 설치 및 문제",
   configSectionWeb: "웹 파라미터",
-  webConfigIntro: "Saving restarts DSH Web. Failed changes roll back automatically.",
   webConfigFieldHost: "수신 주소",
   webConfigFieldHostHint: "IPv4/IPv6 address on a NAS interface.",
   webConfigFieldPort: "수신 포트",

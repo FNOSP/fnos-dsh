@@ -396,7 +396,6 @@ export function WebRuntimeCard({ t }: WebRuntimeCardProps): React.ReactNode {
 
   return (
     <section className="dsh-fnos-webconfig" aria-label={t('configSectionWeb')} onKeyDown={handleKeyDown}>
-      <p className="dsh-fnos-webconfig-intro">{t('webConfigIntro')}</p>
       {/* 非网关/本地环境没有网关写接口：展示真实运行值与配置，但明确只读。 */}
       {editable ? null : (
         <p className="dsh-fnos-webconfig-readonly" role="note">{t('webConfigReadonlyHint')}</p>

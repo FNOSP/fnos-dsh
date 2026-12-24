@@ -351,7 +351,6 @@ export const fr: { [Key in FnosLocaleKey]: string } = {
   installedManageHint: "Reinstallez dans l onglet \"Installation et problemes\" pour gerer ce plugin.",
   configSectionRepairNew: "Installation et problemes de plugins",
   configSectionWeb: "Paramètres Web",
-  webConfigIntro: "Saving restarts DSH Web. Failed changes roll back automatically.",
   webConfigFieldHost: "Adresse d'écoute",
   webConfigFieldHostHint: "IPv4/IPv6 address on a NAS interface.",
   webConfigFieldPort: "Port d’écoute",

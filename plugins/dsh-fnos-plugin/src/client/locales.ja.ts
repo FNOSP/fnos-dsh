@@ -360,7 +360,6 @@ export const ja: { [Key in FnosLocaleKey]: string } = {
   installedManageHint: "このプラグインを管理するには「プラグインのインストールと問題」タブで再インストールしてください。",
   configSectionRepairNew: "プラグインのインストールと問題",
   configSectionWeb: "Web パラメータ",
-  webConfigIntro: "保存すると DSH Web を再起動します。失敗時は自動で元に戻します。",
   webConfigFieldHost: "待ち受けアドレス",
   webConfigFieldHostHint: "NAS のネットワークインターフェースの IPv4/IPv6 アドレス。",
   webConfigFieldPort: "待ち受けポート",

@@ -96,6 +96,13 @@ describe('FNOS-069 Web 参数菜单静态契约', () => {
     expect(CARD).not.toContain('webConfig-success')
     expect(CARD).not.toContain('webConfigSavedHint')
     expect(CARD).not.toContain("setError(cause.fields)")
+    // FNOS-076：卡片顶部不再展示「保存后重启 DSH Web，失败自动回滚。」静态说明，
+    // 失败反馈统一由 Toast 呈现（见下方保存失败分支）。
+    expect(CARD).not.toContain('webConfigIntro')
+    expect(CARD).not.toContain('dsh-fnos-webconfig-intro')
+    expect(CARD).not.toContain('保存后重启 DSH Web')
+    expect(CARD).not.toContain('失败自动回滚')
+    expect(SCSS).not.toContain('.dsh-fnos-webconfig-intro')
     // 输入框直接回填 resolved 的真实值；可信访问地址按行展示（一行一个）。
     expect(CARD).toContain('const values = {')
     expect(CARD).toContain('host: next.resolved.host')
@@ -162,9 +169,32 @@ describe('FNOS-069 Web 参数菜单静态契约', () => {
     expect(section).toContain('var(--dsw-alias-label-primary)')
   })
 
+  it('FNOS-076 去掉 Web 参数顶部保存说明，失败继续用 Toast 反馈', () => {
+    // 顶部说明已移除：不渲染 intro 段落、不留旧文案键与样式。
+    expect(CARD).not.toContain("t('webConfigIntro')")
+    expect(CARD).not.toContain('dsh-fnos-webconfig-intro')
+    expect(SCSS).not.toContain('.dsh-fnos-webconfig-intro')
+    // 保存/恢复失败的所有分支仍在 catch 内调用 notifyFailure（Toast），不在页面堆叠静态提示。
+    // 模板字符串由字面片段拼出，避免 ESLint 把模板占位符误判为测试代码里的模板插值。
+    const templateStart = 'notifyFailure(' + '`' + '$' + "{t('"
+    const submitStart = CARD.indexOf('const submit = useCallback(')
+    const submitEnd = CARD.indexOf('}, [action, applySnapshot, t])', submitStart)
+    const submitBody = CARD.slice(submitStart, submitEnd)
+    expect(submitBody).toContain('notifySuccess(')
+    for (const key of ['webConfigAdminOnly', 'webConfigRestartFailed', 'webConfigSaveFailed']) {
+      expect(submitBody).toContain(`${templateStart}${key}')}`)
+    }
+    expect(submitBody).toContain('notifyFailure(cause.message)')
+    expect(submitBody).toContain("notifyFailure(t('webConfigSaveFailed'))")
+    // TLS 文件读取失败的其它错误分支同样通过 Toast 提示。
+    expect(CARD).toContain("notifyFailure(code === 'fnos-file-too-large' ? t('webConfigTlsFileTooLarge') : t('webConfigTlsReadFailed'))")
+    expect(CARD).toContain("notifyFailure(t('webConfigTlsReadFailed'))")
+    expect(CARD).not.toContain("role=\"alert\"")
+  })
+
   it('英文/中文/其余七种语言都有全部新增键', async () => {
     const keys = [
-      'configSectionWeb', 'webConfigIntro', 'webConfigFieldHost', 'webConfigFieldHostHint', 'webConfigFieldPort', 'webConfigFieldPortHint',
+      'configSectionWeb', 'webConfigFieldHost', 'webConfigFieldHostHint', 'webConfigFieldPort', 'webConfigFieldPortHint',
       'webConfigFieldTrusted', 'webConfigFieldTrustedHint', 'webConfigFieldTrustedPlaceholder',
       'webConfigTrustedMissingTitle', 'webConfigTrustedMissingBody', 'webConfigTrustedMissingConfirm',
       'webConfigLoading', 'webConfigUnavailableTitle', 'webConfigUnavailableHint', 'webConfigSaved', 'webConfigRestored', 'webConfigSavedHint',
@@ -180,6 +210,13 @@ describe('FNOS-069 Web 参数菜单静态契约', () => {
     expect(EN).toContain('configSectionWeb: "Web parameters"')
     expect(EN).toContain('Web 参数')
     for (const key of keys) expect(EN, key).toContain(`${key}:`)
+    // 旧顶部说明的键与中文文案在九语言中全部移除。
+    const zh = EN.slice(EN.indexOf('export const zh'))
+    for (const content of [EN, zh]) {
+      expect(content).not.toContain('webConfigIntro')
+      expect(content).not.toContain('保存后重启 DSH Web，失败自动回滚。')
+    }
+    expect(EN).not.toContain('Saving restarts DSH Web. Failed changes roll back automatically.')
     // 九种语言的 placeholder 都说明「一行一个 host[:port]」，且 hint 不再说逗号分隔。
     expect(EN).not.toContain('Comma-separated host or host:port')
     expect(EN).not.toContain('逗号分隔；不带协议或路径')
@@ -189,6 +226,7 @@ describe('FNOS-069 Web 参数菜单静态契约', () => {
     for (const [locale, fileSuffix] of Object.entries(suffix)) {
       const content = readFileSync(new URL(`../../src/client/locales.${fileSuffix}.ts`, import.meta.url), 'utf8')
       for (const key of keys) expect(content, `${locale}:${key}`).toContain(`${key}:`)
+      expect(content).not.toContain('webConfigIntro')
       expect(content.length, locale).toBeGreaterThan(1000)
     }
   })

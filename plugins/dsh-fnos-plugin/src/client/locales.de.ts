@@ -351,7 +351,6 @@ export const de: { [Key in FnosLocaleKey]: string } = {
   installedManageHint: "Zum Verwalten im Tab \"Plugin-Installation und -Probleme\" neu installieren.",
   configSectionRepairNew: "Plugin-Installation und -Probleme",
   configSectionWeb: "Web-Parameter",
-  webConfigIntro: "Speichern startet DSH Web neu; Fehler werden automatisch zurückgerollt.",
   webConfigFieldHost: "Zuhöradresse",
   webConfigFieldHostHint: "IPv4/IPv6-Adresse einer NAS-Schnittstelle.",
   webConfigFieldPort: "Zuhörport",

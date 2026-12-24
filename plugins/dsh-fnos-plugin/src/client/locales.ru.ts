@@ -351,7 +351,6 @@ export const ru: { [Key in FnosLocaleKey]: string } = {
   installedManageHint: "Переустановите на вкладке \"Установка и проблемы\", чтобы управлять плагином.",
   configSectionRepairNew: "Установка и проблемы плагинов",
   configSectionWeb: "Параметры Web",
-  webConfigIntro: "Saving restarts DSH Web. Failed changes roll back automatically.",
   webConfigFieldHost: "Адрес прослушивания",
   webConfigFieldHostHint: "IPv4/IPv6 address on a NAS interface.",
   webConfigFieldPort: "Порт прослушивания",

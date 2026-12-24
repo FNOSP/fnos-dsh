@@ -1,14 +1,14 @@
 ---
 id: FNOS-076
 title: FNOS-076 全 Web 刷新重启、授权与 Web 参数全环境可见测试用例
-description: 验证所有 DSH Web 环境刷新/重启与自定义菜单、授权目录和 Web 参数全环境展示与网关限定按钮、openURL 新标签授权、升级不再清理清单外插件、移动端气泡与选择器/TLS 细节；10.1.18 已在真实 NAS iframe 复验选择器命名/禁用样式/会话右键与升级，10.1.19 已复验 TLS 来源记忆与托管路径，10.1.20 以包级与真实进程回归覆盖非网关保存 404 修复，10.1.21 补充去掉「菜单配置」来源文案与对外访问地址按输入原样保存（不自动补尾斜杠）的包级回归；10.1.22 补充可信访问地址多行输入/按行拼逗号提交与对外访问地址域名端口覆盖检查/辅助补充的包级与静态契约回归；真机升级复验待补。
+description: 验证所有 DSH Web 环境刷新/重启与自定义菜单、授权目录和 Web 参数全环境展示与网关限定按钮、openURL 新标签授权、升级不再清理清单外插件、移动端气泡与选择器/TLS 细节；10.1.18 已在真实 NAS iframe 复验选择器命名/禁用样式/会话右键与升级，10.1.19 已复验 TLS 来源记忆与托管路径，10.1.20 以包级与真实进程回归覆盖非网关保存 404 修复，10.1.21 补充去掉「菜单配置」来源文案与对外访问地址按输入原样保存（不自动补尾斜杠）的包级回归；10.1.22 补充可信访问地址多行输入/按行拼逗号提交与对外访问地址域名端口覆盖检查/辅助补充的包级与静态契约回归；10.1.31 补充移除 Web 参数卡片顶部静态保存说明、保存失败继续使用 Toast 的包级与真机回归；真机升级复验待补。
 requirement: /requirements/FNOS-076-fnos-settings-all-web-and-web-actions
 plan: /plans/PLAN-FNOS-076-fnos-settings-all-web-and-web-actions
 status: in-progress
 owner: tnnevol
-targetVersion: 10.1.22
-lastVerified: 2026-12-22
-verifiedAt: 2026-12-22
+targetVersion: 10.1.31
+lastVerified: 2026-12-24
+verifiedAt: 2026-12-24
 ---
 
 # FNOS-076 全 Web 刷新重启、授权与 Web 参数全环境可见测试用例
@@ -80,6 +80,7 @@ verifiedAt: 2026-12-22
 | TC-076-33 | 12 | placeholder 说明一行一个 host[:port]，九语言文案同步且其他输入框不再用 placeholder | `web-runtime-card.spec.ts` 静态契约与九语言键检查 + 共享包 `components.spec.ts` | 检查 `DshTextArea` 的 `placeholder={t('webConfigFieldTrustedPlaceholder')}` 为卡片唯一 placeholder；九语言键列表含 4 个新键；`webConfigFieldTrustedHint`/`webConfigInvalidTrusted` 不再写逗号分隔；共享包导出 `DshTextArea` 与 `DshTextAreaProps` | 通过：placeholder 只出现 1 次且为格式说明；九语言均含新键；共享包 21 条通过 |
 | TC-076-34 | 12 | 保存前检查对外访问地址的域名与端口是否已被可信地址覆盖 | `web-config-trusted.spec.ts` `checkPublicUrlTrusted` 用例 | 覆盖无端口条目（任意端口）、精确端口条目、域名大小写、IPv6 方括号、HTTP/HTTPS 默认端口按监听协议解析、对外地址为空/非法不提示、可信列表为空不覆盖 | 通过：截图场景 `https://deepseek-xiaomi.tnnevol.cn/` 与可信 `deepseek-xiaomi.tnnevol.cn` 判定已覆盖；缺失时返回应补 authority（默认端口省略）；8 条全部通过 |
 | TC-076-35 | 12 | 对外地址未被覆盖时弹框辅助补充：确认追加并继续保存，取消不保存且保留输入 | `web-config-trusted.spec.ts` `appendTrustedEntry` 用例 + `web-runtime-card.spec.ts` 静态契约 | 检查 `appendTrustedEntry` 追加去重（忽略大小写）；卡片保存时 `checkPublicUrlTrusted(...)` 未覆盖进入确认分支、`confirmTrustedAddition` 调 `appendTrustedEntry` 与 `void submit(buildInput(nextTrusted), 'save')`、`closeTrustedPrompt` 仅关闭弹框；确认框文案与按钮键存在 | 通过（包级静态契约与纯函数；Confirm 弹框实际点击与重启流程待真机/界面复验） |
+| TC-076-36 | 13 | Web 参数卡片顶部不再显示「保存后重启 DSH Web，失败自动回滚。」静态说明，失败反馈仍为 Toast | `web-runtime-card.spec.ts` 静态契约 + 九语言文件；真机 Chrome 待用户通知后执行 | 断言 `WebRuntimeCard` 不含 intro 段落/旧文案/旧样式、九语言不含 `webConfigIntro`；断言 `submit` 的 403/超时/422/字段错误/413/保存失败分支和 TLS 文件读取失败分支仍调用 `notifyFailure`；真机步骤：打开「Web 参数」确认顶部无静态说明，保存成功与非法端口保存失败仅通过 Toast 反馈 | 包级静态契约通过（插件 81 文件 1201 条）；真实 NAS 页面按用户要求暂不部署验收 | P1 | 包级通过，真机待通知后验收 |
 
 > 边界说明：包级单测、类型检查与插件构建在本机执行；另已通过应用中心页面在真实 x86 NAS 从 10.1.17 升级到 10.1.18，并在应用中心 iframe 复验选择器统一命名、TLS 只选文件禁用样式与会话右键（详见 `docs/validation/FNOS-076-nas-release-10.1.18-2026-12-22.md`）。只选文件夹过滤、直连非网关页面、NAS App/独立页、右键动作真实执行与其余真机项未覆盖，等待后续测试或用户验收。
 
@@ -117,6 +118,7 @@ verifiedAt: 2026-12-22
 | BUG-07 | 10.1.18 真机复验未发现命名/样式缺陷；本轮自查发现禁用样式曾对目录展开图标加了全局颜色与 cursor 覆盖，已改为只对 label 设 `not-allowed` 并加测试拒绝展开图标禁用规则，避免只选文件模式目录被灰掉 | 已在功能提交 `26d4598f` 修复（真机 iframe 目录折叠图标颜色与 pointer 光标正常、仅 zip 文件 label not-allowed） |
 | BUG-09 | 非网关直连页面保存 Web 参数报 `POST https://deepseek-xiaomi.tnnevol.cn/plugins/dsh-fnos/web-config` 404，但网关实际已重启 DSH Web。定位为旧宿主同步等待网关响应，网关 `apply→reconfigure` 先 SIGTERM 旧宿主导致回包断流，外部反代对关闭中的上游返回 404 | 10.1.20 修复（网关异步保存+操作查询、宿主先 202 后触发、客户端轮询最终结果；真实进程回归覆盖旧同步断流与新协议成功；真实 NAS 升级复验待补） |
 | BUG-10 | 用户 2026-12-22 截图反馈：Web 参数卡片字段标签旁显示「菜单配置」，且对外访问地址保存后输入值被自动补上尾 `/`（`https://deepseek-xiaomi.tnnevol.cn/`），用户不希望强制补尾斜杠 | 10.1.21 修复：已保存字段不再渲染「菜单配置」来源标签并删除九语言对应键；`publicUrl` 校验/保存/回读原样保留输入，不再自动补尾 `/`（带不带 `/` 均可）；包级回归与本地构建通过，真机复验待补 |
+| BUG-11 | 用户 2026-12-24 截图反馈红框标出 Web 参数卡片顶部「保存后重启 DSH Web，失败自动回滚。」，要求去除该文案，失败时改由 Toast 提示 | 10.1.31 修复（包级完成）：移除 `WebRuntimeCard` 顶部 intro 段落与 `.dsh-fnos-webconfig-intro` 样式，九语言删除 `webConfigIntro`；保存/恢复/重启/TLS 读取失败继续走 `notifyFailure` Toast，静态契约通过；真实 NAS 验收按用户要求暂缓，待通知后部署复验 |
 
 ## 最终结论
 
@@ -153,3 +155,9 @@ verifiedAt: 2026-12-22
 - 本地版本：功能提交 `00cc5c01`，版本提交 `2103a553`（`chore: release v10.1.22`）；Tag `v10.1.22` 仅在本地，未推送、未部署。
 - 本地 x86 FPK（10.1.22，未部署）：`pnpm run build -- --fpk --app fn-deepseek-harness --bundle-dsh-plugins --platform x86` 通过；输出 `apps/fn-deepseek-harness/dist/fn-deepseek-harness-x86-v10.1.22-dsh-0.3.0-rc.2/fn-deepseek-harness-x86-v10.1.22-dsh-0.3.0-rc.2.fpk`（1,506,816 字节，SHA-256 `4a5cb414599f0cae29707bd891b9d89b067dc956e171784085585d3e8706120b`）；产物 `lib/style.css` 已含 `.semi-input-textarea` 规则，`lib/client.js` 含新增九语言文案。
 - 自查：`git diff --check` 通过；`pnpm exec fnos-dsh-cli check --sdd` 通过（75 份需求、75 份计划、64 份测试文档）。
+
+### 10.1.31 移除 Web 参数顶部保存说明并保留失败 Toast（本轮追加，挂靠进行中的 FNOS-076）
+
+- 用户 2026-12-24 截图反馈：Web 参数卡片顶部红框「保存后重启 DSH Web，失败自动回滚。」静态说明去掉；保存失败时通过 Toast 提示即可。
+- 实现：`WebRuntimeCard` 移除顶部 intro 段落，删除 `.dsh-fnos-webconfig-intro` 样式、九语言 `webConfigIntro` 键；保存/恢复失败、重启失败、TLS 文件读取失败继续调用 `notifyFailure`（Toast），不改变校验、保存、回滚与只读逻辑。
+- 包级验证：`web-runtime-card.spec.ts` 新增/更新静态断言（不渲染 intro 段落/样式/旧文案，保存/重启/TLS 失败仍走 Toast）。
