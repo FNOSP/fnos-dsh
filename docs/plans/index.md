@@ -127,6 +127,6 @@ flowchart TD
 | PLAN-FNOS-080 | [运行日志自动刷新开关](/plans/PLAN-FNOS-080-runtime-log-auto-refresh) | 已完成（T01–T05：底部共享 Switch 默认开启；关闭清理函数断开日志 SSE、保留当前日志、暂停筛选不重连；开启先骨架并按当前条件重连；10.1.30 已发布并经应用中心升级真实 NAS，Chrome 实测开关、断开/冻结/重连/实时追加与空态暂停说明通过；tag 仅本地） |
 
 | PLAN-FNOS-082 | [通用飞牛 FPK 开发调试预设](/plans/PLAN-FNOS-082-fnos-fpk-preset) | 本地实现与声明加载通过，待界面/真实 NAS 使用验证（独立可选预设、通用技能、profile 本地安装） |
-| PLAN-FNOS-083 | [v* Tag 自动发布 npm 插件](/plans/PLAN-FNOS-083-ci-publish-npm-plugins) | 实现与本地验证完成，待用户确认推送（`publish-npm`、`--skip-existing`、secret 配置；尚未真实发布） |
+| PLAN-FNOS-083 | [v* Tag 自动发布 npm 插件](/plans/PLAN-FNOS-083-ci-publish-npm-plugins) | 已完成（T01–T07：本地验证、推送 `main`/`v10.2.1`、真实 CI run `51568579043` 通过、Release 定稿与 npm 7 包校验、补同步市场索引 `f0923e33` 并部署验证） |
 
 只有进入当前实施阶段的需求功能才应在本页建立计划。未排期的 P2、后续计划和待确认功能保留在需求清单中。

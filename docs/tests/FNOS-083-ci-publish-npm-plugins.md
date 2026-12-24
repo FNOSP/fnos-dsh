@@ -1,10 +1,10 @@
 ---
 id: FNOS-083
 title: FNOS-083 v* Tag 自动发布 npm 插件测试用例
-description: 验证 publish-npm 的构建与发布顺序、临时 npmrc 与 NPM_TOKEN 注入、Release 定稿和失败汇报门禁，以及 --skip-existing 和 CLI kebab-case 参数还原；记录真实 GitHub Actions 与 npm 发布未执行的原因。
+description: 验证 publish-npm 的构建与发布顺序、临时 npmrc 与 NPM_TOKEN 注入、Release 定稿和失败汇报门禁，以及 --skip-existing 和 CLI kebab-case 参数还原；记录真实 GitHub Actions、Release 与 npm 发布验收及市场索引补同步结果。
 requirement: /requirements/FNOS-083-ci-publish-npm-plugins
 plan: /plans/PLAN-FNOS-083-ci-publish-npm-plugins
-status: 部分通过
+status: 通过
 owner: tnnevol
 targetVersion: 10.2.1
 lastVerified: 2026-12-24
@@ -34,7 +34,7 @@ verifiedAt: 2026-12-24
 | 工作流 YAML 结构 | Ruby Psych 解析器 | `ruby -ryaml -e '... YAML.load_file(".github/workflows/build-release.yml") ...'` |
 | pnpm 临时 npmrc 注入机制 | 隔离 `HOME` 与临时 `NPM_CONFIG_USERCONFIG`，使用故意无效的测试 token | 只读 `pnpm config list` / `pnpm whoami` 验证读取路径与拒绝结果；不向真实 npm 发起发布 |
 | GitHub secret 名称 | `FNOSP/fnos-dsh` GitHub API（管理员身份） | `gh secret list` 只核对 `NPM_TOKEN` 存在；不读取或输出值 |
-| GitHub Actions 真实发布 | GitHub Actions Ubuntu runner / 官方 npm registry | **未执行**：用户尚未授权推送 `main`/Tag；不推本地 Tag、不执行真实发布 |
+| GitHub Actions 真实发布 | GitHub Actions Ubuntu runner / 官方 npm registry / GitHub Pages | 经用户授权推送 `main`（`d0d5bb9e`）与 Tag `v10.2.1`，观察 run `51568579043`；官方源核对 7 个精确版本与 `latest`/`next`；补跑 `market:index`、推送 `f0923e33` 并核对部署 run `51570397420` 与线上索引 |
 
 ## 测试用例
 
@@ -55,7 +55,7 @@ verifiedAt: 2026-12-24
 | TC-083-13 | FNOS-083-01 | `FNOSP/fnos-dsh` 的 `NPM_TOKEN` repository secret 已配置 | GitHub CLI 已认证 | `gh secret list --repo FNOSP/fnos-dsh` | 列表中包含 `NPM_TOKEN`（只核对名称，不读取值） | 通过 |
 | TC-083-14 | FNOS-083-04 | CLI 全量单测与类型检查通过 | 本地实现完成，无正在进行的外部发布 | `pnpm --filter @tnnevol/fnos-dsh-cli test`、`pnpm --filter @tnnevol/fnos-dsh-cli run typecheck` | 全部测试文件/用例通过，typecheck 退出码 0 | 通过（19 文件 183 条） |
 | TC-083-15 | FNOS-083-04 | 仓内 SDD、文档构建、差异与全量检查通过 | 新 SDD 文档与索引已登记 | `git diff --check`、`pnpm run check -- --sdd`、`pnpm run build -- --docs`、`pnpm run check -- --all`、改动文件 ESLint | 全部退出码 0；文档无断链或 Vue SSR 渲染错误；SDD 为 81 需求 / 81 计划 / 70 测试文档；`check --all` 28/28 任务成功；改动文件 ESLint 0 错误 | 通过（最终 `check --all` 退出码 0；`build --docs` 18.77s；Turborepo 构建 11/11） |
-| TC-083-16 | FNOS-083-01、02、05 | 推送 Tag 后真实 GitHub Actions 发布 npm 插件并核对 Release/registry | 已推送包含新工作流的 `main` 与新的 `v*` Tag，`NPM_TOKEN` 有效 | 观察 Actions `Build FPK & Release`：`publish-npm` → `publish-release`；核对 Release 非 draft、7 个插件精确版本 GET 200、`latest`/`next` 正确；补跑 `market:index` 提交索引 | `publish-npm` 与 `publish-release` 成功；清单中版本全部可安装；索引同步；若 token 策略拒绝则停在草稿且无半发布误判 | **未执行**（未授权推送/实际发布） |
+| TC-083-16 | FNOS-083-01、02、05 | 推送 Tag 后真实 GitHub Actions 发布 npm 插件并核对 Release/registry | 已推送包含新工作流的 `main` 与 `v10.2.1` Tag，`NPM_TOKEN` 有效 | 观察 Actions `Build FPK & Release` run `51568579043`：`prepare-release`、`build-dsh`、`publish-npm` → `publish-release`；核对 Release 非 draft、7 个插件精确版本 GET 200、`latest`/`next` 正确；补跑 `market:index` 提交索引并核对部署 | `publish-npm` 与 `publish-release` 成功；清单中各精确版本可在官方 npm 取得（200 且版本一致）；索引同步；若 token 策略拒绝则停在草稿且无半发布误判 | 通过（run `51568579043` success，`report-failure` skipped；Release `v10.2.1` 定稿且为 Latest；7/7 插件 `10.2.1` 已发布，`latest`/`next` 均为 `10.2.1`；索引 `f0923e33` 已部署且线上与本地一致；未执行真实 NAS 安装） |
 
 ## 执行结果
 
@@ -66,7 +66,12 @@ verifiedAt: 2026-12-24
 - **鉴权隔离与占位符展开**：在隔离 `HOME` 的临时配置下，`pnpm config get registry` 返回测试配置中的 `https://example.invalid/`，`pnpm config list` 显示 token 为 `(protected)`，使用故意无效 token 的 `pnpm whoami --registry https://registry.npmjs.org/` 返回 `ERR_PNPM_WHOAMI_FAILED`（401）且退出码 1，未回退到开发环境原有有效登录。另用本地回环 HTTP mock registry 收到 pnpm 请求 `/pnpm` 且 `Authorization` 为 `Bearer <mock-secret-123>`，确认 `.npmrc` 里的 `${MOCK_AUTH_TOKEN}` 在运行时从环境变量展开；仅使用模拟值，没有向 npm 发起 whoami。
 - **GitHub secret**：`gh secret list --repo FNOSP/fnos-dsh` 已确认存在 `NPM_TOKEN`（及既有的其它 secret），未读取值、未在日志或文档写入凭据。
 - **仓库门禁与构建**：`git diff --check` 通过；`pnpm run check -- --all` 退出码 0，输出 `SDD docs check passed: 81 requirement document(s), 81 plan document(s), 70 test document(s)`、`i18n check passed: 9 locale(s) × 22 key(s), 6 plugin(s)`、Turbo `28 successful, 28 total`；VitePress `build complete in 43.92s`。完整检查过程中先发现并修复文档 Vue 插值 SSR 错误（BUG-03）。改动文件 ESLint 0 错误（BUG-04 修复后）。执行 CI 同款 `pnpm exec turbo run build --filter='./plugins/*...' --filter @tnnevol/fnos-dsh-cli` 退出码 0、`11 successful, 11 total`（全缓存）。本地回环 mock 与无效 token 验证未执行任何 npm 发布。
-- **收尾门禁与版本**：功能改动提交 `ee476745`（`feat(ci): v* Tag 发布自动推送 npm 插件`），随后独立版本提交 `chore: release v10.2.1`（当前 HEAD），本地 tag `v10.2.1` 指向该版本提交；pre-commit 的 catalog-drift 与 staged-lint、commit-msg 的 commitlint 全部通过，版本同步 7 个插件、清单、manifest 与文档到 10.2.1。提交与 tag 均未推送；未触发 Actions、未实际发布 npm；真实 CI 验收仍待用户授权。
+- **收尾门禁与版本**：功能改动提交 `ee476745`（`feat(ci): v* Tag 发布自动推送 npm 插件`），随后独立版本提交 `d0d5bb9e`（`chore: release v10.2.1`，Tag `v10.2.1` 指向该提交）；pre-commit 的 catalog-drift 与 staged-lint、commit-msg 的 commitlint 全部通过，版本同步 7 个插件、清单、manifest 与文档到 10.2.1。用户授权后推送 `main`（`7c5f663f..d0d5bb9e`，途中修正过本地未推送 Tag 后重新指向最终版本提交）与 Tag `v10.2.1`，随后发布并验收真实 CI。
+- **真实 GitHub Actions（2026-12-24）**：推送 `v10.2.1` 触发 [`Build FPK & Release` run `51568579043`](https://github.com/FNOSP/fnos-dsh/actions/runs/51568579043)，整体 `completed/success`：`Create draft release` success、`Build DeepSeek Harness FPK` success、`Publish npm plugins` success（10:46:19Z → 10:47:55Z）、`Publish release` success、`Report failed release` skipped。CI 未失败，没有需要删除异常 Release 或修复后重推的情况。`Publish npm plugins` 日志：`pnpm whoami` 输出 `better-vae`；Turbo 构建 `11 successful, 11 total`（0 cached）；7 个包逐个 `✅ Published package ...@10.2.1` 并输出 `latest/next: 10.2.1`；末尾 `已跳过插件市场索引同步（--skip-market-index）`。发布阶段每个包均出现 `[WARN] Skipped OIDC ... Incorrect permissions for idToken` 后使用 `NPM_TOKEN` 发布成功。
+- **Release 与 FPK**：[Release `v10.2.1`](https://github.com/FNOSP/fnos-dsh/releases/tag/v10.2.1) `draft=false`、`prerelease=false`、`published_at=2026-12-24T10:48:35Z`，`gh release list` 标记 `Latest`；`changelogithub` 生成正文并包含 `ee476745` 的 `ci: V* Tag 发布自动推送 npm 插件` 条目；两份附件 `fn-deepseek-harness-x86-v10.2.1-dsh-0.3.0-rc.2.fpk` 与 `fn-deepseek-harness-arm-v10.2.1-dsh-0.3.0-rc.2.fpk` 各 239,892 字节，状态 `uploaded`。
+- **npm 官方源复核**：CI 发布后用 `pnpm view <包>@10.2.1 version --registry https://registry.npmjs.org/` 检查 7/7 输出 `10.2.1`；`pnpm view <包> dist-tags --json` 与 `pnpm dist-tag ls` 核对 7/7 均为 `latest: 10.2.1`、`next: 10.2.1`；`pnpm view @tnnevol/dsh-failover-search@10.2.1 version dist.tarball` 确认 tarball 为 `https://registry.npmjs.org/@tnnevol/dsh-failover-search/-/dsh-failover-search-10.2.1.tgz`。发布后最早一轮只读 GET 曾有 `@tnnevol/dsh-failover-search`、`@tnnevol/dsh-fnos`、`@tnnevol/dsh-zcode` 短暂返回 `404`/旧 dist-tags，绕过缓存重查后全部消失且一致。
+- **市场索引补同步（发布后维护动作）**：`pnpm exec fnos-dsh-cli market:index` 退出码 0，生成器输出 `wrote .../docs/public/plugins/market/index.json: 7 plugin(s), 0 failed source(s)`；7 个插件均新增版本 `10.2.1`（`engines: {"dsh":"0.3.0-rc.2"}`）和对应 `publishTimestamp`，标题/图标本地覆盖 2 个插件（文件图标路径未变）。生成前后索引 `77 insertions(+), 7 deletions(-)`，提交 `f0923e33 chore(market): 同步插件市场索引到 10.2.1` 推送 `main`；`Deploy Documentation` run `51570397420` success（10:57:22Z → 10:58:52Z）。部署后拉取 `https://fndsh-doc.tnnevol.cn/plugins/market/index.json` 对应 HTTP 200、7 个插件最高版本均 `10.2.1`，文件 SHA-256 与本仓相同：`a97fb9272cabc42f0d4007b2e55df124422b33afb10cdedb709de83a8044ae06`。`pnpm --filter @tnnevol/fnos-dsh-cli exec vitest run --config vitest.config.ts tests/plugin-market-index.spec.ts` 3 条通过。
+- **证据**：[真实发布环境验收记录 FNOS-083 Release 10.2.1](/validation/FNOS-083-release-ci-10.2.1-2026-12-24)。
 
 ## Bug 记录
 
@@ -78,6 +83,8 @@ verifiedAt: 2026-12-24
 | BUG-04 | 新增工作流契约测试触发 ESLint `no-regex-spaces` 与 `no-template-curly-in-string` 共 5 处错误 | 低（测试代码风格） | 已修复 | 正则改为显式 `{2}`、字面量字符串避免模板插值告警；改动文件 ESLint 退出码 0，重跑定向测试通过 |
 | BUG-05 | 回填测试结论时再次写入未转义 Vue 插值，提交后 `check --all` 的文档任务构建失败（`tests/FNOS-083-ci-publish-npm-plugins.md` 解析 JavaScript expression 报错），其余 28 任务成功 | 低（文档构建缺陷） | 已修复 | BUG-03 与 BUG-05 行内示例均改为 <code v-pre>${{ ... }}</code>；重新执行完整 `pnpm run check -- --all` 与文档构建验证 |
 
+发布后观察（非失败）：官方 registry 边缘节点短暂返回旧版本元数据，不影响 CI 发布完成；稍后复核所有包精确版本与 dist-tags 一致。pnpm 尝试 OIDC 时因工作流未授予 `id-token: write` 产生 skips 警告，本次实际由 `NPM_TOKEN` 成功发布，后续可评估迁移 Trusted Publishing。无未关闭 Bug。
+
 ## 最终结论
 
-本地包级与静态验证通过：`publish-npm` 与 FPK 构建并行且共同门禁 Release，凭据通过临时 npmrc/env 注入，`--skip-existing` 与 kebab-case 参数修复具备自动化覆盖，GitHub repository secret `NPM_TOKEN` 已配置。由于尚未推送工作流/Tag，真实 GitHub Actions 运行、npm 上新精确版本与 dist-tag 的线上核对、市场索引补同步均**未执行**，结论为**部分通过（待真实 CI 验收）**。
+本地包级、静态、文档与契约验证通过，真实 GitHub Actions 验收也通过：推送 `main` 与 `v10.2.1` Tag 后，run `51568579043` 一次成功（`publish-npm`、`build-dsh`、`publish-release` 均 success），未出现需删除异常 Release 或修复重推的失败；Release `v10.2.1` 已定稿且标记 `Latest`，两份 FPK 已上传；7 个随仓插件 `10.2.1` 已从官方 npm 取得且 `latest`/`next` 均为 `10.2.1`。CI 跳过索引后已补跑生成器、提交 `f0923e33` 并通过 Deploy Documentation `51570397420` 部署，线上索引与仓库一致。遗留事项为 `NPM_TOKEN` 到期前轮换/迁移 OIDC 以及今后每次发布后的索引补同步；结论**通过**。

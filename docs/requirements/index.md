@@ -139,6 +139,6 @@ flowchart TD
 | FNOS-080 | [运行日志自动刷新开关](/requirements/FNOS-080-runtime-log-auto-refresh) | 真机验证通过（10.1.30：日志面板底部共享「自动刷新」开关默认开启；Chrome 实测关闭后当前日志 SSE `readyState=2`、保留下来的 31 行记录冻结、暂停时改搜索/级别无新连接；开启先骨架并按当前 `level/q/limit` 重连，空态暂停显示专用说明；关闭弹框断开、重开默认开启；typecheck、插件 81 文件 1200 条测试、SDD/i18n/文档构建通过） |
 
 | FNOS-082 | [通用飞牛 FPK 开发调试预设](/requirements/FNOS-082-fnos-fpk-preset) | 本地实现并安装到当前 DSH Desktop profile，待新会话与真实 NAS 使用验证（通用独立预设与 `fnos-fpk` 技能；保留标准工具、不绑定具体项目） |
-| FNOS-083 | [v* Tag 自动发布 npm 插件](/requirements/FNOS-083-ci-publish-npm-plugins) | 本地实现并通过单测/契约/文档验证，仓库 `NPM_TOKEN` 已配置；待用户确认推送并验收首次真实 CI 与 npm 发布 |
+| FNOS-083 | [v* Tag 自动发布 npm 插件](/requirements/FNOS-083-ci-publish-npm-plugins) | 已完成（真实 Actions run `51568579043` 成功，Release `v10.2.1` 定稿且为 Latest，两份 FPK 已上传；7 个插件 `10.2.1` 已发布到 npm，`latest`/`next` 均 `10.2.1`；市场索引 `f0923e33` 已同步部署） |
 
 新增需求先登记在本页和对应需求文档，确认进入实施后再创建或调整对应计划。

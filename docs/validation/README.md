@@ -54,6 +54,7 @@ status: passed|failed|blocked
 
 ## 当前记录
 
+- [FNOS-083 Release 10.2.1 GitHub Actions 自动发布 npm 插件与市场索引验收（2026-12-24）](/validation/FNOS-083-release-ci-10.2.1-2026-12-24)
 - [FNOS-052 Release 10.1.33 还原硬编码插件归属与按插件名归组后的真实 NAS Chrome 验收（2026-12-24）](/validation/FNOS-052-nas-release-10.1.33-2026-12-24)
 - [FNOS-080/079 Release 10.1.30 日志自动刷新开关与 10.1.29 修复真机 Chrome 复验（2026-12-23）](/validation/FNOS-080-nas-release-10.1.30-2026-12-23)
 - [FNOS-079/078 Release 10.1.28 真实 NAS 逐菜单验收与日志前缀复核（2026-12-23）](/validation/FNOS-079-nas-release-10.1.28-2026-12-23)
