@@ -7,7 +7,7 @@
 ## 安装
 
 ```sh
-dsh plugin --profile web add @tnnevol/dsh-midscene@10.1.33
+dsh plugin --profile web add @tnnevol/dsh-midscene@10.2.0
 ```
 
 安装后重启 DSH Web profile。

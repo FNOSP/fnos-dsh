@@ -1,5 +1,5 @@
 appname               = fn-deepseek-harness
-version               = 10.1.33
+version               = 10.2.0
 display_name          = ${common.displayName}
 desc                  = ${common.desc}
 changelog             = ${common.changelog}
