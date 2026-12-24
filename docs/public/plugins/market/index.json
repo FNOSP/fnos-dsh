@@ -42,10 +42,20 @@
           "session-log"
         ],
         "sortKeys": {
-          "npm_weekly_downloads": 4912
+          "npm_weekly_downloads": 5017
         }
       },
       "versions": [
+        {
+          "version": "10.2.1",
+          "publishTimestamp": 1798109403,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": "0.3.0-rc.2"
+          }
+        },
         {
           "version": "10.0.1",
           "publishTimestamp": 1797341472,
@@ -506,10 +516,20 @@
           "usage"
         ],
         "sortKeys": {
-          "npm_weekly_downloads": 1041
+          "npm_weekly_downloads": 832
         }
       },
       "versions": [
+        {
+          "version": "10.2.1",
+          "publishTimestamp": 1798109332,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": "0.3.0-rc.2"
+          }
+        },
         {
           "version": "10.0.1",
           "publishTimestamp": 1797341428,
@@ -1040,10 +1060,20 @@
           "fallback"
         ],
         "sortKeys": {
-          "npm_weekly_downloads": 582
+          "npm_weekly_downloads": 505
         }
       },
       "versions": [
+        {
+          "version": "10.2.1",
+          "publishTimestamp": 1798109489,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": "0.3.0-rc.2"
+          }
+        },
         {
           "version": "10.0.1",
           "publishTimestamp": 1797341415,
@@ -1393,10 +1423,20 @@
           "openai-compatible"
         ],
         "sortKeys": {
-          "npm_weekly_downloads": 441
+          "npm_weekly_downloads": 476
         }
       },
       "versions": [
+        {
+          "version": "10.2.1",
+          "publishTimestamp": 1798109377,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": "0.3.0-rc.2"
+          }
+        },
         {
           "version": "10.0.1",
           "publishTimestamp": 1797341448,
@@ -1715,10 +1755,20 @@
           "design-system"
         ],
         "sortKeys": {
-          "npm_weekly_downloads": 461
+          "npm_weekly_downloads": 457
         }
       },
       "versions": [
+        {
+          "version": "10.2.1",
+          "publishTimestamp": 1798109385,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": "0.3.0-rc.2"
+          }
+        },
         {
           "version": "10.0.1",
           "publishTimestamp": 1797341490,
@@ -2119,10 +2169,20 @@
           "models"
         ],
         "sortKeys": {
-          "npm_weekly_downloads": 222
+          "npm_weekly_downloads": 300
         }
       },
       "versions": [
+        {
+          "version": "10.2.1",
+          "publishTimestamp": 1798109351,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": "0.3.0-rc.2"
+          }
+        },
         {
           "version": "10.0.1",
           "publishTimestamp": 1797341433,
@@ -2355,10 +2415,20 @@
           "models"
         ],
         "sortKeys": {
-          "npm_weekly_downloads": 170
+          "npm_weekly_downloads": 235
         }
       },
       "versions": [
+        {
+          "version": "10.2.1",
+          "publishTimestamp": 1798109420,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": "0.3.0-rc.2"
+          }
+        },
         {
           "version": "10.0.1",
           "publishTimestamp": 1797341497,
