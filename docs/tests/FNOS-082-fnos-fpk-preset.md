@@ -33,8 +33,9 @@ verifiedAt: 2026-12-24
 ## 执行结果
 
 - **包级**：`pnpm --filter @tnnevol/dsh-fnos-fpk-preset test`（6 条）与定向 `turbo run check` 通过；`pnpm exec eslint packages/dsh-fnos-fpk-preset/tests/preset.test.mjs docs/.vitepress/config.mts` 通过。
-- **profile**：在 DSH Desktop 的 `desktop` profile 通过插件管理器安装本地包，结果为 `enabled: true`、`application: applied`、版本 `10.1.33`；profile 依赖为本地链接。运行中的 Config 目录出现 `include:preset-fnos-fpk`（`@deepseek-ai/dsh-agent-preset`），plugin_manager 显示 `include:preset-fnos-fpk` 的 `fiberPhase: active`。已有会话不切换预设；**新建会话界面选择和模型是否选用技能未实机验证**。
+- **profile**：在 DSH Desktop 的 `desktop` profile 通过插件管理器安装本地包，结果为 `enabled: true`、`application: applied`、初始版本 `10.1.33`；profile 依赖为本地链接。运行中的 Config 目录出现 `include:preset-fnos-fpk`（`@deepseek-ai/dsh-agent-preset`），plugin_manager 显示 `include:preset-fnos-fpk` 的 `fiberPhase: active`。版本提交到 10.2.0 后，插件管理列表显示同名 bundle 为 `version: 10.2.0`、`installed: true`、`enabled: true`，指向工作区包。已有会话不切换预设；**新建会话界面选择和模型是否选用技能未实机验证**。
 - **项目检查**：`fnos-dsh-cli check --sdd`（80 需求 / 80 计划 / 69 测试文档）、`check --i18n` 和 `pnpm run build -- --docs` 通过；`fnos-dsh-cli check --packages`（10 个任务成功）通过；`git diff --check` 通过。未修改应用 manifest、changelog 或九语言资源，因为本预设不随应用 FPK 分发。
+- **发布记录**：功能提交 `261d86c6`，独立版本提交 `6981ff3f`；两者之后仅本地 tag `v10.2.0` 指向版本提交，未推送。版本提交前的包级 lint 通过，发布后重新运行包级 6 条测试通过，工作树中不属于本任务的工具链改动未纳入。
 - **未执行**：真实 NAS 的连接、授权、安装与日志查询，以及对任意实际应用项目的开发或构建验收。本预设建设未指定目标设备，也未执行任何 NAS 写入。
 
 ## 结论
