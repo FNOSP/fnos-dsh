@@ -116,6 +116,7 @@ const appItems = [
 // 「共享包」可被插件依赖，另两个分别是文档站预览页与运行时展示插件。
 const pluginItems = [
   { text: '插件总览', link: '/plugins/' },
+  { text: '飞牛 FPK 开发预设', link: '/plugins/dsh-fnos-fpk-preset' },
   { text: 'dsh-fnos', link: '/plugins/dsh-fnos' },
   { text: 'dsh-codex-auth', link: '/plugins/dsh-codex-auth' },
   { text: 'dsh-opencode', link: '/plugins/dsh-opencode' },
@@ -531,6 +532,10 @@ const requirementsSidebar = [
       {
         text: 'FNOS-080 运行日志自动刷新开关',
         link: '/requirements/FNOS-080-runtime-log-auto-refresh'
+      },
+      {
+        text: 'FNOS-082 通用飞牛 FPK 开发调试预设',
+        link: '/requirements/FNOS-082-fnos-fpk-preset'
       }
     ]
   }
@@ -824,6 +829,10 @@ const plansSidebar = [
       {
         text: 'PLAN-FNOS-080 运行日志自动刷新开关',
         link: '/plans/PLAN-FNOS-080-runtime-log-auto-refresh'
+      },
+      {
+        text: 'PLAN-FNOS-082 通用飞牛 FPK 开发调试预设',
+        link: '/plans/PLAN-FNOS-082-fnos-fpk-preset'
       }
     ]
   }
@@ -1082,6 +1091,10 @@ const testsSidebar = [
       {
         text: 'FNOS-080 运行日志自动刷新开关',
         link: '/tests/FNOS-080-runtime-log-auto-refresh'
+      },
+      {
+        text: 'FNOS-082 通用飞牛 FPK 开发调试预设',
+        link: '/tests/FNOS-082-fnos-fpk-preset'
       }
     ]
   }

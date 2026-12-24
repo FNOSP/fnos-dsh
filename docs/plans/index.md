@@ -126,4 +126,6 @@ flowchart TD
 | PLAN-FNOS-079 | [设置菜单统一加载骨架与空态互斥](/plans/PLAN-FNOS-079-settings-menu-loading-states) | 已完成（T01–T06：10.1.28 真实 NAS 首验发现 BUG-05～08，10.1.29 修复并提交 `fed29eb5`/`e3934d0e`，10.1.30 真机 Chrome 复验四项修复通过、真实运行信息/日志/导出目录树正常，未重复全部菜单注入项；验收记录见 `docs/validation/FNOS-080-nas-release-10.1.30-2026-12-23.md`） |
 | PLAN-FNOS-080 | [运行日志自动刷新开关](/plans/PLAN-FNOS-080-runtime-log-auto-refresh) | 已完成（T01–T05：底部共享 Switch 默认开启；关闭清理函数断开日志 SSE、保留当前日志、暂停筛选不重连；开启先骨架并按当前条件重连；10.1.30 已发布并经应用中心升级真实 NAS，Chrome 实测开关、断开/冻结/重连/实时追加与空态暂停说明通过；tag 仅本地） |
 
+| PLAN-FNOS-082 | [通用飞牛 FPK 开发调试预设](/plans/PLAN-FNOS-082-fnos-fpk-preset) | 本地实现与声明加载通过，待界面/真实 NAS 使用验证（独立可选预设、通用技能、profile 本地安装） |
+
 只有进入当前实施阶段的需求功能才应在本页建立计划。未排期的 P2、后续计划和待确认功能保留在需求清单中。

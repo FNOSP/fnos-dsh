@@ -114,6 +114,7 @@ packages/<package-name>/
 | `dsh-semi-ui` | 共享 UI 组件与主题 |
 | `fnos-gateway` | fnOS 网关 |
 | `dsh-e2e-kit` | 交互测试的共享装配：Midscene Bridge Mode 项目 setup、标签页纪律、交互结果核实、接入配置获取（见[测试用例文档规范](./tests-spec.md)的 Midscene 章节） |
+| `dsh-fnos-fpk-preset` | 通用的飞牛 FPK 开发、安装和诊断 DSH Agent 预设与 `fnos-fpk` 技能（纯配置 bundle，不随应用打包） |
 
 ## DSH 插件目录：`plugins/`
 

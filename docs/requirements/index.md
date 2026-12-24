@@ -138,4 +138,6 @@ flowchart TD
 | FNOS-079 | [设置菜单统一加载骨架与空态互斥](/requirements/FNOS-079-settings-menu-loading-states) | 真机验证通过（10.1.28 首验发现 BUG-05～08；10.1.29 修复；10.1.30 经应用中心升级真实 NAS，Chrome 复验：运行/索引骨架专用读屏文案、出向代理读取失败与不可用分支分开且重试先骨架、NAS 导出目录失败保留真实原因且标题不重复、清理 agent skill 无待清理项不显示缺省页且清理按钮置灰；10.1.30 复核真实运行信息、日志与导出目录树正常，未重复 10.1.28 其余菜单注入项；插件 80 文件 1193 条与 typecheck 通过） |
 | FNOS-080 | [运行日志自动刷新开关](/requirements/FNOS-080-runtime-log-auto-refresh) | 真机验证通过（10.1.30：日志面板底部共享「自动刷新」开关默认开启；Chrome 实测关闭后当前日志 SSE `readyState=2`、保留下来的 31 行记录冻结、暂停时改搜索/级别无新连接；开启先骨架并按当前 `level/q/limit` 重连，空态暂停显示专用说明；关闭弹框断开、重开默认开启；typecheck、插件 81 文件 1200 条测试、SDD/i18n/文档构建通过） |
 
+| FNOS-082 | [通用飞牛 FPK 开发调试预设](/requirements/FNOS-082-fnos-fpk-preset) | 本地实现并安装到当前 DSH Desktop profile，待新会话与真实 NAS 使用验证（通用独立预设与 `fnos-fpk` 技能；保留标准工具、不绑定具体项目） |
+
 新增需求先登记在本页和对应需求文档，确认进入实施后再创建或调整对应计划。
