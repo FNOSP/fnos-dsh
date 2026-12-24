@@ -54,6 +54,7 @@ status: passed|failed|blocked
 
 ## 当前记录
 
+- [FNOS-084 Release 11.0.0 本地版本与最终 x86 FPK 核验（2026-12-24，非真实 NAS 验收）](/validation/FNOS-084-release-11.0.0-fpk-2026-12-24)
 - [FNOS-084 DSH 0.3.0-rc.5 本地与上游契约实测（2026-12-24，非真实 NAS 验收）](/validation/FNOS-084-rc5-local-2026-12-24)
 - [FNOS-083 Release 10.2.1 GitHub Actions 自动发布 npm 插件与市场索引验收（2026-12-24）](/validation/FNOS-083-release-ci-10.2.1-2026-12-24)
 - [FNOS-052 Release 10.1.33 还原硬编码插件归属与按插件名归组后的真实 NAS Chrome 验收（2026-12-24）](/validation/FNOS-052-nas-release-10.1.33-2026-12-24)
