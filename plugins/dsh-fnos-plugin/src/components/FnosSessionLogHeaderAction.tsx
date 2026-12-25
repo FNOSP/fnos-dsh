@@ -12,6 +12,7 @@ import { requestAuthorizedEntries, type AuthorizedEntriesResult } from '../clien
 import { showsFnosFileManagerEntry } from '../client/services/environment.ts'
 import { useFnosEnvironment } from '../client/services/use-fnos-environment.ts'
 import { exportSessionLogToNas } from '../client/services/session-log-export-client.ts'
+import { describeSessionLogDirectoryLoadError, describeSessionLogNasExportError } from '../client/services/session-log-nas-errors.ts'
 import { copySessionMarkdown } from '../client/services/session-markdown-copy.ts'
 import { openFnosFileManager } from '../client/services/file-manager.ts'
 import { createTrimApp } from '../client/services/sdk.ts'
@@ -92,12 +93,6 @@ function directoryNodes(result: AuthorizedEntriesResult, showFullPath = false): 
     .map(entry => directoryNode(entry, showFullPath))
 }
 
-function describeLoadError(error: unknown, fallback: string): string {
-  if (error instanceof Error && error.message.trim() !== '') return error.message
-  if (typeof error === 'string' && error.trim() !== '') return error
-  return fallback
-}
-
 export function FnosSessionLogHeaderAction({ sessionId, exportToComputer, useSessions, t }: HeaderProps) {
   const environment = useFnosEnvironment()
   const showsFileManagerEntry = showsFnosFileManagerEntry(environment)
@@ -127,7 +122,7 @@ export function FnosSessionLogHeaderAction({ sessionId, exportToComputer, useSes
     }).catch((error: unknown) => {
       if (!cancelled) {
         setTreeData([])
-        setLoadError(describeLoadError(error, t('sessionLogNasLoadFailed')))
+        setLoadError(describeSessionLogDirectoryLoadError(error, t))
       }
     }).finally(() => {
       if (!cancelled) setLoading(false)
@@ -144,7 +139,7 @@ export function FnosSessionLogHeaderAction({ sessionId, exportToComputer, useSes
       const result = await requestAuthorizedEntries(key)
       setTreeData(current => replaceChildren(current, key, directoryNodes(result)))
     } catch (error: unknown) {
-      setLoadError(describeLoadError(error, t('sessionLogNasLoadFailed')))
+      setLoadError(describeSessionLogDirectoryLoadError(error, t))
     }
   }, [t])
 
@@ -173,8 +168,8 @@ export function FnosSessionLogHeaderAction({ sessionId, exportToComputer, useSes
       await exportSessionLogToNas(sessionId, selectedDirectory)
       setNasDialogVisible(false)
       setSelectedDirectory(undefined)
-    } catch {
-      setError(t('sessionLogNasExportFailed'))
+    } catch (error: unknown) {
+      setError(describeSessionLogNasExportError(error, t))
     } finally {
       setExporting(false)
     }
@@ -193,9 +188,9 @@ export function FnosSessionLogHeaderAction({ sessionId, exportToComputer, useSes
     结构也对齐官方：第一项是「下载 Session 日志」，本插件额外提供的两种落点
     （电脑 / NAS）挂在它的子菜单里，而不是平铺成两个同级项；第二项是反馈。
 
-    「导出到 NAS」需要 fnOS 宿主桥与授权目录（宿主的导出路由依赖 fnOS 路径
-    授权），NAS Web 独立页与非网关环境没有宿主桥，因此该子项按统一环境能力
-    隐藏——菜单本身与「下载到电脑」照常可用。
+    「导出到 NAS」在所有 DSH Web 环境均显示（FNOS-086）：请求交给 DSH 宿主
+    插件路由处理，宿主有 fnOS 权限时按已授权目录写入；非 fnOS 宿主或无权限时
+    在弹框内给出真实失败原因，不再按页面环境隐藏入口。
     刷新与重启已移到侧栏底部的「飞牛 OS」下拉菜单：它们是应用级动作，不该和
     当前会话绑在一起。
   */
@@ -212,9 +207,7 @@ export function FnosSessionLogHeaderAction({ sessionId, exportToComputer, useSes
       icon: <IconDownloadOutlineRegular />,
       submenu: [
         { id: 'computer', label: t('sessionLogExportComputer'), icon: <IconDownloadOutlineRegular /> },
-        ...(showsFileManagerEntry
-          ? [{ id: 'nas', label: t('sessionLogExportNas'), icon: <IconFolderOpenOutlineRegular /> }]
-          : []),
+        { id: 'nas', label: t('sessionLogExportNas'), icon: <IconFolderOpenOutlineRegular /> },
       ],
     },
     {

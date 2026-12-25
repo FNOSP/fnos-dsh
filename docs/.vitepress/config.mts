@@ -548,6 +548,10 @@ const requirementsSidebar = [
       {
         text: 'FNOS-085 fnOS 目录选择器支持团队文件',
         link: '/requirements/FNOS-085-team-file-directory-picker'
+      },
+      {
+        text: 'FNOS-086 「导出到 NAS」菜单全环境可见',
+        link: '/requirements/FNOS-086-nas-export-menu-all-environments'
       }
     ]
   }
@@ -857,6 +861,10 @@ const plansSidebar = [
       {
         text: 'PLAN-FNOS-085 fnOS 目录选择器支持团队文件',
         link: '/plans/PLAN-FNOS-085-team-file-directory-picker'
+      },
+      {
+        text: 'PLAN-FNOS-086 「导出到 NAS」菜单全环境可见优化',
+        link: '/plans/PLAN-FNOS-086-nas-export-menu-all-environments'
       }
     ]
   }
@@ -1131,6 +1139,10 @@ const testsSidebar = [
       {
         text: 'FNOS-085 fnOS 目录选择器支持团队文件',
         link: '/tests/FNOS-085-team-file-directory-picker'
+      },
+      {
+        text: 'FNOS-086 「导出到 NAS」菜单全环境可见',
+        link: '/tests/FNOS-086-nas-export-menu-all-environments'
       }
     ]
   }

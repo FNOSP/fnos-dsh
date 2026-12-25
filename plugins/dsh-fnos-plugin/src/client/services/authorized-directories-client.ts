@@ -19,6 +19,7 @@ import {
   type ReadablePath,
 } from '../../contracts/authorized-directories-contract.ts'
 import { log } from '../logger.ts'
+import { resolveFnosRouteUrl } from './fnos-route-url.ts'
 
 export interface AuthorizedDirectoriesResponse {
   directories?: unknown
@@ -75,7 +76,7 @@ export function directoriesFromResponse(value: AuthorizedDirectoriesResponse): A
 }
 
 export async function requestAuthorizedDirectories(): Promise<AuthorizedDirectory[]> {
-  const response = await fetch(FNOS_AUTHORIZED_DIRECTORIES_PATH, {
+  const response = await fetch(resolveFnosRouteUrl(FNOS_AUTHORIZED_DIRECTORIES_PATH), {
     headers: requestHeaders(),
     credentials: 'same-origin',
   })
@@ -130,7 +131,7 @@ function entriesFromResponse(value: AuthorizedEntriesResponse): AuthorizedEntrie
 
 /** List authorized roots or one authorized directory level without using the fnOS SDK picker. */
 export async function requestAuthorizedEntries(path?: string): Promise<AuthorizedEntriesResult> {
-  const response = await fetch(FNOS_AUTHORIZED_ENTRIES_PATH, {
+  const response = await fetch(resolveFnosRouteUrl(FNOS_AUTHORIZED_ENTRIES_PATH), {
     method: 'POST',
     headers: { ...requestHeaders(), 'content-type': 'application/json' },
     credentials: 'same-origin',
@@ -162,7 +163,7 @@ export async function requestAuthorizedEntries(path?: string): Promise<Authorize
  * @returns 文件路径、名称、大小与文本内容。
  */
 export async function requestAuthorizedFileRead(path: string): Promise<AuthorizedFileReadResponse> {
-  const response = await fetch(FNOS_AUTHORIZED_FILE_READ_PATH, {
+  const response = await fetch(resolveFnosRouteUrl(FNOS_AUTHORIZED_FILE_READ_PATH), {
     method: 'POST',
     headers: { ...requestHeaders(), 'content-type': 'application/json' },
     credentials: 'same-origin',
@@ -200,7 +201,7 @@ export async function createAuthorizedEntry(
   name: string,
   kind: AuthorizedCreateKind,
 ): Promise<AuthorizedEntry> {
-  const response = await fetch(FNOS_AUTHORIZED_CREATE_PATH, {
+  const response = await fetch(resolveFnosRouteUrl(FNOS_AUTHORIZED_CREATE_PATH), {
     method: 'POST',
     headers: { ...requestHeaders(), 'content-type': 'application/json' },
     credentials: 'same-origin',
@@ -233,7 +234,7 @@ export async function createAuthorizedEntry(
  */
 export async function deleteAuthorizedEntry(path: string): Promise<void> {
   log.info('[dsh-fnos][delete] request', { path })
-  const response = await fetch(FNOS_AUTHORIZED_DELETE_ENTRY_PATH, {
+  const response = await fetch(resolveFnosRouteUrl(FNOS_AUTHORIZED_DELETE_ENTRY_PATH), {
     method: 'POST',
     headers: { ...requestHeaders(), 'content-type': 'application/json' },
     credentials: 'same-origin',
@@ -255,7 +256,7 @@ export async function deleteAuthorizedEntry(path: string): Promise<void> {
  * 「重名 / 权限不足 / 只读」这类可操作的原因。
  */
 export async function renameAuthorizedEntry(path: string, name: string): Promise<AuthorizedEntry> {
-  const response = await fetch(FNOS_AUTHORIZED_RENAME_ENTRY_PATH, {
+  const response = await fetch(resolveFnosRouteUrl(FNOS_AUTHORIZED_RENAME_ENTRY_PATH), {
     method: 'POST',
     headers: { ...requestHeaders(), 'content-type': 'application/json' },
     credentials: 'same-origin',
@@ -298,7 +299,7 @@ export function readablePathsFromResponse(value: ReadablePathsResponse): Readabl
 }
 
 export async function requestReadablePaths(paths: readonly string[]): Promise<ReadablePath[]> {
-  const response = await fetch(FNOS_PATH_CONVERSION_PATH, {
+  const response = await fetch(resolveFnosRouteUrl(FNOS_PATH_CONVERSION_PATH), {
     method: 'POST',
     headers: { ...requestHeaders(), 'content-type': 'application/json' },
     credentials: 'same-origin',
@@ -317,7 +318,7 @@ export async function requestReadablePaths(paths: readonly string[]): Promise<Re
 
 /** Validate a path against the current fnOS ACL before opening it. */
 export async function requestPathOpenAuthorization(path: string): Promise<void> {
-  const response = await fetch(FNOS_PATH_OPEN_VALIDATION_PATH, {
+  const response = await fetch(resolveFnosRouteUrl(FNOS_PATH_OPEN_VALIDATION_PATH), {
     method: 'POST',
     headers: { ...requestHeaders(), 'content-type': 'application/json' },
     credentials: 'same-origin',
@@ -339,7 +340,7 @@ export async function requestPathOpenAuthorization(path: string): Promise<void> 
  * 实时查询到的共享路径误写进持久化记录。
  */
 export async function requestPersistAuthorizedDirectories(paths: readonly string[]): Promise<string[]> {
-  const response = await fetch(FNOS_AUTHORIZED_DIRECTORIES_PERSIST_PATH, {
+  const response = await fetch(resolveFnosRouteUrl(FNOS_AUTHORIZED_DIRECTORIES_PERSIST_PATH), {
     method: 'POST',
     headers: { ...requestHeaders(), 'content-type': 'application/json' },
     credentials: 'same-origin',

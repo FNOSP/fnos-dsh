@@ -245,8 +245,8 @@ describe('FNOS-079 加载骨架统一', () => {
     expect(session).toContain('setLoadError(undefined)')
     expect(session).toContain('onClick={() => { setTreeData([]); setLoadError(undefined); setLoading(true); setRetryTick(value => value + 1) }}')
     // 读取失败保留真实原因，标题与描述不重复同一句文案。
-    expect(session).toContain('function describeLoadError(error: unknown, fallback: string): string')
-    expect(session).toContain("setLoadError(describeLoadError(error, t('sessionLogNasLoadFailed')))")
+    expect(session).toContain('describeSessionLogDirectoryLoadError(error, t)')
+    expect(session).toContain("from '../client/services/session-log-nas-errors.ts'")
     expect(session).toContain('const loadErrorDetail = loadError === undefined || loadError === t(\'sessionLogNasLoadFailed\') ? undefined : loadError')
     expect(session).toContain('{loadErrorDetail}')
     expect(session).not.toContain('{loadError}')

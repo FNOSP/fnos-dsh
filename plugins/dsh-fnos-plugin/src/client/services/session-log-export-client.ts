@@ -1,6 +1,7 @@
 /** Browser-side request for streaming a Session log ZIP into fnOS storage. */
 
 import { FNOS_SESSION_LOG_EXPORT_PATH, type FnosSessionLogExportResponse } from '../../contracts/session-log-export-contract.ts'
+import { resolveFnosRouteUrl } from './fnos-route-url.ts'
 
 export class SessionLogExportRequestError extends Error {
   constructor(readonly code: string, message = code) {
@@ -10,7 +11,7 @@ export class SessionLogExportRequestError extends Error {
 }
 
 export async function exportSessionLogToNas(sessionId: string, directory: string): Promise<string> {
-  const response = await fetch(FNOS_SESSION_LOG_EXPORT_PATH, {
+  const response = await fetch(resolveFnosRouteUrl(FNOS_SESSION_LOG_EXPORT_PATH), {
     method: 'POST',
     headers: { accept: 'application/json', 'content-type': 'application/json' },
     credentials: 'same-origin',

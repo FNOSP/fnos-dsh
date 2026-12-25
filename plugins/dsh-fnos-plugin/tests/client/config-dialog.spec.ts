@@ -1169,19 +1169,22 @@ describe('日志列表：上限与虚拟化', () => {
 })
 
 describe('会话日志菜单：跨应用入口的显示条件', () => {
-  it('「在应用中打开」与「导出到 NAS」按统一环境判定的宿主桥能力显示', () => {
+  it('「在应用中打开」按宿主桥显隐，「导出到 NAS」在所有 DSH Web 环境显示（FNOS-086）', () => {
     /*
-      统一环境判据：`showsFnosFileManagerEntry(environment)` 在宿主桥可用的
-      NAS iframe 与 NAS App 为 true，在无宿主桥的 NAS Web 独立页与非网关环境为 false。
-      这两項跨应用动作按同一 helper 隐藏/显示，菜单本身与「下载到电脑」不受影响。
+      用户要求导出到 NAS 不再按环境隐藏。它走宿主插件自己的同源路由，不再依赖
+      iframe 宿主桥；无 fnOS 权限的环境会得到真实失败提示。只有「在应用中打开」
+      继续依赖 fnOS SDK 宿主桥。
     */
     const MENU = readFileSync(new URL('../../src/components/FnosSessionLogHeaderAction.tsx', import.meta.url), 'utf8')
     expect(MENU).toContain("import { showsFnosFileManagerEntry } from '../client/services/environment.ts'")
     // 注释里解释「为什么不用旧的」不算，检查的是判定表达式。
     expect(MENU).not.toMatch(/\.\.\.\(HAS_FNOS_HOST_BRIDGE/u)
     expect(MENU).toContain('const showsFileManagerEntry = showsFnosFileManagerEntry(environment)')
-    // 至少两处：导出到 NAS 的二级项、在应用中打开整块。
-    expect(MENU.match(/\.\.\.\(showsFileManagerEntry/gu)?.length ?? 0).toBeGreaterThanOrEqual(2)
+    // 只剩「在应用中打开」一处使用宿主桥判定。
+    expect(MENU.match(/\.\.\.\(showsFileManagerEntry/gu)?.length ?? 0).toBe(1)
+    // 导出到 NAS 是固定子项，不受环境变量门控。
+    expect(MENU).toContain("{ id: 'nas', label: t('sessionLogExportNas'), icon: <IconFolderOpenOutlineRegular /> },")
+    expect(MENU).not.toMatch(/showsFileManagerEntry\s*\?[\s\S]{0,100}id: 'nas'/u)
 
     /* 判定集中在统一环境模块：宿主桥可用即显示。 */
     const ENV = readFileSync(new URL('../../src/client/services/environment.ts', import.meta.url), 'utf8')
