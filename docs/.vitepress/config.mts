@@ -544,6 +544,10 @@ const requirementsSidebar = [
       {
         text: 'FNOS-084 DSH 0.3.0-rc.5 基线升级',
         link: '/requirements/FNOS-084-dsh-030-rc5-adaptation'
+      },
+      {
+        text: 'FNOS-085 fnOS 目录选择器支持团队文件',
+        link: '/requirements/FNOS-085-team-file-directory-picker'
       }
     ]
   }
@@ -849,6 +853,10 @@ const plansSidebar = [
       {
         text: 'PLAN-FNOS-084 DSH 0.3.0-rc.5 基线升级',
         link: '/plans/PLAN-FNOS-084-dsh-030-rc5-adaptation'
+      },
+      {
+        text: 'PLAN-FNOS-085 fnOS 目录选择器支持团队文件',
+        link: '/plans/PLAN-FNOS-085-team-file-directory-picker'
       }
     ]
   }
@@ -1119,6 +1127,10 @@ const testsSidebar = [
       {
         text: 'FNOS-084 DSH 0.3.0-rc.5 基线升级',
         link: '/tests/FNOS-084-dsh-030-rc5-adaptation'
+      },
+      {
+        text: 'FNOS-085 fnOS 目录选择器支持团队文件',
+        link: '/tests/FNOS-085-team-file-directory-picker'
       }
     ]
   }

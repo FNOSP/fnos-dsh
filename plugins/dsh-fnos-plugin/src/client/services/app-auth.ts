@@ -31,6 +31,7 @@
  */
 
 import { usesAppAuthFlow, type FnosEnvironment } from './environment.ts'
+import { createFnosSidebarGroups } from './sidebar-groups.ts'
 
 /**
  * 授权页回调落地的同源路径。
@@ -138,8 +139,8 @@ export async function openFnosAppAuth(
     appName: FNOS_APP_NAME,
     redirectUri: appAuthRedirectUri(),
     state,
-    // 与直调路径保持同一套侧边栏分组，用户看到的目录范围不变。
-    sidebarGroup: ['myFiles', 'otherShare', 'external', 'remote', 'favorites'],
+    // 与直调、设置卡片共用同一套侧边栏分组；每次授权页使用独立数组。
+    sidebarGroup: createFnosSidebarGroups(),
   }
   // 不传 features：浏览器按 `_blank` 开新标签页，不弹出受限尺寸的小窗。
   const url = await buildAppAuthUrl('pickSharedFile', params)

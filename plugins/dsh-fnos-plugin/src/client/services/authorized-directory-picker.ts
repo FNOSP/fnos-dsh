@@ -14,6 +14,7 @@ import { createTrimApp } from './sdk.ts'
 import { createAuthState, openFnosAppAuth } from './app-auth.ts'
 import { classifyFnosEnvironment, isFnosGatewayEnvironment, usesAppAuthFlow } from './environment.ts'
 import { log } from '../logger.ts'
+import { createFnosSidebarGroups } from './sidebar-groups.ts'
 
 /** 选择器返回的授权结果。 */
 export type AuthorizedPickOutcome =
@@ -36,9 +37,6 @@ export interface PickAuthorizedDirectoryOptions {
   readonly okText: string
 }
 
-/** fnOS 选择器允许出现的侧边栏分组。 */
-const SIDEBAR_GROUPS: string[] = ['myFiles', 'otherShare', 'external', 'remote', 'favorites']
-
 /**
  * 打开原生选择器，返回用户授权的目录。
  *
@@ -51,7 +49,7 @@ export async function pickAuthorizedDirectory(
   const params = {
     title: options.title,
     okText: options.okText,
-    sidebarGroup: SIDEBAR_GROUPS,
+    sidebarGroup: createFnosSidebarGroups(),
   } as const
 
   /*

@@ -8,6 +8,7 @@ import { createTrimApp } from '../client/services/sdk.ts'
 import { IconifyIcon } from './IconifyIcon.tsx'
 import { createAuthState, listenFnosAppAuthResult, openFnosAppAuth } from '../client/services/app-auth.ts'
 import { classifyFnosEnvironment, isFnosGatewayEnvironment, showsFnosFileManagerEntry, usesAppAuthFlow } from '../client/services/environment.ts'
+import { createFnosSidebarGroups } from '../client/services/sidebar-groups.ts'
 import { useFnosEnvironment } from '../client/services/use-fnos-environment.ts'
 import { openFnosFileManager } from '../client/services/file-manager.ts'
 import {
@@ -274,7 +275,7 @@ export function AuthorizedDirectoriesCard({ t }: AuthorizedDirectoriesCardProps)
       const params = {
         title: t('add'),
         okText: t('confirm'),
-        sidebarGroup: ['myFiles', 'otherShare', 'external', 'remote', 'favorites'],
+        sidebarGroup: createFnosSidebarGroups(),
       }
       logPickerSdkEvent('created', {
         isWeb: sdk.isWeb,
