@@ -9,11 +9,11 @@ hero:
     alt: DeepSeek Harness 图标
   actions:
     - theme: brand
-      text: 快速开始
-      link: /guide/quick-start
-    - theme: alt
       text: 浏览应用
       link: /apps/fn-deepseek-harness
+    - theme: alt
+      text: Harness 插件
+      link: /plugins/
 
 features:
   - title: 应用文档
@@ -22,10 +22,4 @@ features:
   - title: Harness 插件
     details: 仓库维护的 DSH 插件和共享 UI 包，可装进任意 DSH 客户端。
     link: /plugins/
-  - title: 开发指南
-    details: 从环境准备、应用结构、插件开发，到 Turbo 任务与协作规范。
-    link: /development/environment
-  - title: 构建发布
-    details: 用 Turbo、fnpack、bumpp 和 GitHub Actions 完成打包与发布。
-    link: /build/fnpack
 ---

@@ -16,7 +16,7 @@ Examples:
   fnos-dsh-cli build --docs
   fnos-dsh-cli start --web
   fnos-dsh-cli check --all
-  fnos-dsh-cli check --sdd --plugins
+  fnos-dsh-cli check --plugins
   fnos-dsh-cli publish --plugin fnos
   fnos-dsh-cli version project patch
 `)

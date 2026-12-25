@@ -1,4 +1,4 @@
-name: SDD Checks
+name: Repository Checks
 
 on:
   pull_request:
@@ -15,19 +15,19 @@ on:
       - 'plugins/**'
       - 'apps/**'
       - '.github/pull_request_template.md'
-      - '.github/workflows/sdd-check.yml'
+      - '.github/workflows/repository-check.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: sdd-${{ github.workflow }}-${{ github.ref }}
+  group: repo-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   check:
-    name: Validate SDD and project checks
+    name: Validate project checks
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
