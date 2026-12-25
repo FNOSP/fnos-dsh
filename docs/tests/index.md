@@ -92,7 +92,7 @@ description: fnOS DSH 需求测试用例、执行结果与最终测试结论的�
 | FNOS-084 | [DSH 0.3.0-rc.5 基线升级](/tests/FNOS-084-dsh-030-rc5-adaptation) | [PLAN-FNOS-084](/plans/PLAN-FNOS-084-dsh-030-rc5-adaptation) | 通过 | 36 条用例：本地实现/契约/全仓 2951 条、Web/Desktop 六插件核心实测、最终 FPK 产物核验；真机 TC-26～30 经 Chrome MCP 更新 11.0.0/DSH rc.5，fnOS iframe 动态主题/设置运行日志/保留/会话 ID 与日志导出通过；Chrome `.crdownload` 最终改名与非阻断边界已记；ZCode 外部额度限制、测试时序误报保留 |
 
 | FNOS-085 | [fnOS 目录选择器支持团队文件](/tests/FNOS-085-team-file-directory-picker) | [PLAN-FNOS-085](/plans/PLAN-FNOS-085-team-file-directory-picker) | 通过 | 7 条用例通过：三处原生分组与回归、独立 11.0.1 tgz；真实 NAS 应用内上传启用、团队文件授权可读、未授权 403、取消/撤销恢复；不重装 FPK |
-| FNOS-086 | [「导出到 NAS」菜单全环境可见](/tests/FNOS-086-nas-export-menu-all-environments) | [PLAN-FNOS-086](/plans/PLAN-FNOS-086-nas-export-menu-all-environments) | 执行中 | 8 条用例：全环境菜单显隐、网关 base 前缀请求、权限/环境失败反馈、独立 11.0.2 tgz 真机上传与导出回验 |
+| FNOS-086 | [「导出到 NAS」菜单全环境可见](/tests/FNOS-086-nas-export-menu-all-environments) | [PLAN-FNOS-086](/plans/PLAN-FNOS-086-nas-export-menu-all-environments) | 通过（局部边界单列） | 8 条用例：菜单显隐、base 前缀解析、错误映射单测与真实 403；独立 11.0.2 tgz 真机安装启用、网关独立页与 iframe 可见、两次 20,683 字节 ZIP 落盘；非 fnOS 宿主完整 UI 与 ZIP 内条目未覆盖；网关并行时序测试偶发失败如实记录 |
 
 新增测试用例文档先登记在本页，并在 `docs/.vitepress/config.mts` 的测试用例 sidebar 加入条目。
 | FNOS-056 | [DSH 0.2.2-rc.4 插件适配与基线升级](/tests/FNOS-056-dsh-022-rc4-adaptation) | 部分通过 | 28 条用例：26 条通过 / 2 条未执行。四处基线承载处一致（含变异验证）、七插件锚定、真实 NAS 安装升级、iframe 与独立 DSH Web 双入口均通过；本轮补验更新检测、运行页真实指标、主题跟随与授权目录按设计降级均通过；`/fn` 引用、日志导出到 NAS 与 Desktop 完整走查未执行 |

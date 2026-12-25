@@ -2,7 +2,7 @@
 title: PLAN-FNOS-086 「导出到 NAS」菜单全环境可见优化
 description: 统一移除导出到 NAS 菜单的环境隐藏，按页面 base 解析插件路由，补齐真实失败反馈、回归、独立插件上传与真机验收。
 id: PLAN-FNOS-086
-status: in-progress
+status: completed
 owner: tnnevol
 targetVersion: 11.0.2
 lastVerified: 2026-12-25
@@ -62,10 +62,10 @@ sequenceDiagram
 
 | 任务 | 对应需求 | 内容 | 验证 | 状态 |
 | --- | --- | --- | --- | --- |
-| PLAN-FNOS-086-T01 | FNOS-086-01、02 | 新增需求/计划/测试与索引，明确全环境可见与真实权限边界 | SDD/i18n/文档构建 | 进行中 |
+| PLAN-FNOS-086-T01 | FNOS-086-01、02 | 新增需求/计划/测试与索引，明确全环境可见与真实权限边界 | SDD/i18n/文档构建 | 完成（三份规格与索引/侧栏已登记；SDD 84/84/73 与 i18n 9 语言通过；文档站构建通过） |
 | PLAN-FNOS-086-T02 | FNOS-086-01、02、03 | 放开菜单显隐，统一目录/导出按 base 解析，补错误映射 | 定向 + 插件全量类型/测试 | 已完成（插件 83 文件 1216 条、typecheck 通过） |
-| PLAN-FNOS-086-T03 | FNOS-086-03 | 更新应用/插件文档与九语言 changelog，回填测试记录 | SDD/i18n/差异检查 | 待开始 |
-| PLAN-FNOS-086-T04 | FNOS-086-04 | patch 到 11.0.2，构建独立 fnOS 插件 tgz，上传真实 NAS 应用内验证 | 版本提交、prod tgz 哈希、真实 NAS 菜单/独立页/导出回执 | 待开始 |
+| PLAN-FNOS-086-T03 | FNOS-086-03 | 更新应用/插件文档与九语言 changelog，回填测试记录 | SDD/i18n/差异检查 | 完成（九语言 changelog 保留上一轮并追加导出变化；`docs/plugins/dsh-fnos.md` 与插件 README 更新；测试与验收记录回填） |
+| PLAN-FNOS-086-T04 | FNOS-086-04 | patch 到 11.0.2，构建独立 fnOS 插件 tgz，上传真实 NAS 应用内验证 | 版本提交、prod tgz 哈希、真实 NAS 菜单/独立页/导出回执 | 完成（提交 `f4429255` 与本地 tag `v11.0.2`；tgz 1,242,295 字节 SHA-256 `6681abf1…2c33`；真实应用内安装启用 11.0.2，网关独立页可见并两次导出 20,683 字节 ZIP，菜单与入口保留） |
 
 ## 测试、打包、发布和回滚
 
@@ -73,3 +73,7 @@ sequenceDiagram
 - 独立产物：`pnpm run version -- patch --yes` 生成 11.0.2 本地版本提交与 tag，再生产插件 tgz；核对包名/版本/引擎/兼容清单/关键 host 与 client 文件及 SHA-256；不构建新 FPK。
 - 真实 NAS：经应用内「添加插件」上传 `/vol2/1000/fnos-fpk/tnnevol-dsh-fnos-11.0.2.tgz` 安装启用；刷新应用确认加载新客户端；在 fnOS 应用入口与网关独立页打开菜单并核对「导出到 NAS」可见；确认目录列举/导出路由带 `/app/fn-deepseek-harness/` 前缀，对真实授权目录完成一次导出并核对返回路径；无权限/非 fnOS 宿主不声称成功。
 - 回滚：仅通过真实应用内插件管理重新上传上一版 11.0.1 原 tgz；不清空数据、不卸载应用、不改 NAS 状态。仅本地提交与本地 tag，不推送、不发布 npm。
+
+## 执行结论
+
+实现提交 `86f83923`（含规格与测试），本地版本提交 `f4429255`（tag `v11.0.2`）。插件 typecheck 与全量 vitest（83 文件、1216 条）通过；文档 SDD/i18n 与文档构建通过；全仓 typecheck 12/12 通过。全仓 test 在 `@tnnevol/fnos-gateway` 并行运行时 `web-process.spec.ts` 的先后两次不同时序用例失败（一次 `start` 返回 error，一次并发计数为 0）；该文件单独运行 8/8 通过、网关包单独全量运行仍出现 1 条并发时序失败，判定为与本次插件改动无直接关系的外部/既有测试稳定性问题，记录而不声称全仓 test 通过。真实 NAS 验收细节见 [FNOS-086 11.0.2 真机记录](/validation/FNOS-086-nas-export-11.0.2-2026-12-25)。

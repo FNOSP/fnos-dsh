@@ -143,6 +143,6 @@ flowchart TD
 | FNOS-084 | [DSH 0.3.0-rc.5 基线升级](/requirements/FNOS-084-dsh-030-rc5-adaptation) | 已完成（本地、双客户端与 11.0.0/FPK 产物；2026-12-25 真实 NAS 经 Chrome MCP 上传升级、随包 fnOS 插件/主题/设置/日志/会话实测通过，Chrome 日志改名收尾为非阻断观察；`v11.0.0` 仅本地；ZCode 套餐额度为外部限制） |
 
 | FNOS-085 | [fnOS 目录选择器支持团队文件](/requirements/FNOS-085-team-file-directory-picker) | 已完成（真实 NAS 应用内上传 11.0.1 并启用；团队文件分组可见、授权可读、未授权 403、取消/撤销恢复均实测；应用保持 11.0.0/running，不重装 FPK） |
-| FNOS-086 | [「导出到 NAS」菜单全环境可见](/requirements/FNOS-086-nas-export-menu-all-environments) | 实施中（去掉「导出到 NAS」环境隐藏；目录/导出请求按网关 base 前缀解析，失败给真实可读原因；独立 11.0.2 插件上传真实 NAS 验收） |
+| FNOS-086 | [「导出到 NAS」菜单全环境可见](/requirements/FNOS-086-nas-export-menu-all-environments) | 已完成（菜单全环境可见；目录/导出请求按网关 base 解析并实测；独立 11.0.2 插件真实 NAS 应用内启用，独立页与 iframe 均可见、两次真实导出落盘；非 fnOS 宿主仅单元/静态边界） |
 
 新增需求先登记在本页和对应需求文档，确认进入实施后再创建或调整对应计划。

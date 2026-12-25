@@ -131,6 +131,6 @@ flowchart TD
 | PLAN-FNOS-084 | [DSH 0.3.0-rc.5 基线升级](/plans/PLAN-FNOS-084-dsh-030-rc5-adaptation) | 已完成（T01–T15：本地代码/资料/最终 x86 FPK 和独立 11.0.0 提交/本地 tag；T12/T13 按用户 Chrome MCP 授权正常升级并过 fnOS iframe 项，无 push/publish） |
 
 | PLAN-FNOS-085 | [fnOS 目录选择器支持团队文件](/plans/PLAN-FNOS-085-team-file-directory-picker) | 已完成（T01–T05：共享分组与回归、独立插件 11.0.1、真实 NAS 应用内上传并完成团队文件授权/读取/边界验收） |
-| PLAN-FNOS-086 | [「导出到 NAS」菜单全环境可见优化](/plans/PLAN-FNOS-086-nas-export-menu-all-environments) | 实施中（T01–T04：菜单显隐与 base 路由解析/回归、11.0.2 独立插件、真实 NAS 上传与导出验收） |
+| PLAN-FNOS-086 | [「导出到 NAS」菜单全环境可见优化](/plans/PLAN-FNOS-086-nas-export-menu-all-environments) | 已完成（T01–T04：菜单显隐、base 前缀解析与回归、11.0.2 独立插件、真实 NAS 应用内启用与两次真实导出；网关既有 test 时序失败单列） |
 
 只有进入当前实施阶段的需求功能才应在本页建立计划。未排期的 P2、后续计划和待确认功能保留在需求清单中。

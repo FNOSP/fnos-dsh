@@ -2,7 +2,7 @@
 id: FNOS-086
 title: FNOS-086 「导出到 NAS」菜单全环境可见
 description: 所有 DSH Web 环境均显示会话「导出到 NAS」入口，按页面应用前缀正确请求目录与导出接口；无 fnOS 权限或非 fnOS 宿主给出真实失败原因，不伪装成功。
-status: in-progress
+status: completed
 owner: tnnevol
 targetVersion: 11.0.2
 lastVerified: 2026-12-25
@@ -14,7 +14,7 @@ lastVerified: 2026-12-25
 | --- | --- |
 | 需求编号 | FNOS-086 |
 | 提出日期 | 2026-12-25 |
-| 需求状态 | 实施中 |
+| 需求状态 | 已完成（11.0.2 已在真实 NAS 应用内上传启用；网关独立页与 fnOS 应用入口均显示「导出到 NAS」，请求带 `/app/fn-deepseek-harness/` 前缀并实际导出成功；见真机验收记录） |
 | 关联计划 | [PLAN-FNOS-086 「导出到 NAS」菜单全环境可见优化](/plans/PLAN-FNOS-086-nas-export-menu-all-environments) |
 | 影响应用 | `@tnnevol/dsh-fnos`（独立插件，应用 FPK 与 DSH 基线不变） |
 | 目标版本 | `11.0.2`（patch；本地构建独立插件 tgz，不重装 FPK） |
@@ -50,13 +50,14 @@ lastVerified: 2026-12-25
 
 | 编号 | 验收条件 | 状态 |
 | --- | --- | --- |
-| AC-01 | 所有 DSH Web 环境显示「导出到 NAS」子菜单且保持「下载 Session 日志」层级；重新定向页与独立页均可打开目录弹框 | 待完成 |
-| AC-02 | 目录列举/转换/导出请求在网关 `<base>` 下带 `/app/<应用名>/` 前缀且保留 query，非网关仍走 `/plugins/...`；类型/单测通过 | 待完成 |
-| AC-03 | 权限拒绝、环境不可用、来源不可信等失败显示可读原因，不假成功；原有成功导出与权限校验不回退 | 待完成 |
-| AC-04 | 真实 NAS 验证 11.0.2 插件加载、菜单在 fnOS 应用入口可见、网关独立页目录与导出路由按前缀可达、实际授权目录导出成功，用户原授权与数据保留 | 待完成 |
+| AC-01 | 所有 DSH Web 环境显示「导出到 NAS」子菜单且保持「下载 Session 日志」层级；网关独立页可打开目录弹框 | 通过（`nas` 子项固定渲染；真实 NAS 网关独立页与 fnOS 应用 iframe 刷新后均展开到「导出到 NAS」；`config-dialog` 回归通过） |
+| AC-02 | 目录列举/转换/导出请求在网关 `<base>` 下带 `/app/<应用名>/` 前缀且保留 query，非网关仍走 `/plugins/...`；类型/单测通过 | 通过（`resolveFnosRouteUrl` 覆盖目录列表/条目/文件读取、创建/删除/重命名、路径转换/打开校验/持久化与导出；真实网关抓到 `/app/fn-deepseek-harness/plugins/dsh-fnos/authorized-directories/entries` 与 `/session-log/export`；插件 typecheck、83 文件 1216 条通过） |
+| AC-03 | 权限拒绝、环境不可用、来源不可信等失败显示可读原因，不假成功；原有成功导出与权限校验不回退 | 通过（错误映射单测通过；真实未授权路径 `/vol2/1000/music-meta` 的 entries 返回 403 `fnos-path-not-authorized`；真实导出仍成功写入；非 fnOS 宿主按设计返回不可用失败，不做跨主机写入） |
+| AC-04 | 真实 NAS 验证 11.0.2 插件加载、菜单在 fnOS 应用入口可见、网关独立页目录与导出路由按前缀可达、实际授权目录导出成功，用户原授权与数据保留 | 通过（应用内「添加插件」安装启用 11.0.2，installed 路由返回 `version: "11.0.2", bundled: true, enabled: true`；客户端 rev `6bf45a1e4ecf`；网关独立页刷新目标后连续两次真实导出 20,683 字节 ZIP；应用保持 11.0.0/running，原有授权保留；见验收记录） |
 
 ## 变更记录
 
 | 日期 | 变更 |
 | --- | --- |
 | 2026-12-25 | 按用户要求新增 FNOS-086：放开「导出到 NAS」菜单显隐、统一同源前缀解析、提供真实失败反馈；目标版本 11.0.2。 |
+| 2026-12-25 | 完成本地回归、真实 NAS 应用内上传 11.0.2 与实测；状态更新为已完成。 |

@@ -54,6 +54,7 @@ status: passed|failed|blocked
 
 ## 当前记录
 
+- [FNOS-086 11.0.2 独立 fnOS 插件真实 NAS 上传与导出到 NAS 验收（2026-12-25，passed）](/validation/FNOS-086-nas-export-11.0.2-2026-12-25)
 - [FNOS-085 11.0.1 独立 fnOS 插件真实 NAS 上传与团队文件验收（2026-12-25，passed）](/validation/FNOS-085-nas-plugin-upload-2026-12-25)
 - [FNOS-084 11.0.0 真实 NAS 升级与 fnOS 插件验收（2026-12-25，Chrome MCP 从电脑上传，核心用例通过）](/validation/FNOS-084-nas-release-11.0.0-2026-12-25)
 - [FNOS-084 Release 11.0.0 本地版本与最终 x86 FPK 核验（2026-12-24，非真实 NAS 验收）](/validation/FNOS-084-release-11.0.0-fpk-2026-12-24)
