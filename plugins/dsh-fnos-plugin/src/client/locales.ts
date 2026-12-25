@@ -65,7 +65,6 @@ export const en = {
   openDirectoryFailed: "Could not open the directory.",
   originNotTrusted: 'This browser origin is not trusted by the DSH Web server.',
   unavailable: 'The Fygo authorization API is unavailable in this environment.',
-  validateUnavailable: 'Showing the saved directory list; permissions could not be verified right now.',
   gatewayProxyTitle: 'Unified gateway',
   /*
    * Rendered in the tip popover as three fixed lines: what / how / example.
@@ -494,7 +493,6 @@ export const zh: { [Key in FnosLocaleKey]: string } = {
   openDirectoryFailed: "无法打开该目录，请确认 fnOS 文件管理器可用。",
   originNotTrusted: '当前浏览器来源未被 DSH Web 服务信任。',
   unavailable: '当前环境无法使用 fnOS 授权接口。',
-  validateUnavailable: '已按保存的记录展示目录；当前无法校验权限。',
   gatewayProxyTitle: '统一网关',
   /*
    * 这段文案渲染在 tip 悬浮层里（原先平铺在标题下），固定三行：是什么 / 怎么写 / 举例子。

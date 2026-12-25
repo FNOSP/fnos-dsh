@@ -26,7 +26,7 @@ describe('evictInvalidAuthorizedDirectories', () => {
 
     expect(result.directories).toEqual([alive, readOnlyValid])
     expect(result.evicted).toBe(false)
-    expect(result.noticeKey).toBeUndefined()
+    expect(result).not.toHaveProperty('noticeKey')
   })
 
   it('evicts only the entries marked invalid', () => {
@@ -34,8 +34,8 @@ describe('evictInvalidAuthorizedDirectories', () => {
 
     expect(result.directories).toEqual([alive, readOnlyValid])
     expect(result.evicted).toBe(true)
-    // 判定是确定的，不附带降级提示。
-    expect(result.noticeKey).toBeUndefined()
+    // 判定是确定的，不附带提示字段。
+    expect(result).not.toHaveProperty('noticeKey')
   })
 
   it('keeps entries whose validity could not be decided', () => {
@@ -44,7 +44,8 @@ describe('evictInvalidAuthorizedDirectories', () => {
 
     expect(result.directories).toEqual([unknown, readOnly])
     expect(result.evicted).toBe(false)
-    expect(result.noticeKey).toBe('validateUnavailable')
+    // 无法判定的目录保留展示，但结果中不再携带任何降级提示。
+    expect(result).not.toHaveProperty('noticeKey')
   })
 
   it('still evicts the known-invalid entries when another entry is undecidable', () => {
@@ -53,7 +54,7 @@ describe('evictInvalidAuthorizedDirectories', () => {
 
     expect(result.directories).toEqual([alive, unknown])
     expect(result.evicted).toBe(true)
-    expect(result.noticeKey).toBe('validateUnavailable')
+    expect(result).not.toHaveProperty('noticeKey')
   })
 
   it('never evicts read-only application shares', () => {
@@ -62,7 +63,7 @@ describe('evictInvalidAuthorizedDirectories', () => {
 
     expect(result.directories).toEqual([readOnly])
     expect(result.evicted).toBe(false)
-    expect(result.noticeKey).toBeUndefined()
+    expect(result).not.toHaveProperty('noticeKey')
   })
 
   it('preserves display order after eviction', () => {

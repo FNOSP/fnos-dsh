@@ -70,7 +70,6 @@ export const ja: { [Key in FnosLocaleKey]: string } = {
   openDirectoryFailed: "フォルダを開けませんでした。",
   originNotTrusted: 'このブラウザのオリジンは DSH Web サーバーに信頼されていません。',
   unavailable: 'この環境では Fygo の認可 API を利用できません。',
-  validateUnavailable: '保存済みのディレクトリ一覧を表示しています。現在は権限を確認できません。',
   gatewayProxyTitle: '統合ゲートウェイ',
   /*
    * tip ポップオーバー内で「何か / どう書くか / 例」の 3 行構成で表示する。

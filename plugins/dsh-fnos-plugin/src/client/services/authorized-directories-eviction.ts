@@ -13,16 +13,11 @@
 
 import type { AuthorizedDirectory } from '../../contracts/authorized-directories-contract.ts'
 
-/** 降级提示的文案键；由调用方翻译后展示。 */
-export type EvictionNoticeKey = 'validateUnavailable'
-
 export interface EvictionResult {
   /** 剔除后应当展示的列表。 */
   directories: AuthorizedDirectory[]
   /** 是否发生了剔除；为 true 时调用方需要回写持久化。 */
   evicted: boolean
-  /** 需要展示给用户的降级提示（无法判定时）。 */
-  noticeKey?: EvictionNoticeKey
 }
 
 /**
@@ -32,28 +27,26 @@ export interface EvictionResult {
  *
  * - `valid === true`：保留；
  * - `valid === false`：明确失效，剔除；
- * - `valid === undefined`：**无法判定**（Host 的查询接口不可用），保留并给出
- *   降级提示。把「问不到」当成「没权限」会删掉用户的有效授权记录——这正是
+ * - `valid === undefined`：**无法判定**（Host 的查询接口不可用），保留展示且
+ *   不额外提示。把「问不到」当成「没权限」会删掉用户的有效授权记录——这正是
  *   10-AC-04 要求的降级路径。
  *
  * 只读的应用共享路径（`removable === false`）不参与剔除：它们由 fnOS 声明，
  * 不属于用户授权，问了也不该删。
  *
  * @param directories - 当前展示列表，含 Host 标注的 `valid`。
- * @returns 剔除结果与可选的降级提示。
+ * @returns 剔除结果。
  */
 export function evictInvalidAuthorizedDirectories(directories: AuthorizedDirectory[]): EvictionResult {
   const candidates = directories.filter(directory => directory.removable)
   // 没有可校验项时既不必提示降级，也不构造任何请求。
   if (candidates.length === 0) return { directories, evicted: false }
 
-  const undecidable = candidates.some(directory => directory.valid === undefined)
   const kept = directories.filter(directory => directory.removable ? directory.valid !== false : true)
   const evicted = kept.length !== directories.length
 
   return {
     directories: kept,
     evicted,
-    ...(undecidable ? { noticeKey: 'validateUnavailable' as const } : {}),
   }
 }

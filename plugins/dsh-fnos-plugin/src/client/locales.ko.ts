@@ -70,7 +70,6 @@ export const ko: { [Key in FnosLocaleKey]: string } = {
   openDirectoryFailed: "폴더를 열 수 없습니다.",
   originNotTrusted: '이 브라우저 출처는 DSH Web 서버에서 신뢰하지 않습니다.',
   unavailable: '이 환경에서는 Fygo 인가 API를 사용할 수 없습니다.',
-  validateUnavailable: '저장된 디렉터리 목록을 표시하고 있습니다. 지금은 권한을 확인할 수 없습니다.',
   gatewayProxyTitle: '통합 게이트웨이',
   /*
    * tip 팝오버에서 「무엇인지 / 어떻게 쓰는지 / 예시」 3행으로 표시한다.

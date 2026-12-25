@@ -3515,6 +3515,11 @@ body[data-dsh-semi-theme] .semi-modal-content.dsh-fnos-config-dialog>.semi-modal
   }
 }
 
+/* 授权目录的刷新入口在所有环境显示；没有添加按钮时也靠右对齐。 */
+.dsh-fnos-authorized-refresh {
+  margin-left: auto;
+}
+
 /*
  * 可折叠的前缀分组卡片。
  *

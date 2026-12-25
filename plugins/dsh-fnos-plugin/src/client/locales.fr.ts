@@ -66,7 +66,6 @@ export const fr: { [Key in FnosLocaleKey]: string } = {
   openDirectoryFailed: "Impossible d ouvrir le dossier.",
   originNotTrusted: "Cette origine de navigateur n'est pas approuvée par le serveur web DSH.",
   unavailable: "L'API d'autorisation Fygo n'est pas disponible dans cet environnement.",
-  validateUnavailable: "La liste enregistrée des répertoires est affichée ; les autorisations n'ont pas pu être vérifiées pour le moment.",
   gatewayProxyTitle: 'Passerelle unifiée',
   gatewayProxyDescription: "Quoi : connecte les API tierces à la passerelle unifiée Fygo automatiquement ou par configuration, et la passerelle transmet chaque préfixe au service correspondant.\nComment : les préfixes de plugins détectés automatiquement sont déjà connectés ; pour en ajouter un manuellement, saisissez un préfixe absolu commençant par / par ligne, puis actualisez la page après l'enregistrement.\nExemple : une API de plugin sous /plugin-api/get/me nécessite seulement /plugin-api.",
   gatewayProxyPlaceholder: 'Un préfixe de chemin absolu par ligne, par exemple /plugin-api\nAppuyez sur Ctrl+S (⌘S sous macOS) pour enregistrer',

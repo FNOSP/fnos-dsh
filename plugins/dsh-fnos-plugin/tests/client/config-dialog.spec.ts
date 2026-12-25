@@ -1021,12 +1021,12 @@ describe('插件卡片：没有自备图标时用官方默认图形', () => {
     expect(dialogCode).not.toContain("t('configEmptyTitle')")
   })
 
-  it('授权管理按钮只在网关环境显示：卡片与选择器同口径，独立 Web 不依赖宿主桥', () => {
+  it('授权目录刷新全环境显示；添加与取消授权仅网关环境显示', () => {
     /*
-      FNOS-076：授权卡片的添加/刷新/取消授权只在网关环境显示；选择器内的新增授权
-      按钮同样只在网关显示，独立 Web 没有宿主桥但有网关 base，NAS Web 的添加授权走
-      openURL 新标签页打开系统授权页。右键菜单改由 allowContextMenu 单独控制，
-      非网关也可用；依赖宿主桥的「打开」单独隐藏。
+      FNOS-076：添加授权与取消授权依赖 fnOS 宿主/网关能力，只在网关环境显示；
+      刷新授权目录走同源只读路由，在所有环境显示。选择器内依赖 fnOS SDK 的新增
+      授权按钮仍只在网关显示；右键菜单由 allowContextMenu 单独控制；依赖宿主桥
+      的「打开」只看宿主桥。
     */
     const dialog = readFileSync(new URL('../../src/components/FnosConfigDialog.tsx', import.meta.url), 'utf8')
     expect(dialog).not.toContain('HAS_FNOS_HOST_BRIDGE')
@@ -1035,9 +1035,16 @@ describe('插件卡片：没有自备图标时用官方默认图形', () => {
     expect(env).toContain("export function showsFnosFileManagerEntry")
 
     const card = readFileSync(new URL('../../src/components/AuthorizedDirectoriesCard.tsx', import.meta.url), 'utf8')
-    expect(card).toContain('const showsAuthorizedActions = isFnosGatewayEnvironment()')
+    expect(card).toContain('const showsAuthorizedMutations = isFnosGatewayEnvironment()')
+    expect(card).not.toContain('showsAuthorizedActions')
     expect(card).not.toContain('const hasBridge = hasFnosHostBridge(environment)')
-    expect(card).toContain('{showsAuthorizedActions ? (')
+    expect(card).toContain('{showsAuthorizedMutations && directory.removable ? (')
+    expect(card).toContain('{showsAuthorizedMutations ? (')
+    // 刷新按钮是独立的、不受网关显隐判断门控的无条件渲染。
+    expect(card).not.toMatch(/showsAuthorizedMutations[^\n]*refresh/u)
+    expect(card).toContain('className="dsh-fnos-icon-button dsh-fnos-authorized-refresh"')
+    expect(card).toContain("aria-label={t('refresh')}")
+    expect(card).toContain('onClick={() => { void refresh() }}')
     // 每行「打开」只在有宿主桥时显示（NAS Web 独立页与非网关不显示）。
     expect(card).toContain('{showsFileManagerEntry && (')
 
@@ -1045,6 +1052,26 @@ describe('插件卡片：没有自备图标时用官方默认图形', () => {
     expect(picker).not.toContain('const hasBridge = hasFnosHostBridge(environment)')
     expect(picker).toContain('const allowsContextMenu = allowContextMenu')
     expect(picker).toContain('{showAuthorizeButton && canManageDirectories ? (')
+  })
+
+  it('授权目录刷新后不再输出「无法校验权限」降级提示；无红框文案键', () => {
+    /*
+      用户截图反馈移除授权目录卡片刷新后的「已按保存的记录展示目录；当前无法
+      校验权限。」提示。判定仍保留可判定的失效项、保留无法判定的目录，只是
+      不再生成或渲染降级文案。
+    */
+    const card = readFileSync(new URL('../../src/components/AuthorizedDirectoriesCard.tsx', import.meta.url), 'utf8')
+    expect(card).not.toContain('validateUnavailable')
+    expect(card).not.toContain('noticeKey')
+    expect(card).not.toContain('setValidateNotice(notice)')
+    expect(LOCALES).not.toContain('validateUnavailable')
+    expect(LOCALES).not.toContain('已按保存的记录展示目录')
+    for (const locale of ['de', 'es', 'fr', 'it', 'ja', 'ko', 'ru']) {
+      const text = readFileSync(new URL(`../../src/client/locales.${locale}.ts`, import.meta.url), 'utf8')
+      expect(text, `locales.${locale}.ts`).not.toContain('validateUnavailable')
+    }
+    // 刷新是无条件渲染的按钮；成功刷新仍清除旧错误状态。
+    expect(card).toContain('setValidateNotice(undefined)')
   })
 
   it('渲染阻塞用缺省页，交互失败用 Toast', () => {

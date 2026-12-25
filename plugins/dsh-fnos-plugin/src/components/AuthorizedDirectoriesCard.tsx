@@ -131,8 +131,8 @@ function errorMessage(error: unknown, t: Translate, action: 'load' | 'pick' | 'd
 export function AuthorizedDirectoriesCard({ t }: AuthorizedDirectoriesCardProps) {
   const environment = useFnosEnvironment()
   const showsFileManagerEntry = showsFnosFileManagerEntry(environment)
-  /** 授权目录的管理动作只在网关环境出现；非网关只展示数据。 */
-  const showsAuthorizedActions = isFnosGatewayEnvironment()
+  /** 授权目录的写操作只在网关环境出现；刷新与查看在所有环境都可用。 */
+  const showsAuthorizedMutations = isFnosGatewayEnvironment()
   const [state, setState] = useState<LoadState>({ status: 'loading', directories: [] })
   const [busy, setBusy] = useState(false)
   const [pendingDeletePath, setPendingDeletePath] = useState<string>()
@@ -165,7 +165,6 @@ export function AuthorizedDirectoriesCard({ t }: AuthorizedDirectoriesCardProps)
       // 剔除失效项（FNOS-009-10）。Host 已用无交互查询接口标注每条目录的
       // `valid`，这里只做筛选：不再逐个路径申请授权，因此不会弹确认框。
       const result = evictInvalidAuthorizedDirectories(directories)
-      const notice = result.noticeKey === undefined ? undefined : t(result.noticeKey)
       const visible = result.directories
       if (result.evicted) {
         // 剔除即时生效：同步回写持久化，下次加载不再出现。
@@ -174,7 +173,8 @@ export function AuthorizedDirectoriesCard({ t }: AuthorizedDirectoriesCardProps)
             message: error instanceof Error ? error.message : undefined,
           }))
       }
-      setValidateNotice(notice)
+      // 无法判定权限的目录保留展示，不再弹出降级提示；成功刷新同时清掉旧错误。
+      setValidateNotice(undefined)
       directoriesRef.current = visible
       setState({ status: 'ready', directories: visible })
     } catch (error: unknown) {
@@ -499,7 +499,7 @@ export function AuthorizedDirectoriesCard({ t }: AuthorizedDirectoriesCardProps)
           {t('open')}
         </button>
       )}
-      {showsAuthorizedActions && directory.removable ? (
+      {showsAuthorizedMutations && directory.removable ? (
         <button type="button" className="dsh-fnos-authorized-button dsh-fnos-authorized-button--danger" disabled={busy} onClick={() => { setPendingDeletePath(directory.path) }}>
           {t('delete')}
         </button>
@@ -569,10 +569,10 @@ export function AuthorizedDirectoriesCard({ t }: AuthorizedDirectoriesCardProps)
               `aria-label` 必须留：图标按钮没有可见文本，没有它读屏软件只会念「按钮」。
             */}
             {/*
-              设置页的授权管理按钮只在网关环境出现：NAS iframe/App 走宿主选择器，
-              NAS Web 独立页经 `openURL` 打开系统授权页。非网关只展示目录数据。
+              添加授权依赖 fnOS 宿主选择器或网关独立页的系统授权页，只在网关环境出现：
+              NAS iframe/App 走宿主选择器，NAS Web 独立页经 `openURL` 打开系统授权页。
             */}
-            {showsAuthorizedActions ? (
+            {showsAuthorizedMutations ? (
               <DshTooltip content={t('add')}>
                 <button
                   type="button"
@@ -585,21 +585,23 @@ export function AuthorizedDirectoriesCard({ t }: AuthorizedDirectoriesCardProps)
                 </button>
               </DshTooltip>
             ) : null}
-            {showsAuthorizedActions ? (
-              <DshTooltip content={t('refresh')}>
-                <button
-                  type="button"
-                  className="dsh-fnos-icon-button"
-                  aria-label={t('refresh')}
-                  disabled={busy || refreshing}
-                  /* 刷新中：图标转圈；主体进入加载态时只显示骨架。 */
-                  data-spinning={refreshing}
-                  onClick={() => { void refresh() }}
-                >
-                  <IconifyIcon name="lucide:refresh-cw" />
-                </button>
-              </DshTooltip>
-            ) : null}
+            {/*
+              刷新只读授权目录，走宿主同源路由，所有环境都显示。
+              `margin-left: auto` 让它在没有添加按钮的非网关环境仍靠右对齐。
+            */}
+            <DshTooltip content={t('refresh')}>
+              <button
+                type="button"
+                className="dsh-fnos-icon-button dsh-fnos-authorized-refresh"
+                aria-label={t('refresh')}
+                disabled={busy || refreshing}
+                /* 刷新中：图标转圈；主体进入加载态时只显示骨架。 */
+                data-spinning={refreshing}
+                onClick={() => { void refresh() }}
+              >
+                <IconifyIcon name="lucide:refresh-cw" />
+              </button>
+            </DshTooltip>
           </div>
           {/*
             加载态用**骨架屏**，不是一句「正在加载…」的文字。

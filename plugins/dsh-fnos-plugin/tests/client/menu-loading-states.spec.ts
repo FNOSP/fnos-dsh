@@ -78,7 +78,6 @@ describe('FNOS-079 加载骨架统一', () => {
     expect(directory).toContain("state.status === 'ready' && state.directories.length === 0\n")
     expect(directory).toContain("state.status === 'ready' && userDirectories.length > 0")
     expect(directory).toContain("state.status === 'ready' && sharedDirectories.length > 0")
-    expect(directory).toContain("state.status === 'ready' && validateNotice !== undefined")
     expect(directory).toContain("state.status === 'error' ? (\n            <DshEmpty")
     // 空态统一走 DshEmpty + FnosEmptyIllustration。
     expect(directory).toContain('image={<FnosEmptyIllustration size={120} />}')

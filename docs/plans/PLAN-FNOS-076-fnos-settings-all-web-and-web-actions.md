@@ -1,13 +1,13 @@
 ---
 id: PLAN-FNOS-076
 title: PLAN-FNOS-076 全 Web 刷新重启、授权与 Web 参数全环境可见
-description: "在客户端按 DSH 运行时与统一环境判据放开刷新/重启与自定义菜单，新增宿主 Web 参数代理与只读快照，授权管理按钮仅网关显示且独立页用 buildAppAuthUrl + openURL 新标签页授权；移除安装回调与 helper 的 @tnnevol/* 清理并收敛清单内 file: spec；补齐选择器详情与测试文档；10.1.18 patch 统一选择器命名「文件与文件夹」、只选文件禁用样式与非网关右键；10.1.20 非网关直连保存 Web 参数改为宿主先受理、网关后台执行、页面轮询最终结果；10.1.21 去掉「菜单配置」来源文案，对外访问地址不再自动补尾斜杠、按输入原样保存与回显；10.1.22 可信访问地址改共享 `DshTextArea` 多行输入并按行拼英文逗号提交，保存前检查对外地址域名/端口覆盖并弹框辅助补充；10.1.31 去掉 Web 参数卡片顶部静态保存说明与旧样式，九语言清理 `webConfigIntro`，失败反馈继续用 Toast。"
+description: "在客户端按 DSH 运行时与统一环境判据放开刷新/重启与自定义菜单，新增宿主 Web 参数代理与只读快照，授权写按钮仅网关显示且独立页用 buildAppAuthUrl + openURL 新标签页授权；移除安装回调与 helper 的 @tnnevol/* 清理并收敛清单内 file: spec；补齐选择器详情与测试文档；10.1.18 patch 统一选择器命名「文件与文件夹」、只选文件禁用样式与非网关右键；10.1.20 非网关直连保存 Web 参数改为宿主先受理、网关后台执行、页面轮询最终结果；10.1.21 去掉「菜单配置」来源文案，对外访问地址不再自动补尾斜杠、按输入原样保存与回显；10.1.22 可信访问地址改共享 `DshTextArea` 多行输入并按行拼英文逗号提交，保存前检查对外地址域名/端口覆盖并弹框辅助补充；10.1.31 去掉 Web 参数卡片顶部静态保存说明与旧样式，九语言清理 `webConfigIntro`，失败反馈继续用 Toast；本轮授权目录刷新放开到所有环境并移除「无法校验权限」降级提示与对应九语言键，添加/取消授权仍仅网关。"
 requirement: /requirements/FNOS-076-fnos-settings-all-web-and-web-actions
 status: in-progress
 owner: tnnevol
 planDate: 2026-12-21
 targetVersion: 10.1.31
-lastVerified: 2026-12-24
+lastVerified: 2026-12-25
 ---
 
 # PLAN-FNOS-076 全 Web 刷新重启、授权与 Web 参数全环境可见
@@ -17,7 +17,7 @@ lastVerified: 2026-12-24
 | 计划编号 | PLAN-FNOS-076 |
 | 计划日期 | 2026-12-21 |
 | 对应需求 | [FNOS-076](/requirements/FNOS-076-fnos-settings-all-web-and-web-actions) |
-| 计划状态 | 真机复核修复中（10.1.12 已在真实 NAS 部署；10.1.13 修复右键遮挡与 Tooltip 折行；10.1.17 修复主题缓存回摆；10.1.18 统一选择器命名、文件过滤与禁用样式并完成真实 NAS iframe 复验；10.1.19 去掉 keep、持久化来源、完整托管路径与再次替换已在真实 NAS 升级复验；10.1.20 修复非网关直连保存被重启断流误报 404，改为受理后轮询最终结果；10.1.21 去掉「菜单配置」来源文案并让对外访问地址按输入原样保存（不自动补尾斜杠）；10.1.22 可信访问地址改多行输入、保存前检查对外访问地址域名与端口覆盖并辅助补充，均待真机复验；10.1.31 移除 Web 参数卡片顶部静态保存说明，失败继续用 Toast；NAS 实际选文件替换与非网关直连页面待补验） |
+| 计划状态 | 真机复核修复中（10.1.12 已在真实 NAS 部署；10.1.13 修复右键遮挡与 Tooltip 折行；10.1.17 修复主题缓存回摆；10.1.18 统一选择器命名、文件过滤与禁用样式并完成真实 NAS iframe 复验；10.1.19 去掉 keep、持久化来源、完整托管路径与再次替换已在真实 NAS 升级复验；10.1.20 修复非网关直连保存被重启断流误报 404，改为受理后轮询最终结果；10.1.21 去掉「菜单配置」来源文案并让对外访问地址按输入原样保存（不自动补尾斜杠）；10.1.22 可信访问地址改多行输入、保存前检查对外访问地址域名与端口覆盖并辅助补充，均待真机复验；10.1.31 移除 Web 参数卡片顶部静态保存说明，失败继续用 Toast；本轮授权目录刷新全环境放开并移除「无法校验权限」降级提示，添加/取消授权仍仅网关；NAS 实际选文件替换与非网关直连页面待补验） |
 
 ## 计划目标
 
@@ -41,7 +41,7 @@ lastVerified: 2026-12-24
 ### 3. 授权目录全环境展示与网关限定按钮
 
 - `FnosConfigDialog` 去掉整组环境门控：授权目录与 Web 参数在所有环境渲染；移除 `configEmpty` 缺省页使用。
-- `AuthorizedDirectoriesCard`：`showsAuthorizedActions = isFnosGatewayEnvironment()`，添加授权、刷新、删除/取消授权只在网关显示；「打开」继续按宿主桥 `showsFileManagerEntry` 显示；数据加载与失效项清理逻辑不变。
+- `AuthorizedDirectoriesCard`：写操作 `showsAuthorizedMutations = isFnosGatewayEnvironment()`，仅门控添加授权与删除/取消授权；**刷新按钮独立无条件渲染**（所有环境可用），通过宿主同源路由读取授权目录，非网关无添加按钮时以 `.dsh-fnos-authorized-refresh { margin-left: auto }` 仍靠右对齐；「打开」继续按宿主桥 `showsFileManagerEntry` 显示；数据加载、已知失效项剔除、无法判定目录保留及持久化回写逻辑不变；降级结果不再产生或渲染提示。
 - `FnosAuthorizedPicker`：`canManageDirectories = isFnosGatewayEnvironment()` 只控制新增授权按钮；`showsFileManagerEntry = showsFnosFileManagerEntry(environment)` 只控制右键「打开」（仅 NAS iframe/App）；`allowsContextMenu = allowContextMenu`，右键/长按菜单在所有环境按 props 显示。
 - 授权流 `app-auth.ts`：`openFnosAppAuth(buildAppAuthUrl, openURL, state, environment)` 用 SDK `buildAppAuthUrl('pickSharedFile', params)` 生成系统授权页地址，再用 `sdk.openURL(url, '_blank')` 在新标签页打开（不传 features、不 noopener），保留 `state` 与 `redirectUri` 回调；`pickAuthorizedDirectory` 与卡片/选择器同步调用。网关独立页 `nas-web` 不再因无宿主桥隐藏添加入口。
 
@@ -161,12 +161,14 @@ flowchart LR
 | PLAN-FNOS-076-T10 | FNOS-076-11 / AC-10 | 去掉「菜单配置」来源标签与九语言键；`publicUrl` 保留输入不自动补 `/`；更新网关/宿主/客户端测试与文档 | T09 | 插件/网关全量单测、typecheck、插件/网关 build、`git diff --check`、本地 x86 FPK；真实 NAS 待升级复验 | 进行中 |
 | PLAN-FNOS-076-T11 | FNOS-076-12 / AC-11 | 共享包导出 `DshTextArea`；可信访问地址多行展示/编辑、placeholder 与九语言文案、按行拼英文逗号提交；对外地址域名/端口覆盖检查与确认补充弹框；纯函数与静态契约测试；文档与版本 | T10 | 共享包/插件/网关全量单测与类型检查、插件与网关构建、`git diff --check`、`fnos-dsh-cli check --sdd`、本地 x86 FPK；真实 NAS 待统一部署后复验 | 进行中（真实 NAS 待用户通知后验收） |
 | PLAN-FNOS-076-T12 | FNOS-076-13 / AC-13 | 移除 `WebRuntimeCard` 顶部保存说明与旧样式；删除九语言 `webConfigIntro` 键；补静态契约与保存失败 Toast 分支断言；同步 `dsh-fnos` 插件文档、应用说明与九语言应用 changelog | T11 | `web-runtime-card.spec.ts`、插件全量单测与 typecheck、`check --sdd`、`check --i18n`、文档构建与本地构建产物检查；真实 NAS 应用中心升级与 Chrome 验收按用户指示暂缓，待通知后执行 | 包级完成，真机待通知后部署验收 |
+| PLAN-FNOS-076-T13 | FNOS-076-14 / AC-13 | `AuthorizedDirectoriesCard` 刷新按钮移出网关门控并保留写操作显隐；删除降级提示状态写入与 `validateUnavailable` 九语言键，`authorized-directories-eviction.ts` 不再返回 `noticeKey`；同步卡片/剔除/加载契约测试、用户文档与 changelog | T04、T12 | `config-dialog.spec.ts`、`authorized-directories-card-eviction.spec.ts`、`menu-loading-states.spec.ts`、`dsh-fnos` 插件全量测试与 typecheck、`check --sdd --i18n`、本地 DSH Web 非网关页面复核 | 包级与本地 DSH Web 完成；真实 NAS 部署验收待用户通知 |
 
 ## 验证层次与环境
 
 - **包级（Vitest/Node）**：插件宿主路由、客户端服务、静态契约与语言包；网关重启接口与安装回调/helper。
 - **构建**：`pnpm --filter @tnnevol/dsh-fnos build`、`pnpm --filter @tnnevol/fnos-gateway build:app`、`pnpm --filter @tnnevol/fnos-gateway build`；确认产物含新路由/文案且不含被删除的清理符号。
 - **真实验证**：10.1.18 已在真实 x86 fnOS NAS 经应用中心升级并在应用中心 iframe 复验选择器统一命名、TLS 只选文件禁用样式与会话右键，见[真机记录](/validation/FNOS-076-nas-release-10.1.18-2026-12-22)；10.1.19 已在同一真实 NAS 升级并复验 TLS 来源下拉去 keep、上传显示完整托管语义路径与已选后替换、来源刷新恢复、已有材料只改来源、关闭后清理并恢复原配置，见[10.1.19 真机记录](/validation/FNOS-076-nas-release-10.1.19-2026-12-22)；只选文件夹过滤、非网关直连页面、NAS 实际选文件替换与 NAS App/独立页等其余环境仍待补验。
+- **本轮验证（FNOS-076-14）**：插件 typecheck 与全量 **83 文件 / 1218 条**通过；本地 DSH Web（非网关环境）实际打开飞牛设置 → 授权目录：卡片顶部只显示刷新图标按钮（32×32、aria-label「Refresh」、靠右），不显示添加授权与取消授权；刷新后不出现「无法校验权限」提示；已知失效项剔除与无法判定项保留由单测覆盖。
 - **10.1.20 真机复验计划**：升级后经非网关直连入口保存 Web 参数，确认请求先返回 202、页面等待重启并最终显示保存成功（无 404 失败 Toast）、回填最终快照；再用非法端口/无法绑定的参数确认失败提示与回滚仍可读；若用户提供外部反向代理日志或请求记录，一并记录证据；验证后恢复 NAS 原配置。
 
 ## 风险与回滚
@@ -190,3 +192,4 @@ flowchart LR
 | 2026-12-22 | 10.1.21：按用户截图反馈去掉 Web 参数卡片的「菜单配置」来源标签及九语言键；`publicUrl` 不再自动补尾斜杠，校验、保存、读取与回显原样保留用户输入（含无 `/` 与带 `/`）。 |
 | 2026-12-22 | 10.1.22：可信访问地址改共享 `DshTextArea` 多行输入（一行一个 `host[:port]`，placeholder 说明格式，提交时按行拼英文逗号、去空行与重复）；新增 `web-config-trusted.ts` 检查对外访问地址域名与端口是否被可信地址覆盖（无端口条目覆盖任意端口、带端口条目精确匹配、按 TLS 监听协议解析默认端口），缺失时弹框确认追加到列表并继续保存；九语言文案与测试同步。 |
 | 2026-12-24 | 10.1.31：`WebRuntimeCard` 去掉顶部「保存后重启 DSH Web，失败自动回滚。」静态说明及旧样式 `.dsh-fnos-webconfig-intro`，九语言删除 `webConfigIntro`；保存/恢复失败继续由 `notifyFailure` 弹出 Toast，补静态契约断言。同步 FNOS-076-13、文档与版本。 |
+| 2026-12-25 | 按用户截图反馈追加 FNOS-076-14：授权目录刷新按钮全环境显示（保留添加/取消授权仅网关）；移除「已按保存的记录展示目录；当前无法校验权限」降级提示及九语言键 `validateUnavailable`，保持失效剔除/未知保留语义；新增回归断言与文档。 |

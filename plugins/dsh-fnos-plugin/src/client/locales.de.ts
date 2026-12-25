@@ -66,7 +66,6 @@ export const de: { [Key in FnosLocaleKey]: string } = {
   openDirectoryFailed: "Verzeichnis konnte nicht geoeffnet werden.",
   originNotTrusted: 'Diese Browser-Herkunft wird vom DSH-Webserver nicht als vertrauenswürdig eingestuft.',
   unavailable: 'Die Fygo-Freigabe-API ist in dieser Umgebung nicht verfügbar.',
-  validateUnavailable: 'Die gespeicherte Verzeichnisliste wird angezeigt; die Berechtigungen konnten derzeit nicht geprüft werden.',
   gatewayProxyTitle: 'Einheitliches Gateway',
   gatewayProxyDescription: 'Was: bindet Drittanbieter-APIs automatisch oder per Konfiguration an das einheitliche Fygo-Gateway an, das jedes Präfix an den passenden Dienst weiterreicht.\nWie: automatisch erkannte Plugin-Präfixe werden automatisch angebunden; manuell pro Zeile ein absolutes Präfix eingeben, das mit / beginnt, und nach dem Speichern die Seite neu laden.\nBeispiel: Eine Plugin-API unter /plugin-api/get/me braucht nur /plugin-api.',
   gatewayProxyPlaceholder: 'Pro Zeile ein absolutes Pfadpräfix, z. B. /plugin-api\nZum Speichern Ctrl+S drücken (⌘S unter macOS)',

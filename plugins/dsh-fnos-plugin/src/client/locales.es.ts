@@ -66,7 +66,6 @@ export const es: { [Key in FnosLocaleKey]: string } = {
   openDirectoryFailed: "No se pudo abrir el directorio.",
   originNotTrusted: 'El servidor web de DSH no confía en este origen del navegador.',
   unavailable: 'La API de autorización de Fygo no está disponible en este entorno.',
-  validateUnavailable: 'Se muestra la lista guardada de directorios; ahora mismo no se han podido verificar los permisos.',
   gatewayProxyTitle: 'Pasarela unificada',
   gatewayProxyDescription: 'Qué hace: conecta las API de terceros al gateway unificado de Fygo de forma automática o mediante configuración, y el gateway reenvía cada prefijo al servicio correspondiente.\nCómo: los prefijos de plugins detectados automáticamente ya se conectan; para añadir uno manualmente, escribe un prefijo absoluto que empiece por / por línea y actualiza la página tras guardar.\nEjemplo: una API de plugin en /plugin-api/get/me solo necesita /plugin-api.',
   gatewayProxyPlaceholder: 'Un prefijo de ruta absoluto por línea, por ejemplo /plugin-api\nPulsa Ctrl+S (⌘S en macOS) para guardar',
