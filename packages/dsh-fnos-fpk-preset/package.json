@@ -2,7 +2,7 @@
   "name": "@tnnevol/dsh-fnos-fpk-preset",
   "displayName": "飞牛 FPK 开发调试预设",
   "type": "module",
-  "version": "11.0.1",
+  "version": "11.0.2",
   "private": true,
   "description": "通用飞牛 FPK 开发、安全安装与诊断的 DSH Agent 预设和技能。",
   "license": "Apache-2.0",

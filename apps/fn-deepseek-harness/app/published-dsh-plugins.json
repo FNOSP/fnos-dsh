@@ -3,7 +3,7 @@
   "plugins": [
     {
       "name": "@tnnevol/dsh-fnos",
-      "version": "11.0.1"
+      "version": "11.0.2"
     }
   ]
 }
