@@ -91,7 +91,7 @@ description: fnOS DSH 需求测试用例、执行结果与最终测试结论的�
 | FNOS-083 | [v* Tag 自动发布 npm 插件](/tests/FNOS-083-ci-publish-npm-plugins) | [PLAN-FNOS-083](/plans/PLAN-FNOS-083-ci-publish-npm-plugins) | 通过 | 16 条用例：本地工作流/CLI/鉴权隔离单测与 secret 检查通过；真实 run `51568579043` 一次成功（无需清理异常 Release），Release `v10.2.1` 定稿且 Latest，两份 FPK，7 个插件 `10.2.1` 的精确版本与 `latest`/`next` 核对通过；市场索引 `f0923e33` 补同步并验证 Pages 部署与线上文件一致 |
 | FNOS-084 | [DSH 0.3.0-rc.5 基线升级](/tests/FNOS-084-dsh-030-rc5-adaptation) | [PLAN-FNOS-084](/plans/PLAN-FNOS-084-dsh-030-rc5-adaptation) | 通过 | 36 条用例：本地实现/契约/全仓 2951 条、Web/Desktop 六插件核心实测、最终 FPK 产物核验；真机 TC-26～30 经 Chrome MCP 更新 11.0.0/DSH rc.5，fnOS iframe 动态主题/设置运行日志/保留/会话 ID 与日志导出通过；Chrome `.crdownload` 最终改名与非阻断边界已记；ZCode 外部额度限制、测试时序误报保留 |
 
-| FNOS-085 | [fnOS 目录选择器支持团队文件](/tests/FNOS-085-team-file-directory-picker) | [PLAN-FNOS-085](/plans/PLAN-FNOS-085-team-file-directory-picker) | 执行中 | 7 条用例：三处原生分组的回归、包级与独立 tgz，以及真实 NAS 插件上传后团队文件夹授权读写；不重装 FPK |
+| FNOS-085 | [fnOS 目录选择器支持团队文件](/tests/FNOS-085-team-file-directory-picker) | [PLAN-FNOS-085](/plans/PLAN-FNOS-085-team-file-directory-picker) | 通过 | 7 条用例通过：三处原生分组与回归、独立 11.0.1 tgz；真实 NAS 应用内上传启用、团队文件授权可读、未授权 403、取消/撤销恢复；不重装 FPK |
 
 新增测试用例文档先登记在本页，并在 `docs/.vitepress/config.mts` 的测试用例 sidebar 加入条目。
 | FNOS-056 | [DSH 0.2.2-rc.4 插件适配与基线升级](/tests/FNOS-056-dsh-022-rc4-adaptation) | 部分通过 | 28 条用例：26 条通过 / 2 条未执行。四处基线承载处一致（含变异验证）、七插件锚定、真实 NAS 安装升级、iframe 与独立 DSH Web 双入口均通过；本轮补验更新检测、运行页真实指标、主题跟随与授权目录按设计降级均通过；`/fn` 引用、日志导出到 NAS 与 Desktop 完整走查未执行 |
