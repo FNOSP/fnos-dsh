@@ -48,6 +48,17 @@ describe('FNOS-080 运行日志自动刷新开关：可见位置与默认态', (
     // 不重画 Semi 开关、不写死颜色。
     expect(SCSS).not.toContain('.dsh-fnos-logs-auto-refresh .semi-switch')
     expect(labelRule).not.toMatch(/#[0-9a-fA-F]{3,8}|rgba?\(/u)
+
+    // 开关外形尺寸与工具条控件同高 24px，只锁宽高不覆盖 Semi 内部轨道/圆钮。
+    expect(PANEL).toContain('size="default"')
+    expect(PANEL).toContain('className="dsh-fnos-logs-auto-refresh-switch"')
+    const switchStart = SCSS.indexOf('.dsh-fnos-logs-auto-refresh-switch {')
+    expect(switchStart).toBeGreaterThan(-1)
+    const switchRule = SCSS.slice(switchStart, SCSS.indexOf('}', switchStart))
+    expect(switchRule).toContain('flex: 0 0 auto')
+    expect(switchRule).toContain('width: 40px')
+    expect(switchRule).toContain('height: 24px')
+    expect(SCSS).not.toContain('.dsh-fnos-logs-auto-refresh-switch .semi-switch')
   })
 })
 
@@ -88,6 +99,23 @@ describe('FNOS-080 日志 SSE 关闭与重连门控', () => {
     expect(PANEL).not.toContain('localStorage')
     expect(PANEL).not.toContain('sessionStorage')
     expect(PANEL).toContain('subscribeRuntimeLogs(')
+  })
+
+  it('列表高度测量绑定加载态：重新开启时骨架卸载旧节点，快照到达后重新观察新节点', () => {
+    /*
+      回归：关闭→重开自动刷新会先把列表换成骨架（listRef 卸载），旧 ResizeObserver
+      测到脱离文档的节点高度 0；如果高度测量的 Effect 只依赖 entries.length === 0，
+      重连快照条数不变时不会重跑，新列表高度停在 0，日志存在却不可见。
+      现在 loading 一起进入依赖，退出骨架后重新绑定并立即测量。
+    */
+    expect(PANEL).toContain('}, [loading, entries.length === 0])')
+    const effectStart = PANEL.indexOf('const [listHeight, setListHeight] = useState(320)')
+    const effectEnd = PANEL.indexOf('/** 新日志到达时', effectStart)
+    const heightEffect = PANEL.slice(effectStart, effectEnd)
+    expect(heightEffect).toContain('const el = listRef.current')
+    expect(heightEffect).toContain('if (el === null) return undefined')
+    expect(heightEffect).toContain('el.clientHeight - padY')
+    expect(heightEffect).toContain('observer.disconnect()')
   })
 })
 

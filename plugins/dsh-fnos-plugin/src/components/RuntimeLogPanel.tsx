@@ -217,7 +217,17 @@ export function RuntimeLogPanel({ t }: RuntimeLogPanelProps): React.ReactNode {
     observer.observe(el)
     measure()
     return () => { observer.disconnect() }
-  }, [entries.length === 0])
+  /*
+    **列表节点的挂载也属于测量依赖。**
+
+    切到骨架（例如重新打开自动刷新）会卸载 `.dsh-fnos-logs-list`；只观察
+    `entries.length === 0` 时，旧节点卸载后 observer 仍观察到已脱离文档的
+    节点，测得高度 0，随后新节点挂载却不再重新绑定 observer，日志列表高度
+    停在 0（DOM 有内容但不可见，切换左侧菜单重挂载组件后才恢复）。
+    把 `loading` 一起列为依赖：进入骨架时断开旧 observer，退出骨架后重新
+    观察新节点并立即测量。
+  */
+  }, [loading, entries.length === 0])
 
   /** 新日志到达时，若用户仍在顶部就滚到顶（最新的在最上面）。 */
   useEffect(() => {
@@ -368,6 +378,8 @@ export function RuntimeLogPanel({ t }: RuntimeLogPanelProps): React.ReactNode {
         <label className="dsh-fnos-logs-auto-refresh">
           <span>{t('runtimeLogAutoRefresh')}</span>
           <DshSwitch
+            size="default"
+            className="dsh-fnos-logs-auto-refresh-switch"
             checked={autoRefresh}
             onChange={changeAutoRefresh}
             aria-label={t('runtimeLogAutoRefresh')}
