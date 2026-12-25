@@ -54,6 +54,7 @@ status: passed|failed|blocked
 
 ## 当前记录
 
+- [FNOS-076 11.0.7 独立 fnOS 插件真实 NAS 日志开关尺寸验收（2026-12-25，passed）](/validation/FNOS-076-nas-release-11.0.7-2026-12-25)
 - [FNOS-076 11.0.5 独立 fnOS 插件真实 NAS 部署与 changes.summary 验收（2026-12-25，passed）](/validation/FNOS-076-nas-release-11.0.5-2026-12-25)
 - [FNOS-086 11.0.2 独立 fnOS 插件真实 NAS 上传与导出到 NAS 验收（2026-12-25，passed）](/validation/FNOS-086-nas-export-11.0.2-2026-12-25)
 - [FNOS-085 11.0.1 独立 fnOS 插件真实 NAS 上传与团队文件验收（2026-12-25，passed）](/validation/FNOS-085-nas-plugin-upload-2026-12-25)

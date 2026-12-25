@@ -6,7 +6,7 @@ requirement: /requirements/FNOS-076-fnos-settings-all-web-and-web-actions
 status: in-progress
 owner: tnnevol
 planDate: 2026-12-21
-targetVersion: 11.0.6
+targetVersion: 11.0.7
 lastVerified: 2026-12-25
 ---
 
@@ -163,7 +163,7 @@ flowchart LR
 | PLAN-FNOS-076-T12 | FNOS-076-13 / AC-13 | 移除 `WebRuntimeCard` 顶部保存说明与旧样式；删除九语言 `webConfigIntro` 键；补静态契约与保存失败 Toast 分支断言；同步 `dsh-fnos` 插件文档、应用说明与九语言应用 changelog | T11 | `web-runtime-card.spec.ts`、插件全量单测与 typecheck、`check --sdd`、`check --i18n`、文档构建与本地构建产物检查；真实 NAS 应用中心升级与 Chrome 验收按用户指示暂缓，待通知后执行 | 包级完成，真机待通知后部署验收 |
 | PLAN-FNOS-076-T13 | FNOS-076-14 / AC-13 | `AuthorizedDirectoriesCard` 刷新按钮移出网关门控并保留写操作显隐；删除降级提示状态写入与 `validateUnavailable` 九语言键，`authorized-directories-eviction.ts` 不再返回 `noticeKey`；同步卡片/剔除/加载契约测试、用户文档与 changelog | T04、T12 | `config-dialog.spec.ts`、`authorized-directories-card-eviction.spec.ts`、`menu-loading-states.spec.ts`、`dsh-fnos` 插件全量测试与 typecheck、`check --sdd --i18n`、本地 DSH Web 非网关页面复核 | 包级与本地 DSH Web 完成；真实 NAS 部署验收待用户通知 |
 | PLAN-FNOS-076-T14 | FNOS-076-15 / AC-14 | 在 `dsh-fnos` 宿主侧包装 `workspaceChanges.summary`：监听 `workspace/changes` 事件把摘要按 Session 落盘到 profile，服务返回时优先实时值、其次缓存、最后有效空摘要；仅持久化摘要，不复制 diff 快照 | T04 | `workspace-changes-cache.spec.ts` 单测覆盖落盘/重启回读/事件写入时序/非法 Session id/服务释放；插件全量测试与 typecheck；本地非网关 `dsh web` 以真实 HTTP 请求验证历史会话 200 与缓存回读 | 包级与本地 DSH Web 完成；真实 NAS 部署验收待用户通知 |
-| PLAN-FNOS-076-T15 | FNOS-076-16 / AC-15 | 日志页脚 `DshSwitch` 改为 Semi `size="small"`，外框 26×16，保留 24px 页脚行内居中；不覆盖 Semi 内部轨道/圆钮 | T04 | `log-auto-refresh.spec.ts` 静态契约；插件全量测试、typecheck；真实 NAS 11.0.6 测量开关与页脚尺寸 | 待执行 |
+| PLAN-FNOS-076-T15 | FNOS-076-16 / AC-15 | 日志页脚 `DshSwitch` 改为 Semi `size="small"`，外框 26×16，保留 24px 页脚行内居中；不覆盖 Semi 内部轨道/圆钮 | T04 | `log-auto-refresh.spec.ts` 静态契约；插件全量测试、typecheck；真实 NAS 11.0.7 测量开关与页脚尺寸 | 完成（包级 + 真实 NAS 11.0.7） |
 
 ## 验证层次与环境
 
@@ -172,7 +172,7 @@ flowchart LR
 - **真实验证**：10.1.18 已在真实 x86 fnOS NAS 经应用中心升级并在应用中心 iframe 复验选择器统一命名、TLS 只选文件禁用样式与会话右键，见[真机记录](/validation/FNOS-076-nas-release-10.1.18-2026-12-22)；10.1.19 已在同一真实 NAS 升级并复验 TLS 来源下拉去 keep、上传显示完整托管语义路径与已选后替换、来源刷新恢复、已有材料只改来源、关闭后清理并恢复原配置，见[10.1.19 真机记录](/validation/FNOS-076-nas-release-10.1.19-2026-12-22)；只选文件夹过滤、非网关直连页面、NAS 实际选文件替换与 NAS App/独立页等其余环境仍待补验。
 - **本轮验证（FNOS-076-14）**：插件 typecheck 与全量 **83 文件 / 1218 条**通过；本地 DSH Web（非网关环境）实际打开飞牛设置 → 授权目录：卡片顶部只显示刷新图标按钮（32×32、aria-label「Refresh」、靠右），不显示添加授权与取消授权；刷新后不出现「无法校验权限」提示；已知失效项剔除与无法判定项保留由单测覆盖。
 - **本轮验证（FNOS-076-15）**：`workspace-changes-cache.spec.ts` 5 条通过，覆盖摘要落盘、模拟 Host 重启后由新 service 实例回读、事件 append 后写入时序、非法 Session id 拒绝与服务释放还原。本地非网关 `dsh web` 以真实 HTTP 验证：历史会话 `api/changes.summary?...` 由 404 变为 200 `{"turn":1,"cwd":"","files":[],"total":0,"added":0,"deleted":0}`；写入真实格式缓存后同一接口返回缓存中的 `turn/cwd/files/added/deleted`。边界：升级前已丢失的旧摘要与逐文件 diff 快照无法追溯重建。
-- **本轮验证（FNOS-076-16）**：`log-auto-refresh.spec.ts` 断言开关使用 `size="small"` 且外框 26×16；真实 NAS 安装 11.0.6 后测量开关 `26×16px`、页脚行高 `24px`，视觉不再过大。
+- **本轮验证（FNOS-076-16）**：`log-auto-refresh.spec.ts` 断言开关使用 `size="small"` 且外框 26×16；真实 NAS 安装 11.0.7 后测量开关 `26×16px`（`semi-switch-small`）、页脚 `579×24`、工具条 `579×24`，视觉不再过大。
 - **10.1.20 真机复验计划**：升级后经非网关直连入口保存 Web 参数，确认请求先返回 202、页面等待重启并最终显示保存成功（无 404 失败 Toast）、回填最终快照；再用非法端口/无法绑定的参数确认失败提示与回滚仍可读；若用户提供外部反向代理日志或请求记录，一并记录证据；验证后恢复 NAS 原配置。
 
 ## 风险与回滚
