@@ -2284,15 +2284,15 @@ body[data-dsh-semi-theme] .semi-modal-content.dsh-fnos-config-dialog .semi-modal
 }
 
 /*
- * 自动刷新开关：外部尺寸与日志工具条高度一致（24px）。
+ * 自动刷新开关使用 Semi 小号（26×16），在 24px 页脚行内垂直居中。
  *
- * 只锁整体宽高，不重画 Semi 的轨道、圆钮与主题色（仍由共享 DshSwitch 和
- * 主题变量决定）；`flex: 0 0 auto` 防止窄屏压缩变形。
+ * 不再写死 40×24：默认尺寸在 14px 标签旁视觉过重，正是用户反馈的「开关很大」。
+ * 只保留防压缩，轨道、圆钮与主题色仍由共享 DshSwitch 决定。
  */
 .dsh-fnos-logs-auto-refresh-switch {
   flex: 0 0 auto;
-  width: 40px;
-  height: 24px;
+  width: 26px;
+  height: 16px;
 }
 
 .dsh-fnos-logs-list {

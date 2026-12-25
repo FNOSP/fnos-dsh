@@ -49,15 +49,16 @@ describe('FNOS-080 运行日志自动刷新开关：可见位置与默认态', (
     expect(SCSS).not.toContain('.dsh-fnos-logs-auto-refresh .semi-switch')
     expect(labelRule).not.toMatch(/#[0-9a-fA-F]{3,8}|rgba?\(/u)
 
-    // 开关外形尺寸与工具条控件同高 24px，只锁宽高不覆盖 Semi 内部轨道/圆钮。
-    expect(PANEL).toContain('size="default"')
+    // 开关采用 Semi 小号（26×16），在 24px 页脚行内居中；不覆盖 Semi 内部轨道/圆钮。
+    expect(PANEL).toContain('size="small"')
+    expect(PANEL).not.toContain('size="default"')
     expect(PANEL).toContain('className="dsh-fnos-logs-auto-refresh-switch"')
     const switchStart = SCSS.indexOf('.dsh-fnos-logs-auto-refresh-switch {')
     expect(switchStart).toBeGreaterThan(-1)
     const switchRule = SCSS.slice(switchStart, SCSS.indexOf('}', switchStart))
     expect(switchRule).toContain('flex: 0 0 auto')
-    expect(switchRule).toContain('width: 40px')
-    expect(switchRule).toContain('height: 24px')
+    expect(switchRule).toContain('width: 26px')
+    expect(switchRule).toContain('height: 16px')
     expect(SCSS).not.toContain('.dsh-fnos-logs-auto-refresh-switch .semi-switch')
   })
 })

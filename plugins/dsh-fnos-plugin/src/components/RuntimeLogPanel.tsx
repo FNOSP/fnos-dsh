@@ -378,7 +378,7 @@ export function RuntimeLogPanel({ t }: RuntimeLogPanelProps): React.ReactNode {
         <label className="dsh-fnos-logs-auto-refresh">
           <span>{t('runtimeLogAutoRefresh')}</span>
           <DshSwitch
-            size="default"
+            size="small"
             className="dsh-fnos-logs-auto-refresh-switch"
             checked={autoRefresh}
             onChange={changeAutoRefresh}

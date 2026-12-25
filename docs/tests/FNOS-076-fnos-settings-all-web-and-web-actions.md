@@ -6,7 +6,7 @@ requirement: /requirements/FNOS-076-fnos-settings-all-web-and-web-actions
 plan: /plans/PLAN-FNOS-076-fnos-settings-all-web-and-web-actions
 status: in-progress
 owner: tnnevol
-targetVersion: 11.0.5
+targetVersion: 11.0.6
 lastVerified: 2026-12-25
 verifiedAt: 2026-12-25
 ---
@@ -83,6 +83,7 @@ verifiedAt: 2026-12-25
 | TC-076-36 | 13 | Web 参数卡片顶部不再显示「保存后重启 DSH Web，失败自动回滚。」静态说明，失败反馈仍为 Toast | `web-runtime-card.spec.ts` 静态契约 + 九语言文件；真机 Chrome 待用户通知后执行 | 断言 `WebRuntimeCard` 不含 intro 段落/旧文案/旧样式、九语言不含 `webConfigIntro`；断言 `submit` 的 403/超时/422/字段错误/413/保存失败分支和 TLS 文件读取失败分支仍调用 `notifyFailure`；真机步骤：打开「Web 参数」确认顶部无静态说明，保存成功与非法端口保存失败仅通过 Toast 反馈 | 包级静态契约通过（插件 81 文件 1201 条）；真实 NAS 页面按用户要求暂不部署验收 | P1 | 包级通过，真机待通知后验收 |
 | TC-076-37 | 14 | 授权目录刷新全环境显示，添加/取消授权仅网关；无法校验权限时保留目录但不显示降级提示 | `config-dialog.spec.ts`、`authorized-directories-card-eviction.spec.ts`、`menu-loading-states.spec.ts` 静态契约、九语言文件与本地 DSH Web 非网关页面 | 断言 `showsAuthorizedMutations = isFnosGatewayEnvironment()` 只门控添加与取消授权，刷新按钮不套该条件且有独立类名与右侧对齐样式；断言 `noticeKey` 不再生成、九语言不含 `validateUnavailable` 与旧中文文案；`valid === undefined` 保留、`valid === false` 剔除与持久化不变；本地打开授权目录页核对按钮显隐、截图与刷新后无提示 | 通过：插件 83 文件 1218 条；本地 DSH Web 页面仅有刷新按钮（32×32、aria-label「Refresh」），无添加/取消授权与降级文案；真实 NAS 部署复验待用户通知 | P1 | 通过（包级 + 本地 DSH Web）；真机待补验 |
 | TC-076-38 | 15 | Host 重启或 Session 释放后重新打开历史会话，`api/changes.summary` 不再 404，已缓存摘要可回读 | `workspace-changes-cache.spec.ts` 单测 + 本地非网关 `dsh web` 真实 HTTP | 单测：模拟 live service 返回摘要→事件 append 后落盘→新 service 实例（重启）读回；未知坐标返回有效空摘要；非法 Session id 不写文件；dispose 还原方法。本地：对历史会话请求 `api/changes.summary?sessionId=…&seq=…`，再写入真实格式缓存文件后重试 | 通过：插件 84 文件 1223 条（新增 5 条）；历史会话由 404 变 200 空摘要；缓存写入后返回完整摘要；真实 NAS 11.0.5 插件安装启用后同一请求返回 200 空摘要 | P1 | 通过（包级 + 本地 DSH Web + 真实 NAS 安装/空摘要回退）；真机新摘要生成待补 |
+| TC-076-39 | 16 | 日志页脚「自动刷新」开关使用 Semi 小号 26×16，在 24px 行内居中 | `log-auto-refresh.spec.ts` 静态契约 + 真实 NAS 页面 DOM 测量 | 断言 `DshSwitch size="small"`、外框宽 26 高 16、页脚行高 24；真实 NAS 打开日志页测量 `.semi-switch` 26×16、页脚 24 | 包级通过；真实 NAS 待 11.0.6 部署后回填 | P2 | 包级通过；真机待验 |
 
 > 边界说明：包级单测、类型检查与插件构建在本机执行；另已通过应用中心页面在真实 x86 NAS 从 10.1.17 升级到 10.1.18，并在应用中心 iframe 复验选择器统一命名、TLS 只选文件禁用样式与会话右键（详见 `docs/validation/FNOS-076-nas-release-10.1.18-2026-12-22.md`）。只选文件夹过滤、直连非网关页面、NAS App/独立页、右键动作真实执行与其余真机项未覆盖，等待后续测试或用户验收。
 
@@ -110,6 +111,7 @@ verifiedAt: 2026-12-25
 | 插件单测（FNOS-076-15） | `pnpm --filter @tnnevol/dsh-fnos test`、`typecheck` | 通过（83 文件 / 1223 条；新增 `workspace-changes-cache.spec.ts` 5 条） |
 | 本地 DSH Web（FNOS-076-15） | 非网关本地 profile 真实 HTTP | 通过（历史会话 `api/changes.summary` 404→200 空摘要；真实格式缓存回读返回完整摘要） |
 | 真实 NAS（FNOS-076-15） | 11.0.5 独立插件经应用页安装启用；Chrome MCP 网关 iframe 同源请求 | 通过（`/plugins/dsh-fnos/plugins/installed` 返回 11.0.5/enabled；客户端入口 rev `24557c4e5b6c`；`api/changes.summary` 未知会话返回 200 空摘要；应用保持 11.0.0/running） |
+| 真实 NAS（FNOS-076-16） | 11.0.6 独立插件安装启用后打开日志页测量 | 待 11.0.6 部署后回填（目标：`.semi-switch` 26×16、页脚 24） |
 
 ## Bug 记录
 
