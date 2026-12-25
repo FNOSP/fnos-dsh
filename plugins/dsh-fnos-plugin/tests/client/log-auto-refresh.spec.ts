@@ -37,6 +37,7 @@ describe('FNOS-080 运行日志自动刷新开关：可见位置与默认态', (
     expect(footerRule).toContain('display: flex')
     expect(footerRule).toContain('justify-content: flex-end')
     expect(footerRule).toContain('flex: 0 0 auto')
+    expect(footerRule).toContain('min-height: 24px')
     const labelStart = SCSS.indexOf('.dsh-fnos-logs-auto-refresh {')
     expect(labelStart).toBeGreaterThan(-1)
     const labelRule = SCSS.slice(labelStart, SCSS.indexOf('}', labelStart))

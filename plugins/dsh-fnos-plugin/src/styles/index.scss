@@ -2271,6 +2271,8 @@ body[data-dsh-semi-theme] .semi-modal-content.dsh-fnos-config-dialog .semi-modal
   flex: 0 0 auto;
   align-items: center;
   justify-content: flex-end;
+  /* 小号开关只有 16px，页脚仍保持 24px 行高，与工具条同高。 */
+  min-height: 24px;
 }
 
 .dsh-fnos-logs-auto-refresh {
