@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   runTurboWatch: vi.fn(),
   runDocsDev: vi.fn(),
   runBacklog: vi.fn(),
+  startBacklogInBackground: vi.fn(),
   devEnvironment: vi.fn(() => ({ DSH_HOME: '/repo/.dsh' })),
   DEV_WEB_TASK: '//#dev:web',
 }))
@@ -27,7 +28,10 @@ vi.mock('../src/core/local-profile.js', () => ({
   ensureLocalProfilePlugins: mocks.ensureLocalProfilePlugins,
 }))
 vi.mock('../src/commands/docs.js', () => ({ runDocsDev: mocks.runDocsDev, runDocsBuild: vi.fn() }))
-vi.mock('../src/commands/backlog.js', () => ({ runBacklog: mocks.runBacklog }))
+vi.mock('../src/commands/backlog.js', () => ({
+  runBacklog: mocks.runBacklog,
+  startBacklogInBackground: mocks.startBacklogInBackground,
+}))
 vi.mock('../src/core/turbo.js', () => ({
   DEV_WEB_TASK: mocks.DEV_WEB_TASK,
   devEnvironment: mocks.devEnvironment,
@@ -141,6 +145,7 @@ describe('start command', () => {
     expect(mocks.runTurboWatch).not.toHaveBeenCalled()
     expect(mocks.runDocsDev).not.toHaveBeenCalled()
     expect(mocks.runBacklog).not.toHaveBeenCalled()
+    expect(mocks.startBacklogInBackground).not.toHaveBeenCalled()
     expect(mocks.ensureLocalProfilePlugins).not.toHaveBeenCalled()
   })
 
@@ -161,10 +166,21 @@ describe('start command', () => {
     expect(mocks.runTurboWatch).not.toHaveBeenCalled()
   })
 
-  it('refuses to combine the backlog board with other targets', async () => {
+  it('starts backlog in the background when combined with docs on a TTY', async () => {
     fakeTty(true)
-    await expect(runStart(['--backlog', '--docs'])).rejects.toThrow('Backlog 看板需要独立占用终端')
+    await runStart(['--backlog', '--docs'])
+
+    expect(mocks.startBacklogInBackground).toHaveBeenCalledWith(true)
     expect(mocks.runBacklog).not.toHaveBeenCalled()
-    expect(mocks.runTurboWatch).not.toHaveBeenCalled()
+    expect(mocks.runTurboWatch).toHaveBeenCalledWith(['dev'], ['./docs'], expect.anything())
+  })
+
+  it('runs docs directly and backlog in the background without a TTY', async () => {
+    fakeTty(false)
+    await runStart(['--backlog', '--docs'])
+
+    expect(mocks.startBacklogInBackground).toHaveBeenCalledWith(false)
+    expect(mocks.runBacklog).not.toHaveBeenCalled()
+    expect(mocks.runDocsDev).toHaveBeenCalledTimes(1)
   })
 })

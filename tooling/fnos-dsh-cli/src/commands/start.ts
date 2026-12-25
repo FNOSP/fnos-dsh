@@ -5,7 +5,7 @@ import { optionValue } from '../core/args.js'
 import { ensureLocalProfilePlugins } from '../core/local-profile.js'
 import { DEV_WEB_TASK, devEnvironment, runTurboWatch } from '../core/turbo.js'
 import { runDocsDev } from './docs.js'
-import { runBacklog } from './backlog.js'
+import { runBacklog, startBacklogInBackground } from './backlog.js'
 import { findPluginTarget } from '../config/targets.js'
 import { askPlugins, askStartSelection, type StartSelection } from '../ui/prompts.js'
 
@@ -44,20 +44,20 @@ export async function runStart(args: string[]): Promise<void> {
   //     docs is spawned directly instead of failing the whole command.
   const hasTui = process.stdin.isTTY === true && process.stdout.isTTY === true
 
-  // backlog 看板不是 workspace 内的 Turbo 任务（数据目录在另一个 git 分支上），
-  // 只能作为独立前台进程运行。它和 Turbo 的 TUI 会同时抢终端，因此不允许与
-  // 其它启动目标混选；单独选时直接返回，不进后面的 watch 逻辑。
+  // backlog 看板不是 workspace 内的 Turbo 任务（数据目录在另一个 git 分支上）。
+  // 单独选时它前台独占终端；与 docs / DSH Web / 插件同时选时改为后台运行，
+  // 让 Turbo 的 TUI 继续占用前台，二者互不抢 stdin/stdout。
   if (wantsBacklog) {
     const others = [
       ...(wantsDocs ? ['项目文档'] : []),
       ...(wantsWeb ? ['DSH Web'] : []),
       ...(selection.includes('plugins') ? ['Harness 插件'] : []),
     ]
-    if (others.length > 0) {
-      throw new Error(`Backlog 看板需要独立占用终端，不能与 ${others.join('、')} 同时启动`)
+    if (others.length === 0) {
+      await runBacklog(hasTui)
+      return
     }
-    await runBacklog(hasTui)
-    return
+    startBacklogInBackground(hasTui)
   }
 
   const pluginFilters = selection.includes('plugins') ? await pluginFiltersFromArgs(args) : []
