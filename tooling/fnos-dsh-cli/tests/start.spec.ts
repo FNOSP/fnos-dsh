@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   ensureLocalProfilePlugins: vi.fn(),
   runTurboWatch: vi.fn(),
   runDocsDev: vi.fn(),
+  runBacklog: vi.fn(),
   devEnvironment: vi.fn(() => ({ DSH_HOME: '/repo/.dsh' })),
   DEV_WEB_TASK: '//#dev:web',
 }))
@@ -26,6 +27,7 @@ vi.mock('../src/core/local-profile.js', () => ({
   ensureLocalProfilePlugins: mocks.ensureLocalProfilePlugins,
 }))
 vi.mock('../src/commands/docs.js', () => ({ runDocsDev: mocks.runDocsDev, runDocsBuild: vi.fn() }))
+vi.mock('../src/commands/backlog.js', () => ({ runBacklog: mocks.runBacklog }))
 vi.mock('../src/core/turbo.js', () => ({
   DEV_WEB_TASK: mocks.DEV_WEB_TASK,
   devEnvironment: mocks.devEnvironment,
@@ -49,6 +51,7 @@ describe('start command', () => {
     mocks.askPlugins.mockResolvedValue([pluginFilter])
     mocks.runTurboWatch.mockResolvedValue(undefined)
     mocks.runDocsDev.mockResolvedValue(undefined)
+    mocks.runBacklog.mockResolvedValue(undefined)
     mocks.ensureLocalProfilePlugins.mockResolvedValue(undefined)
   })
 
@@ -137,6 +140,31 @@ describe('start command', () => {
 
     expect(mocks.runTurboWatch).not.toHaveBeenCalled()
     expect(mocks.runDocsDev).not.toHaveBeenCalled()
+    expect(mocks.runBacklog).not.toHaveBeenCalled()
     expect(mocks.ensureLocalProfilePlugins).not.toHaveBeenCalled()
+  })
+
+  it('starts the backlog board alone on a TTY and skips the Turbo watch', async () => {
+    fakeTty(true)
+    await runStart(['--backlog'])
+
+    expect(mocks.runBacklog).toHaveBeenCalledTimes(1)
+    expect(mocks.runBacklog).toHaveBeenCalledWith(true)
+    expect(mocks.runTurboWatch).not.toHaveBeenCalled()
+  })
+
+  it('starts the backlog board headlessly without a TTY', async () => {
+    fakeTty(false)
+    await runStart(['--backlog'])
+
+    expect(mocks.runBacklog).toHaveBeenCalledWith(false)
+    expect(mocks.runTurboWatch).not.toHaveBeenCalled()
+  })
+
+  it('refuses to combine the backlog board with other targets', async () => {
+    fakeTty(true)
+    await expect(runStart(['--backlog', '--docs'])).rejects.toThrow('Backlog 看板需要独立占用终端')
+    expect(mocks.runBacklog).not.toHaveBeenCalled()
+    expect(mocks.runTurboWatch).not.toHaveBeenCalled()
   })
 })

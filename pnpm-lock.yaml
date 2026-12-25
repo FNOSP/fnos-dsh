@@ -94,6 +94,9 @@ catalogs:
     '@wasm-fmt/shfmt':
       specifier: ^0.2.7
       version: 0.2.7
+    backlog.md:
+      specifier: 2.0.6
+      version: 2.0.6
     better-sse:
       specifier: ^0.16.1
       version: 0.16.1
@@ -371,6 +374,9 @@ importers:
       '@wasm-fmt/shfmt':
         specifier: 'catalog:'
         version: 0.2.7
+      backlog.md:
+        specifier: 'catalog:'
+        version: 2.0.6
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@7.2.0)
@@ -7548,6 +7554,40 @@ packages:
     peerDependenciesMeta:
       react-native-b4a:
         optional: true
+
+  backlog.md-darwin-arm64@2.0.6:
+    resolution: {integrity: sha512-fte5VsYOb/Xdf1aX2RRWqjkTp56CAU8qkaufqL2Pra0Yw14wgqMTEdgC9UIKfpGYXcSOjFG3TXOhFNxr0TQMSw==}
+    cpu: [arm64]
+    os: [darwin]
+
+  backlog.md-darwin-x64@2.0.6:
+    resolution: {integrity: sha512-SG+7KxFmUi76+8JpzCUZwn3EyL2hJEOTXioBP4siLxgNj732198ZSWOwHN8aKbFvuBlAHocOBMFTxKFWreZEAw==}
+    cpu: [x64]
+    os: [darwin]
+
+  backlog.md-linux-arm64@2.0.6:
+    resolution: {integrity: sha512-4ezMujIb6r3mQ+X9Si1v9MV+kuPSiTTdXrZ2dItFbZAZ2pzQjcWr3KYTAJs5vOGcaqvwnQPXfPA4BMR6e0MU6w==}
+    cpu: [arm64]
+    os: [linux]
+
+  backlog.md-linux-x64@2.0.6:
+    resolution: {integrity: sha512-vh3loARpwO9FMPRNbnbnCI7iI/Nznvbi8d9BDb1VRe1rfKv1Ut/tlY3PisqyigL/zqV2XAfuusFp41PE/6eFFA==}
+    cpu: [x64]
+    os: [linux]
+
+  backlog.md-windows-arm64@2.0.6:
+    resolution: {integrity: sha512-RxlAtSDf7CowHOoXk8WBV7234RI3mKNHjzdr4zQVZotNo6UcSrXbuUgdh7m3B84ACCNEUcsSX1NXPIbzTheiSw==}
+    cpu: [arm64]
+    os: [win32]
+
+  backlog.md-windows-x64@2.0.6:
+    resolution: {integrity: sha512-l/AC2fHhqMiEP1G++GO4xaA0nqQ7wZdGPvy/fL/UaeudCTCbr6N+Od8JE8jBrrrtxEHYnAINkp4HaA2kMKLodQ==}
+    cpu: [x64]
+    os: [win32]
+
+  backlog.md@2.0.6:
+    resolution: {integrity: sha512-ZdpVBr8VBvqYbmhi2nnihPwbVabTqfeNPGkHoTJrkynrrVEUjP9C3XuenFIpw1hydYhRGrVDhEAaM894xYQtyQ==}
+    hasBin: true
 
   bail@2.0.2:
     resolution: {integrity: sha512-0xO6mYd7JB2YesxDKplafRpsiOzPt9V02ddPCLbY1xYGPOX24NTyN50qnUxgCPcSoYMhKpAuBTjQoRZCAkUDRw==}
@@ -19745,6 +19785,33 @@ snapshots:
   async@3.2.6: {}
 
   b4a@1.9.0: {}
+
+  backlog.md-darwin-arm64@2.0.6:
+    optional: true
+
+  backlog.md-darwin-x64@2.0.6:
+    optional: true
+
+  backlog.md-linux-arm64@2.0.6:
+    optional: true
+
+  backlog.md-linux-x64@2.0.6:
+    optional: true
+
+  backlog.md-windows-arm64@2.0.6:
+    optional: true
+
+  backlog.md-windows-x64@2.0.6:
+    optional: true
+
+  backlog.md@2.0.6:
+    optionalDependencies:
+      backlog.md-darwin-arm64: 2.0.6
+      backlog.md-darwin-x64: 2.0.6
+      backlog.md-linux-arm64: 2.0.6
+      backlog.md-linux-x64: 2.0.6
+      backlog.md-windows-arm64: 2.0.6
+      backlog.md-windows-x64: 2.0.6
 
   bail@2.0.2: {}
 

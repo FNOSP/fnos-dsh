@@ -5,6 +5,7 @@ import { optionValue } from '../core/args.js'
 import { ensureLocalProfilePlugins } from '../core/local-profile.js'
 import { DEV_WEB_TASK, devEnvironment, runTurboWatch } from '../core/turbo.js'
 import { runDocsDev } from './docs.js'
+import { runBacklog } from './backlog.js'
 import { findPluginTarget } from '../config/targets.js'
 import { askPlugins, askStartSelection, type StartSelection } from '../ui/prompts.js'
 
@@ -12,13 +13,15 @@ export async function runStart(args: string[]): Promise<void> {
   const explicitDocs = args.includes('--docs')
   const explicitPlugins = args.includes('--plugin')
   const explicitWeb = args.includes('--web')
+  const explicitBacklog = args.includes('--backlog')
   let selection: StartSelection[]
 
-  if (explicitDocs || explicitPlugins || explicitWeb) {
+  if (explicitDocs || explicitPlugins || explicitWeb || explicitBacklog) {
     selection = [
       ...(explicitPlugins ? ['plugins' as const] : []),
       ...(explicitDocs ? ['docs' as const] : []),
       ...(explicitWeb ? ['web' as const] : []),
+      ...(explicitBacklog ? ['backlog' as const] : []),
     ]
   } else {
     const prompted = await askStartSelection()
@@ -30,7 +33,7 @@ export async function runStart(args: string[]): Promise<void> {
 
   const wantsDocs = selection.includes('docs')
   const wantsWeb = selection.includes('web')
-  const pluginFilters = selection.includes('plugins') ? await pluginFiltersFromArgs(args) : []
+  const wantsBacklog = selection.includes('backlog')
 
   // The docs `dev` task is `interactive`, so Turbo's TUI can hand it the
   // keyboard (`i` to interact, `Ctrl+z` to return) and the VitePress shortcuts
@@ -40,6 +43,24 @@ export async function runStart(args: string[]): Promise<void> {
   //   - without one (CI, a pipe, a background job) there is no TUI to lose, so
   //     docs is spawned directly instead of failing the whole command.
   const hasTui = process.stdin.isTTY === true && process.stdout.isTTY === true
+
+  // backlog 看板不是 workspace 内的 Turbo 任务（数据目录在另一个 git 分支上），
+  // 只能作为独立前台进程运行。它和 Turbo 的 TUI 会同时抢终端，因此不允许与
+  // 其它启动目标混选；单独选时直接返回，不进后面的 watch 逻辑。
+  if (wantsBacklog) {
+    const others = [
+      ...(wantsDocs ? ['项目文档'] : []),
+      ...(wantsWeb ? ['DSH Web'] : []),
+      ...(selection.includes('plugins') ? ['Harness 插件'] : []),
+    ]
+    if (others.length > 0) {
+      throw new Error(`Backlog 看板需要独立占用终端，不能与 ${others.join('、')} 同时启动`)
+    }
+    await runBacklog(hasTui)
+    return
+  }
+
+  const pluginFilters = selection.includes('plugins') ? await pluginFiltersFromArgs(args) : []
 
   // `start` schedules every target into ONE `turbo watch`, so the plugin, docs
   // and DSH Web rows share the same TUI. Two `persistent` tasks may run
@@ -90,9 +111,10 @@ program
   .option('--plugin [plugin]', 'watch one plugin, or prompt for plugins')
   .option('--docs', 'start the documentation dev server')
   .option('--web', 'start DSH Web with this repository as DSH_HOME')
+  .option('--backlog', 'start the backlog board (browser mode)')
   .action(async (options: OptionValues) => {
     const args: string[] = []
     addOptionalValueArg(args, options, 'plugin')
-    addBooleanArgs(args, options, ['docs', 'web'])
+    addBooleanArgs(args, options, ['docs', 'web', 'backlog'])
     await runStart(args)
   })
