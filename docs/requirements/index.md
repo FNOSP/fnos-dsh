@@ -140,6 +140,6 @@ flowchart TD
 
 | FNOS-082 | [通用飞牛 FPK 开发调试预设](/requirements/FNOS-082-fnos-fpk-preset) | 本地实现并安装到当前 DSH Desktop profile，待新会话与真实 NAS 使用验证（通用独立预设与 `fnos-fpk` 技能；保留标准工具、不绑定具体项目） |
 | FNOS-083 | [v* Tag 自动发布 npm 插件](/requirements/FNOS-083-ci-publish-npm-plugins) | 已完成（真实 Actions run `51568579043` 成功，Release `v10.2.1` 定稿且为 Latest，两份 FPK 已上传；7 个插件 `10.2.1` 已发布到 npm，`latest`/`next` 均 `10.2.1`；市场索引 `f0923e33` 已同步部署） |
-| FNOS-084 | [DSH 0.3.0-rc.5 基线升级](/requirements/FNOS-084-dsh-030-rc5-adaptation) | 实施中（本地实现、双客户端、11.0.0 版本/FPK 产物核验完成；`v11.0.0` 仅本地；真实 NAS 升级与 fnOS 插件验收仍待授权，ZCode 套餐额度为外部限制） |
+| FNOS-084 | [DSH 0.3.0-rc.5 基线升级](/requirements/FNOS-084-dsh-030-rc5-adaptation) | 已完成（本地、双客户端与 11.0.0/FPK 产物；2026-12-25 真实 NAS 经 Chrome MCP 上传升级、随包 fnOS 插件/主题/设置/日志/会话实测通过，Chrome 日志改名收尾为非阻断观察；`v11.0.0` 仅本地；ZCode 套餐额度为外部限制） |
 
 新增需求先登记在本页和对应需求文档，确认进入实施后再创建或调整对应计划。
