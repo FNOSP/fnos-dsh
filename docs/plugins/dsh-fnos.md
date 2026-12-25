@@ -97,6 +97,8 @@ DSH 页面刷新与 DSH Web 进程重启在**侧栏底部「飞牛 OS」下拉�
 
 **会话头部「更多操作」菜单**在所有 DSH Web 环境显示（DSH Desktop 保留原生菜单）：复制会话为 Markdown、复制 Session ID、下载 Session 日志（到电脑或导出到 NAS）、反馈；其中「在应用中打开」只在 NAS iframe 与 NAS App 的 fnOS 宿主桥可用时显示；「导出到 NAS」在所有环境可见。目录列举与导出请求按页面 `<base>` 解析应用网关前缀，网关独立页也能到达插件路由；实际导出仍需 fnOS 宿主与已授权目录，权限拒绝、环境不可用或非 fnOS 宿主会给可读失败提示。移动端「…」按钮不显示悬停气泡。
 
+**会话改动文件卡片跨重启保留**：DSH 上游的 `workspace/changes` 摘要原本只在 DSH Web 进程内存中保留，Host 重启或 Session 释放后，重新打开历史会话时 `/api/changes.summary` 会返回 404，客户端把该轮卡片永久标记为 missing。`@tnnevol/dsh-fnos` 会在宿主侧把每轮改动摘要保存到 DSH profile 的 `workspace-changes-cache` 目录，并在重启后通过同一摘要服务回读，因此**所有安装本插件的 DSH Web 环境（fnOS 应用网关、NAS 独立页、直连 DSH Web 端口与本地 `dsh web`）**历史轮次的「改动文件」卡片都能恢复。未记录或无法恢复的轮次返回空摘要而不是 404，页面不再产生失败的摘要请求。升级前已经丢失的旧摘要无法追溯；逐文件对比（diff）仍沿用上游临时快照，不随摘要缓存持久化。
+
 ## fnOS 设置
 
 侧栏「更多」下拉菜单里有一项「飞牛 OS」，点开是配置弹框（左侧菜单 + 右侧主体）：

@@ -6,7 +6,7 @@ requirement: /requirements/FNOS-076-fnos-settings-all-web-and-web-actions
 plan: /plans/PLAN-FNOS-076-fnos-settings-all-web-and-web-actions
 status: in-progress
 owner: tnnevol
-targetVersion: 10.1.31
+targetVersion: 11.0.5
 lastVerified: 2026-12-25
 verifiedAt: 2026-12-25
 ---
@@ -82,6 +82,7 @@ verifiedAt: 2026-12-25
 | TC-076-35 | 12 | 对外地址未被覆盖时弹框辅助补充：确认追加并继续保存，取消不保存且保留输入 | `web-config-trusted.spec.ts` `appendTrustedEntry` 用例 + `web-runtime-card.spec.ts` 静态契约 | 检查 `appendTrustedEntry` 追加去重（忽略大小写）；卡片保存时 `checkPublicUrlTrusted(...)` 未覆盖进入确认分支、`confirmTrustedAddition` 调 `appendTrustedEntry` 与 `void submit(buildInput(nextTrusted), 'save')`、`closeTrustedPrompt` 仅关闭弹框；确认框文案与按钮键存在 | 通过（包级静态契约与纯函数；Confirm 弹框实际点击与重启流程待真机/界面复验） |
 | TC-076-36 | 13 | Web 参数卡片顶部不再显示「保存后重启 DSH Web，失败自动回滚。」静态说明，失败反馈仍为 Toast | `web-runtime-card.spec.ts` 静态契约 + 九语言文件；真机 Chrome 待用户通知后执行 | 断言 `WebRuntimeCard` 不含 intro 段落/旧文案/旧样式、九语言不含 `webConfigIntro`；断言 `submit` 的 403/超时/422/字段错误/413/保存失败分支和 TLS 文件读取失败分支仍调用 `notifyFailure`；真机步骤：打开「Web 参数」确认顶部无静态说明，保存成功与非法端口保存失败仅通过 Toast 反馈 | 包级静态契约通过（插件 81 文件 1201 条）；真实 NAS 页面按用户要求暂不部署验收 | P1 | 包级通过，真机待通知后验收 |
 | TC-076-37 | 14 | 授权目录刷新全环境显示，添加/取消授权仅网关；无法校验权限时保留目录但不显示降级提示 | `config-dialog.spec.ts`、`authorized-directories-card-eviction.spec.ts`、`menu-loading-states.spec.ts` 静态契约、九语言文件与本地 DSH Web 非网关页面 | 断言 `showsAuthorizedMutations = isFnosGatewayEnvironment()` 只门控添加与取消授权，刷新按钮不套该条件且有独立类名与右侧对齐样式；断言 `noticeKey` 不再生成、九语言不含 `validateUnavailable` 与旧中文文案；`valid === undefined` 保留、`valid === false` 剔除与持久化不变；本地打开授权目录页核对按钮显隐、截图与刷新后无提示 | 通过：插件 83 文件 1218 条；本地 DSH Web 页面仅有刷新按钮（32×32、aria-label「Refresh」），无添加/取消授权与降级文案；真实 NAS 部署复验待用户通知 | P1 | 通过（包级 + 本地 DSH Web）；真机待补验 |
+| TC-076-38 | 15 | Host 重启或 Session 释放后重新打开历史会话，`api/changes.summary` 不再 404，已缓存摘要可回读 | `workspace-changes-cache.spec.ts` 单测 + 本地非网关 `dsh web` 真实 HTTP | 单测：模拟 live service 返回摘要→事件 append 后落盘→新 service 实例（重启）读回；未知坐标返回有效空摘要；非法 Session id 不写文件；dispose 还原方法。本地：对历史会话请求 `api/changes.summary?sessionId=…&seq=…`，再写入真实格式缓存文件后重试 | 通过：插件 83 文件 1223 条（新增 5 条）；历史会话由 404 变 200 空摘要；缓存写入后返回完整摘要；真实 NAS 部署复验待用户通知 | P1 | 通过（包级 + 本地 DSH Web）；真机待补验 |
 
 > 边界说明：包级单测、类型检查与插件构建在本机执行；另已通过应用中心页面在真实 x86 NAS 从 10.1.17 升级到 10.1.18，并在应用中心 iframe 复验选择器统一命名、TLS 只选文件禁用样式与会话右键（详见 `docs/validation/FNOS-076-nas-release-10.1.18-2026-12-22.md`）。只选文件夹过滤、直连非网关页面、NAS App/独立页、右键动作真实执行与其余真机项未覆盖，等待后续测试或用户验收。
 
@@ -106,6 +107,8 @@ verifiedAt: 2026-12-25
 | 类型检查（10.1.21） | 插件/网关 `tsc -p tsconfig.json --noEmit` | 通过 |
 | 插件单测（FNOS-076-14） | `pnpm --filter @tnnevol/dsh-fnos test`、`typecheck` | 通过（83 文件 / 1218 条；新增授权卡片刷新全环境与降级提示移除断言） |
 | 本地 DSH Web（FNOS-076-14） | 非网关本地 profile 页面 Chrome 核对 | 通过（授权目录页显示刷新按钮、无添加/取消授权、无「无法校验权限」文案；`.dsh-fnos-authorized-refresh` 32×32 靠右） |
+| 插件单测（FNOS-076-15） | `pnpm --filter @tnnevol/dsh-fnos test`、`typecheck` | 通过（83 文件 / 1223 条；新增 `workspace-changes-cache.spec.ts` 5 条） |
+| 本地 DSH Web（FNOS-076-15） | 非网关本地 profile 真实 HTTP | 通过（历史会话 `api/changes.summary` 404→200 空摘要；真实格式缓存回读返回完整摘要） |
 
 ## Bug 记录
 
@@ -123,6 +126,7 @@ verifiedAt: 2026-12-25
 | BUG-10 | 用户 2026-12-22 截图反馈：Web 参数卡片字段标签旁显示「菜单配置」，且对外访问地址保存后输入值被自动补上尾 `/`（`https://deepseek-xiaomi.tnnevol.cn/`），用户不希望强制补尾斜杠 | 10.1.21 修复：已保存字段不再渲染「菜单配置」来源标签并删除九语言对应键；`publicUrl` 校验/保存/回读原样保留输入，不再自动补尾 `/`（带不带 `/` 均可）；包级回归与本地构建通过，真机复验待补 |
 | BUG-11 | 用户 2026-12-24 截图反馈红框标出 Web 参数卡片顶部「保存后重启 DSH Web，失败自动回滚。」，要求去除该文案，失败时改由 Toast 提示 | 10.1.31 修复（包级完成）：移除 `WebRuntimeCard` 顶部 intro 段落与 `.dsh-fnos-webconfig-intro` 样式，九语言删除 `webConfigIntro`；保存/恢复/重启/TLS 读取失败继续走 `notifyFailure` Toast，静态契约通过；真实 NAS 验收按用户要求暂缓，待通知后部署复验 |
 | BUG-12 | 用户 2026-12-25 截图反馈两点：授权目录页出现「已按保存的记录展示目录；当前无法校验权限。」文案要求去掉；刷新按钮只在网关环境显示，要求所有环境都显示 | FNOS-076-14 修复：删除降级提示状态渲染与九语言 `validateUnavailable` 键，剔除服务不再返回 `noticeKey`；刷新按钮移出 `showsAuthorizedMutations` 条件，所有环境显示，添加/取消授权保持网关限定；包级 83 文件 1218 条与本地 DSH Web 验证通过，真实 NAS 部署复验待用户通知 |
+| BUG-13 | 非网关环境 `api/changes.summary?sessionId=xxx` 返回 404；排查确认是 DSH 上游 `workspaceChanges` 摘要仅在 Host 进程内存保存，重启/释放 Session 后旧轮次无法提供，客户端把 404 永久缓存为 missing；所有环境（网关/非网关/Desktop）同源问题 | FNOS-076-15 修复：`dsh-fnos` 宿主侧监听 `workspace/changes` 并把摘要落盘到 profile，包装 `workspaceChanges.summary` 在服务缺失时回读缓存；未知轮次返回有效空摘要，避免 404。包级 83 文件 1223 条、typecheck 与本地非网关真实 HTTP 验证通过；升级前已丢失的旧摘要与 diff 快照无法追溯，Desktop 需上游修复或单独安装插件 |
 
 ## 最终结论
 
