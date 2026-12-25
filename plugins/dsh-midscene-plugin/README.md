@@ -55,3 +55,13 @@ Model configuration is incomplete: model name (MIDSCENE_MODEL_NAME) is required
 安装插件后 Midscene 的浏览器自动化技能随插件内置分发，会话中可直接使用，无需 `npx skills add`。
 
 完整说明（配置模板、故障排查、额度提示、配置项）见[插件文档](https://fnapps-doc.tnnevol.cn/plugins/dsh-midscene)。
+
+## 赞助
+
+如果这个项目帮到了你，欢迎通过爱发电支持开发（扫码或点击图片进入主页）：
+
+<p align="center">
+  <a href="https://ifdian.net/a/tnnevol">
+    <img src="https://raw.githubusercontent.com/FNOSP/fnos-dsh/sponsors/afdian-qr.png" alt="爱发电赞助二维码" width="240" height="240">
+  </a>
+</p>

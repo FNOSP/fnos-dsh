@@ -104,7 +104,11 @@ pnpm run start -- --docs
 
 如果这个项目帮到了你，欢迎通过爱发电支持开发（扫码或点击图片进入主页）：
 
-[![爱发电赞助二维码](https://raw.githubusercontent.com/FNOSP/fnos-dsh/sponsors/afdian-qr.png)](https://ifdian.net/a/tnnevol)
+<p align="center">
+  <a href="https://ifdian.net/a/tnnevol">
+    <img src="https://raw.githubusercontent.com/FNOSP/fnos-dsh/sponsors/afdian-qr.png" alt="爱发电赞助二维码" width="240" height="240">
+  </a>
+</p>
 
 感谢所有通过爱发电支持本项目开发的伙伴：
 

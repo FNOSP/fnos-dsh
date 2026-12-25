@@ -64,3 +64,13 @@ dsh plugin --profile web add @tnnevol/dsh-opencode@11.0.2
 插件图标取自 OpenCode 官方站点 `https://opencode.ai/web-app-manifest-512x512.png`，只用于标识本插件接入的 OpenCode 服务。
 
 更完整的说明见线上文档 <https://fndsh-doc.tnnevol.cn/plugins/dsh-opencode>。
+
+## 赞助
+
+如果这个项目帮到了你，欢迎通过爱发电支持开发（扫码或点击图片进入主页）：
+
+<p align="center">
+  <a href="https://ifdian.net/a/tnnevol">
+    <img src="https://raw.githubusercontent.com/FNOSP/fnos-dsh/sponsors/afdian-qr.png" alt="爱发电赞助二维码" width="240" height="240">
+  </a>
+</p>

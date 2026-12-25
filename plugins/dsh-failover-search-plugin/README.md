@@ -34,3 +34,13 @@ dsh plugin --profile web add @tnnevol/dsh-failover-search@11.0.2
 
 - DSH：`0.3.0-rc.5`
 - Node.js：`^22.19.0` 或 `>=24.0.0`
+
+## 赞助
+
+如果这个项目帮到了你，欢迎通过爱发电支持开发（扫码或点击图片进入主页）：
+
+<p align="center">
+  <a href="https://ifdian.net/a/tnnevol">
+    <img src="https://raw.githubusercontent.com/FNOSP/fnos-dsh/sponsors/afdian-qr.png" alt="爱发电赞助二维码" width="240" height="240">
+  </a>
+</p>
