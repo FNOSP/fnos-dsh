@@ -1,7 +1,10 @@
 [
-  "https://raw.githubusercontent.com/FNOSP/fnos-dsh/main/docs/public/images/plugins/dsh-fnos/hosted-in-fnos.jpg",
-  "https://raw.githubusercontent.com/FNOSP/fnos-dsh/main/docs/public/images/plugins/dsh-fnos/plugin-detail.jpg",
-  "https://raw.githubusercontent.com/FNOSP/fnos-dsh/main/docs/public/images/plugins/dsh-fnos/authorized-directories.jpg",
-  "https://raw.githubusercontent.com/FNOSP/fnos-dsh/main/docs/public/images/plugins/dsh-fnos/header-file-entry.jpg",
-  "https://raw.githubusercontent.com/FNOSP/fnos-dsh/main/docs/public/images/plugins/dsh-fnos/session-log-export.jpg"
+  "https://raw.githubusercontent.com/FNOSP/fnos-dsh/main/docs/public/images/plugins/dsh-fnos/authorize-directory.png",
+  "https://raw.githubusercontent.com/FNOSP/fnos-dsh/main/docs/public/images/plugins/dsh-fnos/chat-file-reference.png",
+  "https://raw.githubusercontent.com/FNOSP/fnos-dsh/main/docs/public/images/plugins/dsh-fnos/chat-file-picker.png",
+  "https://raw.githubusercontent.com/FNOSP/fnos-dsh/main/docs/public/images/plugins/dsh-fnos/session-more-menu.png",
+  "https://raw.githubusercontent.com/FNOSP/fnos-dsh/main/docs/public/images/plugins/dsh-fnos/fnos-settings-toolbox.png",
+  "https://raw.githubusercontent.com/FNOSP/fnos-dsh/main/docs/public/images/plugins/dsh-fnos/fnos-settings-runtime.png",
+  "https://raw.githubusercontent.com/FNOSP/fnos-dsh/main/docs/public/images/plugins/dsh-fnos/dsh-theme-follow.png",
+  "https://raw.githubusercontent.com/FNOSP/fnos-dsh/main/docs/public/images/plugins/dsh-fnos/fnos-theme-light.png"
 ]
