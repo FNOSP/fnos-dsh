@@ -6,10 +6,9 @@ const mocks = vi.hoisted(() => ({
   ensureLocalProfilePlugins: vi.fn(),
   runTurboWatch: vi.fn(),
   runDocsDev: vi.fn(),
-  runBacklog: vi.fn(),
-  startBacklogInBackground: vi.fn(),
   devEnvironment: vi.fn(() => ({ DSH_HOME: '/repo/.dsh' })),
   DEV_WEB_TASK: '//#dev:web',
+  DEV_BACKLOG_TASK: '//#dev:backlog',
 }))
 
 vi.mock('@clack/prompts', () => ({
@@ -28,12 +27,9 @@ vi.mock('../src/core/local-profile.js', () => ({
   ensureLocalProfilePlugins: mocks.ensureLocalProfilePlugins,
 }))
 vi.mock('../src/commands/docs.js', () => ({ runDocsDev: mocks.runDocsDev, runDocsBuild: vi.fn() }))
-vi.mock('../src/commands/backlog.js', () => ({
-  runBacklog: mocks.runBacklog,
-  startBacklogInBackground: mocks.startBacklogInBackground,
-}))
 vi.mock('../src/core/turbo.js', () => ({
   DEV_WEB_TASK: mocks.DEV_WEB_TASK,
+  DEV_BACKLOG_TASK: mocks.DEV_BACKLOG_TASK,
   devEnvironment: mocks.devEnvironment,
   runTurboWatch: mocks.runTurboWatch,
 }))
@@ -55,7 +51,6 @@ describe('start command', () => {
     mocks.askPlugins.mockResolvedValue([pluginFilter])
     mocks.runTurboWatch.mockResolvedValue(undefined)
     mocks.runDocsDev.mockResolvedValue(undefined)
-    mocks.runBacklog.mockResolvedValue(undefined)
     mocks.ensureLocalProfilePlugins.mockResolvedValue(undefined)
   })
 
@@ -125,14 +120,14 @@ describe('start command', () => {
     expect(mocks.ensureLocalProfilePlugins).not.toHaveBeenCalled()
   })
 
-  it('schedules all three target classes into one watch on a TTY', async () => {
+  it('schedules all four target classes into one watch on a TTY', async () => {
     fakeTty(true)
-    mocks.askStartSelection.mockResolvedValue(['web', 'plugins', 'docs'])
+    mocks.askStartSelection.mockResolvedValue(['web', 'backlog', 'plugins', 'docs'])
     await runStart([])
 
     expect(mocks.runTurboWatch).toHaveBeenCalledTimes(1)
     expect(mocks.runTurboWatch).toHaveBeenCalledWith(
-      ['//#dev:web', 'dev'],
+      ['//#dev:web', '//#dev:backlog', 'dev'],
       ['./docs', pluginFilter],
       { env: { DSH_HOME: '/repo/.dsh' } },
     )
@@ -144,43 +139,52 @@ describe('start command', () => {
 
     expect(mocks.runTurboWatch).not.toHaveBeenCalled()
     expect(mocks.runDocsDev).not.toHaveBeenCalled()
-    expect(mocks.runBacklog).not.toHaveBeenCalled()
-    expect(mocks.startBacklogInBackground).not.toHaveBeenCalled()
     expect(mocks.ensureLocalProfilePlugins).not.toHaveBeenCalled()
   })
 
-  it('starts the backlog board alone on a TTY and skips the Turbo watch', async () => {
+  it('runs the backlog board as a root Turbo task alone on a TTY', async () => {
     fakeTty(true)
     await runStart(['--backlog'])
 
-    expect(mocks.runBacklog).toHaveBeenCalledTimes(1)
-    expect(mocks.runBacklog).toHaveBeenCalledWith(true)
-    expect(mocks.runTurboWatch).not.toHaveBeenCalled()
+    expect(mocks.runTurboWatch).toHaveBeenCalledTimes(1)
+    expect(mocks.runTurboWatch).toHaveBeenCalledWith(['//#dev:backlog'], [], { env: { DSH_HOME: '/repo/.dsh' } })
   })
 
-  it('starts the backlog board headlessly without a TTY', async () => {
+  it('keeps the backlog board in turbo watch without a TTY', async () => {
     fakeTty(false)
     await runStart(['--backlog'])
 
-    expect(mocks.runBacklog).toHaveBeenCalledWith(false)
-    expect(mocks.runTurboWatch).not.toHaveBeenCalled()
+    expect(mocks.runTurboWatch).toHaveBeenCalledTimes(1)
+    expect(mocks.runTurboWatch).toHaveBeenCalledWith(['//#dev:backlog'], [], { env: { DSH_HOME: '/repo/.dsh' } })
   })
 
-  it('starts backlog in the background when combined with docs on a TTY', async () => {
+  it('shares one watch between backlog and docs on a TTY', async () => {
     fakeTty(true)
     await runStart(['--backlog', '--docs'])
 
-    expect(mocks.startBacklogInBackground).toHaveBeenCalledWith(true)
-    expect(mocks.runBacklog).not.toHaveBeenCalled()
-    expect(mocks.runTurboWatch).toHaveBeenCalledWith(['dev'], ['./docs'], expect.anything())
+    expect(mocks.runTurboWatch).toHaveBeenCalledTimes(1)
+    expect(mocks.runTurboWatch).toHaveBeenCalledWith(['//#dev:backlog', 'dev'], ['./docs'], expect.anything())
   })
 
-  it('runs docs directly and backlog in the background without a TTY', async () => {
+  it('keeps backlog in turbo watch while docs falls back outside Turbo without a TTY', async () => {
     fakeTty(false)
     await runStart(['--backlog', '--docs'])
 
-    expect(mocks.startBacklogInBackground).toHaveBeenCalledWith(false)
-    expect(mocks.runBacklog).not.toHaveBeenCalled()
+    expect(mocks.runTurboWatch).toHaveBeenCalledTimes(1)
+    expect(mocks.runTurboWatch).toHaveBeenCalledWith(['//#dev:backlog'], [], expect.anything())
     expect(mocks.runDocsDev).toHaveBeenCalledTimes(1)
+  })
+
+  it('adds backlog to the same watch as web and plugins', async () => {
+    fakeTty(true)
+    mocks.askPlugins.mockResolvedValue([pluginFilter])
+    await runStart(['--web', '--backlog', '--plugin'])
+
+    expect(mocks.runTurboWatch).toHaveBeenCalledTimes(1)
+    expect(mocks.runTurboWatch).toHaveBeenCalledWith(
+      ['//#dev:web', '//#dev:backlog', 'dev'],
+      [pluginFilter],
+      expect.anything(),
+    )
   })
 })

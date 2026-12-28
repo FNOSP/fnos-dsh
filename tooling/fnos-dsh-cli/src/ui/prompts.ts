@@ -116,7 +116,7 @@ export async function askStartSelection(): Promise<StartSelection[] | undefined>
       { value: 'plugins', label: 'Harness 插件', hint: '通过 Turbo watch 编译插件及其共享包依赖' },
       { value: 'docs', label: '项目文档', hint: '启动 VitePress 文档开发服务' },
       { value: 'web', label: 'DSH Web', hint: '以仓库根 .dsh 作为 DSH_HOME 启动 DSH Web（端口 8070），与其他目标共用同一个 Turbo TUI' },
-      { value: 'backlog', label: 'Backlog 看板', hint: '启动 backlog 看板（browser 模式，默认 127.0.0.1:6420），会独立占用终端，需单独启动' },
+      { value: 'backlog', label: 'Backlog 看板', hint: '启动 backlog 看板（browser 模式，127.0.0.1:6420），与其他目标共用同一个 Turbo TUI' },
     ],
   })
   if (isCancel(result)) {

@@ -21,6 +21,10 @@
       "persistent": true,
       "passThroughEnv": ["DSH_HOME"]
     },
+    "//#dev:backlog": {
+      "cache": false,
+      "persistent": true
+    },
     "typecheck": {
       "dependsOn": ["^typecheck"],
       "outputs": []

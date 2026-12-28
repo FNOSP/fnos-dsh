@@ -3,15 +3,16 @@ import { join } from 'node:path'
 import { dshHomeDirectory, repositoryRoot } from '../config/paths.js'
 import { runCommand } from './process.js'
 
-/**
- * Task name of the repository-root row that runs the local DSH Web inside
- * Turbo, so it shares one TUI with the plugin and docs dev tasks.
- *
- * A root task (`//#`) is the right home: DSH Web belongs to no workspace
- * package, so it cannot be an ordinary package task, and starting it as a
- * second foreground process outside Turbo would cost the terminal UI.
- */
+/** 在 Turbo 内启动本地 DSH Web 的仓库根任务，与插件、文档任务共用 TUI。 */
 export const DEV_WEB_TASK = '//#dev:web'
+
+/**
+ * 在 Turbo 内启动 Backlog 看板的仓库根任务。
+ *
+ * TUI 独占键盘，因此任务始终非交互、不自动开浏览器；固定端口由任务自己校验，
+ * 生命周期交给 Turbo 管理。
+ */
+export const DEV_BACKLOG_TASK = '//#dev:backlog'
 
 function turboBinary(): string | undefined {
   const binary = join(repositoryRoot, 'node_modules', '.bin', 'turbo')
@@ -74,7 +75,11 @@ export type TurboWatchOptions = {
   env?: NodeJS.ProcessEnv
 }
 
+// `forwardSignals` 确保 CLI 只收到自身的 SIGINT 时也会关闭整个 watch 并等待任务退出。
 export async function runTurboWatch(tasks: string[], filters: string[], options: TurboWatchOptions = {}): Promise<void> {
   const [command, args] = turboCommand('watch', tasks, filters)
-  await runCommand(command, args, repositoryRoot, options.env === undefined ? {} : { env: options.env })
+  await runCommand(command, args, repositoryRoot, {
+    ...(options.env === undefined ? {} : { env: options.env }),
+    forwardSignals: true,
+  })
 }

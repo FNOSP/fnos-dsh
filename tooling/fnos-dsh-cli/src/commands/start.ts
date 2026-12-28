@@ -3,9 +3,8 @@ import { program } from '../program.js'
 import { addBooleanArgs, addOptionalValueArg } from '../core/command-args.js'
 import { optionValue } from '../core/args.js'
 import { ensureLocalProfilePlugins } from '../core/local-profile.js'
-import { DEV_WEB_TASK, devEnvironment, runTurboWatch } from '../core/turbo.js'
+import { DEV_BACKLOG_TASK, DEV_WEB_TASK, devEnvironment, runTurboWatch } from '../core/turbo.js'
 import { runDocsDev } from './docs.js'
-import { runBacklog, startBacklogInBackground } from './backlog.js'
 import { findPluginTarget } from '../config/targets.js'
 import { askPlugins, askStartSelection, type StartSelection } from '../ui/prompts.js'
 
@@ -44,40 +43,20 @@ export async function runStart(args: string[]): Promise<void> {
   //     docs is spawned directly instead of failing the whole command.
   const hasTui = process.stdin.isTTY === true && process.stdout.isTTY === true
 
-  // backlog 看板不是 workspace 内的 Turbo 任务（数据目录在另一个 git 分支上）。
-  // 单独选时它前台独占终端；与 docs / DSH Web / 插件同时选时改为后台运行，
-  // 让 Turbo 的 TUI 继续占用前台，二者互不抢 stdin/stdout。
-  if (wantsBacklog) {
-    const others = [
-      ...(wantsDocs ? ['项目文档'] : []),
-      ...(wantsWeb ? ['DSH Web'] : []),
-      ...(selection.includes('plugins') ? ['Harness 插件'] : []),
-    ]
-    if (others.length === 0) {
-      await runBacklog(hasTui)
-      return
-    }
-    startBacklogInBackground(hasTui)
-  }
-
   const pluginFilters = selection.includes('plugins') ? await pluginFiltersFromArgs(args) : []
 
-  // `start` schedules every target into ONE `turbo watch`, so the plugin, docs
-  // and DSH Web rows share the same TUI. Two `persistent` tasks may run
-  // together under a single watch, which is why DSH Web is a Turbo task rather
-  // than a second foreground process: a process started outside Turbo would
-  // take the terminal away from the TUI.
+  // 插件、文档、DSH Web、Backlog 看板都进入同一次 `turbo watch`，共用同一个 TUI；
+  // 看板也是由 Turbo 管理的常驻任务，不再是 Turbo 之外的前台或后台进程。
   //
-  // Docs stays a filter on the bare `dev` task rather than an explicit
-  // `pkg#task` name: naming a task explicitly re-adds that package to the
-  // scope, and the bare `dev` then matches it a second time, which would start
-  // VitePress twice.
+  // 文档仍作为裸 `dev` 的 filter，而不是显式的 `包#任务`：后者会把该包重新
+  // 拉进范围，裸 `dev` 随即再匹配一次，VitePress 会被启动两遍。
   const watchFilters = [
     ...(wantsDocs && hasTui ? ['./docs'] : []),
     ...pluginFilters,
   ]
   const turboTasks = [
     ...(wantsWeb ? [DEV_WEB_TASK] : []),
+    ...(wantsBacklog ? [DEV_BACKLOG_TASK] : []),
     ...(watchFilters.length > 0 ? ['dev'] : []),
   ]
 
@@ -107,11 +86,11 @@ async function pluginFiltersFromArgs(args: string[]): Promise<string[]> {
 
 program
   .command('start')
-  .description('Start plugin watch, the documentation dev server, and/or DSH Web')
+  .description('Start plugin watch, the documentation dev server, DSH Web, and/or the Backlog board')
   .option('--plugin [plugin]', 'watch one plugin, or prompt for plugins')
   .option('--docs', 'start the documentation dev server')
   .option('--web', 'start DSH Web with this repository as DSH_HOME')
-  .option('--backlog', 'start the backlog board (browser mode)')
+  .option('--backlog', 'start the Backlog board (127.0.0.1:6420) inside the Turbo TUI')
   .action(async (options: OptionValues) => {
     const args: string[] = []
     addOptionalValueArg(args, options, 'plugin')

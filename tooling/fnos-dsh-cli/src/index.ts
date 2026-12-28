@@ -1,6 +1,7 @@
 import { CommanderError } from 'commander'
 import { normalizeArgs } from './core/args.js'
 import { program } from './program.js'
+import './commands/backlog.js'
 import './commands/build.js'
 import './commands/build-gateway.js'
 import './commands/check.js'

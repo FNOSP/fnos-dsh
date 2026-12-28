@@ -19,5 +19,6 @@ export function runDocsBuild(): Promise<void> {
  * whole command with "Cannot run interactive task without Terminal UI".
  */
 export function runDocsDev(): Promise<void> {
-  return runCommand('pnpm', ['exec', 'vitepress', 'dev'], docsRoot)
+  // 无 TTY 时与 Turbo watch 并行运行；转发中断信号，避免 start 退出后把文档服务留成孤儿。
+  return runCommand('pnpm', ['exec', 'vitepress', 'dev'], docsRoot, { forwardSignals: true })
 }

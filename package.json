@@ -21,7 +21,8 @@
     "publish": "pnpm exec fnos-dsh-cli publish",
     "release:notes": "pnpm exec fnos-dsh-cli release:notes",
     "prepare": "lefthook install",
-    "dev:web": "pnpm exec dsh web --no-open --port 8070"
+    "dev:web": "pnpm exec dsh web --no-open --port 8070",
+    "dev:backlog": "pnpm exec fnos-dsh-cli backlog:board"
   },
   "dependencies": {
     "@gsap/react": "catalog:",
