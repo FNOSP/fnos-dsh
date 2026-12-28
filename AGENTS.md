@@ -3,7 +3,7 @@
 ## 文件定位
 
 本文件只维护仓库级工作入口、文档导航、硬性约束和命令速查。
-任务与迭代以 **backlog** 为单一事实源；面向用户的说明维护在 `docs/` 文档站。
+任务、里程碑与决策以 **backlog** 为单一事实源；SDD 规格（需求、计划、测试用例/验收证据及追踪编号）按 SDD + backlog 模式维护在 `backlog/docs/`；主仓 `docs/` 仅保留面向公开用户的 VitePress 教程。
 
 ## 项目概览
 
@@ -15,12 +15,12 @@
 
 项目分为两个仓库：
 
-- **主仓库（本仓库）**：应用、插件、网关和构建发布工具。`docs/` 只保留面向公共用户的教程。
-- **backlog 私有仓库**：`backlog/` 目录（数据托管在 `gitee:tnnevol/backlog-todo` 的 `fnos-dsh` 分支），承载任务、迭代记录和全部内部文档（需求、计划、测试、验收、章程、开发、构建等）。
+- **主仓库（本仓库）**：应用、插件、网关和构建发布工具。`docs/` 只保留面向公共用户的 VitePress 教程。
+- **backlog 私有仓库**：`backlog/` 目录（数据托管在 `gitee:tnnevol/backlog-todo` 的 `fnos-dsh` 分支），承载任务、里程碑、决策与全部内部 SDD 文档（需求、计划、测试、验收、开发、构建发布等），由 backlog CLI、看板与静态导出提供内部查阅入口。
 
-## 任务与工作流（以 backlog 为单一事实源）
+## 任务与工作流（SDD + backlog，以 backlog 为单一事实源）
 
-**不再使用 SDD 的需求/计划登记**。所有任务在 backlog 中管理和追踪：
+**保留 SDD 规格驱动维护**（需求、计划、测试用例/验收证据及追踪编号），内部文档统一存放在 `backlog/docs/`；用 backlog CLI/看板/静态导出替代 VitePress 作为内部查阅入口（见 `backlog decision view decision-010`）。任务、里程碑、决策在 backlog 中管理并引用对应文档：
 
 | 动作 | 命令 |
 | --- | --- |
@@ -31,6 +31,7 @@
 | 对齐问题 | `backlog task ask` / `backlog task answer` |
 | 验收与收尾 | `--check-ac` 后 `--final-summary`，再 `-s Done` |
 | 检索内部文档 | `backlog doc list`、任务用 `--doc` 关联 |
+| 校验 SDD 文档 | `pnpm run check -- --sdd`（检查规格、元信息、编号唯一性与内部链接） |
 | 同步数据 | `git -C backlog add -A && git -C backlog commit -m "..." && git -C backlog push` |
 
 完整工作规范见 `backlog agent-instructions`（`overview` / `task-creation` / `task-execution` / `task-finalization` / `records`）。
@@ -38,15 +39,16 @@
 ## 文档
 
 - `docs/`：面向公共用户的教程——项目介绍（`index.md`）、FPK 应用介绍（`docs/apps/`）、各插件介绍（`docs/plugins/`），由 VitePress 构建并公开。
-- `backlog/docs/`：内部文档，不公开。含需求、计划、测试、验收、章程、开发、构建、指南等；如需在文档中引用内部规范，请到 `backlog/docs/` 下查看。
+- `backlog/docs/`：内部 SDD 文档，不公开。含需求、计划、测试、验收、开发、构建发布、指南、插件说明、提示词及 5 篇 SDD 规范（`开发/sdd-workflow.md`、`开发/requirements-spec.md`、`开发/plans-spec.md`、`开发/tests-spec.md`、`开发/sdd-transition-report.md`）；内部互链使用相对 `.md` 路径，由 `check --sdd` 校验，不写 VitePress 根路径。
 - 应用和插件面向用户的说明只维护 `docs/apps/`、`docs/plugins/`，不把 `README.md` 作为现行说明入口。
 
 ## 必须遵守的约束
 
 - 本地通过不等于 fnOS 验收完成；涉及 NAS 的功能必须在 backlog 任务中记录真实环境证据。
-- 新增目录或文件前必须遵循目录结构约定（内部规范见 `backlog/docs/charter/directory-structure.md`），不得在根目录或模块内随意堆积。
+- 新增目录或文件前必须遵循目录结构约定（内部规范见 `backlog/docs/开发/directory-structure.md`），不得在根目录或模块内随意堆积。
 - 临时脚本统一写在 `tmp/`（git 忽略）；禁止写到项目根目录或自行新建临时目录。
 - 受版本管理的文件不得写入开发者本机绝对路径；使用相对路径、包名别名或运行时解析。
+- 新增或修改 SDD 文档时按需求编号（`FNOS-###`）、计划编号（`PLAN-FNOS-###`）和测试用例追踪，不回改已完成的历史文档；内部链接使用相对 `.md` 路径并通过 `pnpm run check -- --sdd`。
 - 文档不写「当前机器」「本机」这类无法确认指代的说法；说明执行环境时写成确定对象（如 DSH Desktop、真实 fnOS NAS）。
 - DSH Desktop 测试使用上游源码检出 `fork-pj/deepseek-harness` 的开发态 Desktop（检出位置由 `DSH_DESKTOP_APP_DIR` 指定），不使用系统安装的发行版壳；profile 仍指向项目 `.dsh/profiles/desktop`。
 - `manifest` 使用 INI 格式，不改成 JSON。
