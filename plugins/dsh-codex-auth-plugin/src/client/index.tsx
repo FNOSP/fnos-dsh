@@ -49,13 +49,13 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 
 export const name = 'dsh-codex-auth-plugin-client'
 // `remote` only exposes the namespaces whose services this fiber declares, and
-// its proxy throws `cannot get property "remote.<ns>" without inject` on any
+// its proxy throws `cannot get property "remote:<ns>" without inject` on any
 // other access. The model-discovery bridge below reads `remote.llm`, so it must
-// be listed here next to the `remote.session` catalog it is bridged onto;
+// be listed here (`remote:llm`) next to the `remote:session` catalog it is bridged onto;
 // otherwise the whole client fiber fails and every registration it owns — most
 // visibly the `plugins.bundle.config` detail-page section — silently disappears.
 // Same shape as the in-box consumer, `dsh-client-ui-settings-models`.
-export const inject = ['slots', 'locale', 'connection', 'remote', 'remote.llm', 'remote.models', 'remote.session', 'timer']
+export const inject = ['slots', 'locale', 'connection', 'remote', 'remote:llm', 'remote:models', 'remote:session', 'std:timer']
 
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => installSemiDshTheme(), 'dsh-codex-auth-plugin: Semi DSH theme')
@@ -75,7 +75,7 @@ export function apply(ctx: ClientContext): void {
     () => installCodexModelDiscoveryBridge(remote),
     'dsh-codex-auth-plugin: shared Codex model discovery',
   )
-  const timer = ctx.get('timer') as CodexUsageStatusInjected['timer']
+  const timer = ctx.get('std:timer') as CodexUsageStatusInjected['timer']
   /**
    * 配置入口挂在插件管理页的组合包详情页。
    *

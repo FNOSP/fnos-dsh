@@ -60,7 +60,7 @@ export const name = 'dsh-zcode-plugin-client'
  * 路由，运行时不读 `remote.*`；这些命名空间仍按既有约定声明，避免不同装配下
  * Remote 代理的可见性差异。
  */
-export const inject = ['slots', 'locale', 'connection', 'remote', 'remote.llm', 'remote.session', 'timer']
+export const inject = ['slots', 'locale', 'connection', 'remote', 'remote:llm', 'remote:session', 'std:timer']
 
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => installSemiDshTheme(), 'dsh-zcode-plugin: Semi DSH theme')
@@ -74,7 +74,7 @@ export function apply(ctx: ClientContext): void {
     'dsh-zcode-plugin: locale dictionaries',
   )
   const t = ctx.locale.bind(ZCODE_LOCALE_NAMESPACE) as ZCodeTranslate
-  const timer = ctx.get('timer') as TimerService
+  const timer = ctx.get('std:timer') as TimerService
   // 详情页与输入区胶囊是两个独立座位，共享同一个偏好 store：设置保存后胶囊
   // 能立即看到新的显隐策略，无需等待轮询或刷新页面。
   const preferences = createPreferencesStore()

@@ -22,6 +22,10 @@ function context(options: {
       })),
     }],
     ['workspaceFiles', {
+      scopeOf: vi.fn(async () => ({
+        sessionId: 'session-1',
+        roots: [{ rootDir: options.cwd ?? '/vol1/project' }],
+      })),
       stat: vi.fn(async () => ({ absolutePath })),
     }],
     ['fs', {
@@ -44,6 +48,24 @@ describe('fnOS presented path resolver', () => {
   it('rejects a coordinate that does not point to a presented file', async () => {
     await expect(resolvePresentedPath(context({ target: { type: 'turn/start' } }) as never, {
       sessionId: 'session-1', seq: 110, index: 0,
+    }, new AbortController().signal)).rejects.toMatchObject({ code: 'not-found' })
+  })
+
+  it('passes the resolved Session scope and absolute path to workspaceFiles.stat', async () => {
+    const ctx = context()
+    const expectedSignal = new AbortController().signal
+    await resolvePresentedPath(ctx as never, {
+      sessionId: 'session-1', seq: 110, index: 0,
+    }, expectedSignal)
+    const scope = await ctx.get('workspaceFiles').scopeOf.mock.results[0].value
+    expect(ctx.get('workspaceFiles').stat).toHaveBeenCalledWith(scope, { path: '/vol1/project/report.md' }, expectedSignal)
+  })
+
+  it('rejects a Session without an authorized workspace scope', async () => {
+    const ctx = context()
+    ctx.get('workspaceFiles').scopeOf.mockResolvedValue(undefined)
+    await expect(resolvePresentedPath(ctx as never, {
+      sessionId: 'missing-session', seq: 110, index: 0,
     }, new AbortController().signal)).rejects.toMatchObject({ code: 'not-found' })
   })
 

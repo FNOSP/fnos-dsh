@@ -1,6 +1,7 @@
 /** Resolve DSH presented-file coordinates into a verified Host path for fnOS. */
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { posix } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type { FnosPresentedPathResolveRequest, FnosPresentedPathResolveResponse } from '../contracts/presented-open-contract.ts'
 import { FNOS_PRESENTED_PATH_RESOLVE_PATH } from '../contracts/presented-open-contract.ts'
@@ -15,8 +16,14 @@ type SessionQueryLike = {
   }>
 }
 
+type WorkspaceFileScopeLike = {
+  readonly sessionId: string
+  readonly roots: readonly { readonly rootDir: string }[]
+}
+
 type WorkspaceFilesLike = {
-  stat: (request: { sessionId: string, workspaceRoot: string }, path: string, signal: AbortSignal) => Promise<{ absolutePath: string }>
+  scopeOf: (sessionId: string, signal?: AbortSignal) => Promise<WorkspaceFileScopeLike | undefined>
+  stat: (scope: WorkspaceFileScopeLike, location: { path: string }, signal: AbortSignal) => Promise<{ absolutePath: string }>
 }
 
 type FsLike = {
@@ -106,10 +113,14 @@ export async function resolvePresentedPath(ctx: Context, request: FnosPresentedP
   const relativePath = presentedPathOf(window.target, request.index)
   if (relativePath === undefined) throw Object.assign(new Error('Presented file not found in this Session result.'), { code: 'not-found' })
 
-  const workspaceRoot = typeof window.session.cwd === 'string' && window.session.cwd.length > 0
-    ? window.session.cwd
-    : sandboxPolicy.workspaceRoot
-  const { absolutePath } = await workspaceFiles.stat({ sessionId: request.sessionId, workspaceRoot }, relativePath, signal)
+  // rc.1 的 workspaceFiles 需要显式的 Session 授权域与绝对路径（见显式 location 升级指南）。
+  const scope = await workspaceFiles.scopeOf(request.sessionId, signal)
+  if (scope === undefined) throw Object.assign(new Error('Session not found for this presented file.'), { code: 'not-found' })
+  const workspaceRoot = scope.roots[0]?.rootDir
+    ?? (typeof window.session.cwd === 'string' && window.session.cwd.length > 0
+      ? window.session.cwd
+      : sandboxPolicy.workspaceRoot)
+  const { absolutePath } = await workspaceFiles.stat(scope, { path: posix.resolve(workspaceRoot, relativePath) }, signal)
   const mapped = fs.processPathFromHostPath(absolutePath)
   if (mapped === undefined || fs.processPath(await fs.resolve(mapped, { signal })) !== absolutePath) {
     throw Object.assign(new Error('Presented file has no verified Host path.'), { code: 'unverified' })

@@ -19,7 +19,7 @@
 | --- | --- |
 | 应用版本 | `11.0.10` |
 | 运行依赖 | `nodejs_v24` |
-| DSH 基线 | `0.3.0-rc.5` |
+| DSH 基线 | `0.4.0-rc.1` |
 | 入口形态 | iframe / `/app/fn-deepseek-harness` |
 | 分发 | [GitHub Releases](https://github.com/FNOSP/fnos-dsh/releases) |
 

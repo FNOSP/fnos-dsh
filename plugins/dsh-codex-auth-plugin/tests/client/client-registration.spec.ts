@@ -17,7 +17,7 @@ describe('dsh-codex-auth-plugin client registration', () => {
     expect(client).not.toContain("settings.plugin.item")
     expect(client).not.toContain("installCodexModelEditorPresentation")
     expect(client).toContain("installSemiDshTheme(), 'dsh-codex-auth-plugin: Semi DSH theme'")
-    expect(client).toContain("'connection', 'remote', 'remote.llm', 'remote.models', 'remote.session', 'timer'")
+    expect(client).toContain("'connection', 'remote', 'remote:llm', 'remote:models', 'remote:session', 'std:timer'")
     expect(client).toContain('const remote = ctx.remote as unknown')
     expect(client).toContain('installCodexModelDiscoveryBridge')
     expect(client).not.toContain('settingsScope')
@@ -142,20 +142,22 @@ describe('dsh-codex-auth-plugin client registration', () => {
       'client/services/model-catalog.ts',
     ].map(path => readFile(new URL(`../../src/${path}`, import.meta.url), 'utf8')))
 
+    // rc.1 起关联服务键用冒号（`remote:llm`），属性读取仍是 `remote.llm`。
     const declared = new Set((client.match(/export const inject = \[(.*?)\]/su)?.[1] ?? '')
       .split(',')
       .map(part => part.trim().replace(/^'|'$/gu, ''))
-      .filter(part => part.startsWith('remote.')))
+      .filter(part => part.startsWith('remote:'))
+      .map(part => part.replace(/^remote:/u, 'remote.')))
 
     // Only namespace reads that reach the live proxy matter; the property after
     // the namespace (`remote.llm.discoverModels`) is not itself injected.
     const accessed = new Set(
       [client, ...sources]
-        .flatMap(source => source.match(/\bremote\??\.[a-z][A-Za-z]*/gu) ?? [])
-        .map(match => match.replace(/\??/u, '')),
+        .flatMap(source => source.match(/\bremote(?:\??\.|:)[a-z][A-Za-z]*/gu) ?? [])
+        .map(match => match.replace(/\??\./u, '.').replace(/^remote:/u, 'remote.')),
     )
 
-    expect([...accessed].sort()).toEqual([...declared].filter(ns => ns !== 'remote').sort())
-    for (const namespace of accessed) expect(client).toContain(`'${namespace}'`)
+    expect([...accessed].sort()).toEqual([...declared].sort())
+    for (const namespace of accessed) expect(client).toContain(`'${namespace.replace(/^remote\./u, 'remote:')}'`)
   })
 })

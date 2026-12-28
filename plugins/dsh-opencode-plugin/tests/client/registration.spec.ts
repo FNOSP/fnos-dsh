@@ -79,7 +79,7 @@ describe('座位注册契约', () => {
     const client = await readSource('client/index.tsx')
     const declaration = client.match(/export const inject = \[(.*?)\]/su)?.[1] ?? ''
     const services = [...declaration.matchAll(/'([^']+)'/gu)].map(match => match[1])
-    expect(services).toEqual(['slots', 'locale', 'connection', 'remote', 'remote.llm', 'remote.session', 'timer'])
+    expect(services).toEqual(['slots', 'locale', 'connection', 'remote', 'remote:llm', 'remote:session', 'std:timer'])
   })
 
   it('locale 命名空间在类型层完成合并', async () => {
