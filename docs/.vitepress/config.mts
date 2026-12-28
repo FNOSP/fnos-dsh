@@ -139,14 +139,11 @@ const guideSidebar = [
   }
 ]
 
-const appSidebar = [
+const appAndPluginSidebar = [
   {
     text: '应用',
     items: appItems
-  }
-]
-
-const pluginSidebar = [
+  },
   {
     text: '插件',
     items: pluginItems
@@ -198,20 +195,15 @@ export default defineConfig({
         activeMatch: '^/guide/'
       },
       {
-        text: '应用',
+        text: '应用与插件',
         link: '/apps/fn-deepseek-harness',
-        activeMatch: '^/apps/'
-      },
-      {
-        text: '插件',
-        link: '/plugins/',
-        activeMatch: '^/plugins/'
+        activeMatch: '^/(apps|plugins)/'
       }
     ],
     sidebar: {
       '/guide/': guideSidebar,
-      '/apps/': appSidebar,
-      '/plugins/': pluginSidebar
+      '/apps/': appAndPluginSidebar,
+      '/plugins/': appAndPluginSidebar
     },
     outline: {
       level: [2, 3],

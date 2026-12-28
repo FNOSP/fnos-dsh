@@ -14,10 +14,6 @@ dsh plugin --profile web add @tnnevol/dsh-fnos@11.1.0
 
 ## 在 fnOS 中使用
 
-![从 fnOS 应用入口打开的 DSH](</images/plugins/dsh-fnos/hosted-in-fnos.jpg>)
-
-![fnOS 上的 dsh-fnos 插件详情页](</images/plugins/dsh-fnos/plugin-detail.jpg>)
-
 从 fnOS 应用入口打开 DSH 时，可使用完整的 fnOS 文件与窗口能力；直接访问 DSH Web 端口时仍可使用主题、授权目录查看、刷新/重启与会话菜单，仅依赖 fnOS 宿主窗口的入口（如「在应用中打开」）不可用。
 
 ```mermaid
@@ -39,12 +35,6 @@ flowchart TD
 目录选择器的侧栏分组为「我的文件 / 团队文件 / 他人共享 / 外接存储 / 远程挂载 / 我的收藏」。团队文件只在当前 fnOS 用户具有访问权限时可用。可以在插件详情页取消自己授予的目录权限；应用提供的共享目录仅供查看。
 
 在 fnOS 中点击对话、工具结果或生成文件里的路径，可交由系统文件管理器打开。会话日志菜单支持下载到当前电脑，或导出到已授权的 NAS 目录。**导出到 NAS 在所有 DSH Web 环境都会显示**，实际写入仍需该路径已在 fnOS 中授权。
-
-![fnOS 授权目录管理](</images/plugins/dsh-fnos/authorized-directories.jpg>)
-
-![fnOS 会话头部文件入口](</images/plugins/dsh-fnos/header-file-entry.jpg>)
-
-![fnOS 会话日志导出菜单](</images/plugins/dsh-fnos/session-log-export.png>)
 
 ## 快捷键
 
@@ -84,8 +74,6 @@ DSH 页面刷新与 DSH Web 重启在侧栏底部「飞牛 OS」下拉菜单里�
 | Web 参数 | DSH Web 的监听地址、端口、可信访问地址、对外访问地址与 TLS |
 | 运行 | DSH Web 端口与进程号、资源曲线、进程列表 |
 | 日志 | 应用运行日志，可按级别、关键词与条数筛选，底部有「自动刷新」开关 |
-
-![飞牛设置「运行」页](</images/plugins/dsh-fnos/runtime-status.jpg>)
 
 ### 统一网关
 
