@@ -259,8 +259,8 @@ async function validateDshReleaseInputs(app: FpkApp): Promise<void> {
     throw new Error('cmd/main must not duplicate the gateway terminal SHELL/locale adaptation')
   }
   // fnOS exposes no root-free way for a normal caller to become the application
-  // user: `runuser` refuses non-root, `su` demands a password, and the SDD
-  // forbids setuid/ungoverned sudo. A public `dsh` entry point therefore cannot
+  // user: `runuser` refuses non-root, `su` demands a password, and the app
+  // never allows setuid/ungoverned sudo. A public `dsh` entry point therefore cannot
   // keep the fixed application identity it promises, so the app ships none.
   if (callback.includes('CLI_WRAPPER=') || callback.includes('setup_cli_wrapper')) {
     throw new Error('install_callback must not create the dsh CLI wrapper; the app does not expose a public dsh command')

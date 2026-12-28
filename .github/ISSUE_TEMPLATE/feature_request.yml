@@ -38,8 +38,8 @@ body:
   - type: input
     id: requirement-id
     attributes:
-      label: 需求编号（选填）
-      description: 维护者或熟悉仓库规划的用户可填写对应的 SDD 需求编号（如 FNOS-007）；不确定时请留空
+      label: backlog 任务编号（选填）
+      description: 维护者或熟悉仓库规划的用户可填写对应的 backlog 任务编号（如 TASK-001）；不确定时请留空
       placeholder: 例：FNOS-007
     validations:
       required: false
