@@ -127,8 +127,8 @@ describe('version 转发器（直接调用 bumpp CLI）', () => {
     await expect(runVersion(['--yes'])).rejects.toThrow(/deepseek-ai\/dsh/u)
   })
 
-  it('major --baseline 在 spawn bumpp 前改写 catalog', async () => {
-    await runVersion(['major', '--baseline', '0.2.2-rc.1', '--yes'])
+  it('minor --baseline 在 spawn bumpp 前改写 catalog（基线升级）', async () => {
+    await runVersion(['minor', '--baseline', '0.2.2-rc.1', '--yes'])
 
     const yamlWrite = mocks.writeFile.mock.calls.find(call => String(call[0]).endsWith('pnpm-workspace.yaml'))
     const written = String(yamlWrite?.[1])
@@ -136,13 +136,15 @@ describe('version 转发器（直接调用 bumpp CLI）', () => {
     // 三处承载处必须同时改写，只改默认 catalog 就是 FNOS-057 修掉的那个缺陷。
     expect(written).toContain("'@deepseek-ai/dsh-agent': 0.2.2-rc.1")
     expect(written).toContain("'@deepseek-ai/dsh-agent@0.2.2-rc.1'")
-    expect(mocks.spawnSync).toHaveBeenLastCalledWith('node', [expect.any(String), 'major', '-y'], expect.anything())
+    expect(mocks.spawnSync).toHaveBeenLastCalledWith('node', [expect.any(String), 'minor', '-y'], expect.anything())
   })
 
-  it('--baseline 搭配非 major 档位或与当前基线相同时被拒绝', async () => {
-    await expect(runVersion(['patch', '--baseline', '0.2.2-rc.1', '--yes'])).rejects.toThrow(/major/u)
-    await expect(runVersion(['minor', '--baseline', '0.2.2-rc.1', '--yes'])).rejects.toThrow(/major/u)
-    await expect(runVersion(['major', '--baseline', '0.2.1-rc.2', '--yes'])).rejects.toThrow(/相同/u)
+  it('--baseline 搭配非 minor 档位或与当前基线相同时被拒绝', async () => {
+    await expect(runVersion(['patch', '--baseline', '0.2.2-rc.1', '--yes'])).rejects.toThrow(/minor/u)
+    await expect(runVersion(['major', '--baseline', '0.2.2-rc.1', '--yes'])).rejects.toThrow(/minor/u)
+    // 显式版本号同样不得绕过基线升级只走 minor 的规则。
+    await expect(runVersion(['5.11.0', '--baseline', '0.2.2-rc.1', '--yes'])).rejects.toThrow(/minor/u)
+    await expect(runVersion(['minor', '--baseline', '0.2.1-rc.2', '--yes'])).rejects.toThrow(/相同/u)
     await expect(runVersion(['--baseline', '--yes'])).rejects.toThrow(/--baseline/u)
   })
 })

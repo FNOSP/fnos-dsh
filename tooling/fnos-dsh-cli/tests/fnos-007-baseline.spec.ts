@@ -474,7 +474,7 @@ describe('FNOS-007 DSH baseline', () => {
 /**
  * 基线在**所有承载处**一致（FNOS-056）。
  *
- * `pnpm run version -- major --baseline` 只改写默认 catalog 的一行；命名 catalog
+ * 旧版 `pnpm run version -- major --baseline` 只改写默认 catalog 的一行；命名 catalog
  * 与 `minimumReleaseAgeExclude` 命令完全不碰，过去靠人工记忆同步。漏改的后果不是
  * 报错而是**静默错位**：顶层基线已是新版，而插件依赖仍按旧版解析、新发版还会被
  * pnpm 的发布龄期冷却挡住。这里把三处取值钉成同一个，漏改即红。

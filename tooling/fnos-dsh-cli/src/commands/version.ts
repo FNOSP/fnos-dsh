@@ -26,7 +26,7 @@ const CLEAN_VERSION_PATTERN = /^\d+\.\d+\.\d+$/u
 function assertRepositoryReleasePolicy(release: string, baseline: string | undefined): void {
   if (release === 'prompt') {
     if (baseline !== undefined) {
-      throw new Error('携带 --baseline 时必须显式传 major 档位：pnpm run version -- major --baseline <新基线>')
+      throw new Error('携带 --baseline 时必须显式传 minor 档位：pnpm run version -- minor --baseline <新基线>')
     }
     return
   }
@@ -34,12 +34,12 @@ function assertRepositoryReleasePolicy(release: string, baseline: string | undef
   if (!isExplicitVersion && release !== 'patch' && release !== 'minor' && release !== 'major') {
     throw new Error(
       `不支持版本档位 "${release}"。`
-      + '本仓库使用纯净 semver：patch（修复）/ minor（新功能且基线不变）/ major（基线变更或重大调整），'
-      + '或传完整三段式版本号（如 5.10.1）。',
+      + '本仓库使用纯净 semver：默认 patch；DSH 基线升级用 minor；major 仅在用户明确提出或确认时使用，'
+      + '或传完整三段式版本号（如 11.0.10）。',
     )
   }
-  if (baseline !== undefined && release !== 'major' && !isExplicitVersion) {
-    throw new Error(`基线变更必须走 major 档位（当前档位 "${release}"）：请使用 pnpm run version -- major --baseline <新基线>`)
+  if (baseline !== undefined && release !== 'minor') {
+    throw new Error(`DSH 基线升级必须走 minor 档位（当前档位 "${release}"）：请使用 pnpm run version -- minor --baseline <新基线>`)
   }
 }
 
@@ -168,7 +168,7 @@ async function writeDshBaselineToCatalog(
  * 通过 inherit stdio 完整保留。
  *
  * 转发层只做 bumpp 不知道的三件事：
- * 1. **仓库守卫**：档位语义、`--baseline` 仅与 major 搭配、插件同号核对、
+ * 1. **仓库守卫**：档位语义、`--baseline` 仅与 minor 搭配、插件同号核对、
  *    工作区干净（bumpp 提交用 all 模式，脏改动会被卷进 release 提交）；
  * 2. **参数翻译**：`--yes/--no-commit/--no-tag` → bumpp 对应参数；`--baseline`
  *    在确认后改写 catalog（ bumpp 启动前完成，依赖校验看到的是旧状态）；
@@ -207,7 +207,7 @@ export async function runVersion(args: string[]): Promise<void> {
       throw new Error(`--baseline 的值 "${options.baseline}" 形态应为 MAJOR.MINOR.PATCH，可带预发布段（如 0.2.1-rc.5）`)
     }
     if (options.baseline === currentBaseline) {
-      throw new Error(`--baseline 与当前基线相同（${currentBaseline}）：基线未变时请使用 patch/minor 或纯 major`)
+      throw new Error(`--baseline 与当前基线相同（${currentBaseline}）：基线未变时请使用 patch；如需 major 须由用户明确提出或确认`)
     }
   }
 
@@ -262,7 +262,7 @@ program
   .option('--no-commit', 'only update version files')
   .option('--no-tag', 'do not create a version tag')
   .option('--no-push', 'do not push tags')
-  .option('--baseline <version>', 'switch the catalog DSH baseline; only valid with the major release')
+  .option('--baseline <version>', 'switch the catalog DSH baseline; only valid with the minor release')
   .option('--yes', 'skip the version confirmation')
   .action(async (args: string[], options: OptionValues) => {
     addNegatedArgs(args, options, [

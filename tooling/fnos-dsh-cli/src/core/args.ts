@@ -3,7 +3,7 @@ import type { VersionBumpRelease } from 'bumpp'
 export type VersionOptions = {
   release: VersionBumpRelease
   /**
-   * 目标 DSH 基线。**仅与 major 档位搭配**（基线变更 = major 发布，FNOS-028）：
+   * 目标 DSH 基线。**仅与 minor 档位搭配**（基线升级 = minor 发布）：
    * 确认后把 catalog 的 `@deepseek-ai/dsh` 改成它。版本号本身是纯净 semver，
    * 基线不进入版本号，由 FPK 产物命名与 manifest 描述承载。
    *

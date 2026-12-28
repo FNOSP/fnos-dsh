@@ -12,7 +12,7 @@ import { defineConfig } from 'bumpp'
  *   commit 以 all 模式把暂存与替换收进同一条 `chore: release v<版本>` 提交。
  * - `release: 'prompt'`：无位置参数时弹 bumpp 原生菜单（各档位预览 + custom）。
  * - `push: false`：tag 只留本地，推送由发布者手动执行。
- * - 仓库守卫（档位语义、baseline 仅 major、同号核对、工作区干净）在转发层
+ * - 仓库守卫（档位语义、baseline 仅 minor、同号核对、工作区干净）在转发层
  *   （`fnos-dsh-cli version`）完成，bumpp 拿到的已是合规参数。
  */
 export default defineConfig({
