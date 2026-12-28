@@ -2,7 +2,7 @@
 
 `@tnnevol/dsh-opencode` 把 **OpenCode Console（按量）** 与 **OpenCode Go（套餐）** 的模型接入 DSH：用 OpenCode Console 账号登录后，模型选择器出现一个 **`OpenCode Console`** 供应商，模型名用 `· console` 或 `· go` 后缀标明来源与计费口径；插件读取账号当前套餐（Go / Go Plus / Go Teams / 仅按量），**只展示属于该套餐的模型**，Go 侧模型集合与官方 `console/go#limits` 完整列表一致、顺序取该表倒序；目录叠加 Console 账号下发的增补、停用、能力与容量覆盖以及推理路由头，套餐额度也随账号实时读取。
 
-> **上游更名（2026-11-05）**：OpenCode 已取消独立的 Zen 站点，`opencode.ai/zen` 与 `opencode.ai/docs/zen` 均跳转到 [Console 模型页](https://opencode.ai/console/models)，官方文档把按量口径统一称为 **OpenCode Console（pay-as-you-go）**。插件已把内部模型 id 前缀 `zen:` 与显示后缀 `· zen` 一并改为 `console:` 与 `· console`。注意：这会让已保存的 `zen:` 隐藏模型与「推理端点」偏好失效（隐藏模型重新出现、端点重置为 `auto`）。
+> **说明**：OpenCode 已把按量口径统一称为 **OpenCode Console（pay-as-you-go）**，显示后缀为 `· console`。此前保存的 `· zen` 隐藏模型与「推理端点」偏好会失效，需要重新设置。
 
 > 该插件暂未随 fnOS 应用内置分发，请在目标 DSH 环境中按下面的命令安装。
 
@@ -41,7 +41,7 @@ flowchart TD
 
 | 供应商 | 路由 | 模型来源 | 计费与限制 |
 | --- | --- | --- | --- |
-| `OpenCode Console` | `dsh-opencode` | 按量侧来自 `https://opencode.ai/inference/v1/models` 与公开目录 `opencode` 段，套餐侧来自 `https://opencode.ai/inference/go/v1/models` 与公开目录 `opencode-go` 段；2026-12-07 实测 chat 模型按量 83 个、Go 32 个，其中 15 个同名 | **只展示当前账号套餐所属的一侧**：有 Go 订阅（Go / Go Plus / Go Teams）时只出现 `· go` 模型，仅按量的账号只出现 `· console` 模型。`· console` 按 token 计费需 Console 余额；`· go` 受套餐额度约束，OAuth 与 API Key 均可调用 |
+| `OpenCode Console` | `dsh-opencode` | 实时读取 OpenCode Console（按量）与 Go（套餐）模型目录 | **只展示当前账号套餐所属的一侧**：有 Go 订阅（Go / Go Plus / Go Teams）时只出现 `· go` 模型，仅按量的账号只出现 `· console` 模型。`· console` 按 token 计费需 Console 余额；`· go` 受套餐额度约束，OAuth 与 API Key 均可调用 |
 
 两类来源分别以自己的**实时模型清单（活 roster）**为全集；清单不可用时回退公开目录对应段，再失败时使用内置目录或保留上一份可用目录。详情页会说明当前目录来源。
 
@@ -67,7 +67,7 @@ flowchart TD
 
 Go 侧模型集合与官方 [Go limits 表](https://opencode.ai/console/go#limits)**一模一样**，顺序只取该表的**倒序**：官方表有多少模型，目录就展示多少；官方表是什么顺序，目录就按相反顺序排列。
 
-- 官方 `#limits` 表当前列 32 个 `type=chat` 模型（2026-12-07 实测）；`decision` / `embedding` 走独立端点，不进入 DSH 对话目录。
+- 只展示对话模型；`decision` / `embedding` 等非对话模型不进入 DSH 对话目录。
 - 不额外引入模型取舍或排序规则：官方表里的模型全部保留，官方表的顺序整体反转。
 - 预计请求数仍按官方页面同一套算法展示，用于说明各行额度；它不另行改写排序规则。
 - 表按套餐档位区分：Go（$10/月）、Go Plus（$40/月）、Go Teams（$20/成员/月），插件按账号实际档位取对应的 `go.monthly_usage` 那一档。
@@ -76,18 +76,17 @@ Go 侧模型集合与官方 [Go limits 表](https://opencode.ai/console/go#limit
 
 ### 后缀与计费
 
-| 显示名后缀 | 内部模型 id | 含义 | 计费口径 |
+| 显示名后缀 | 模型标识 | 含义 | 计费口径 |
 | --- | --- | --- | --- |
 | `· console` | `console:<真实 id>`（例如 `console:glm-5`） | 来自 OpenCode Console 的按量模型 | 按 token 计费，需要 Console 余额；套餐额度不适用 |
 | `· go` | `go:<真实 id>`（例如 `go:mimo-v2.6-flash`） | 来自 OpenCode Go 的套餐模型 | 受 Go / Go Plus / Go Teams 套餐额度约束 |
 
 - 后缀只用于在合并列表里区分来源与计费；**供应商始终是一个 `OpenCode`**。
-- 内部模型 id 带 `console:` / `go:` 前缀，保证同名模型在合并列表内唯一；插件在发请求前会剥掉前缀，**网关收到的仍是原始模型 id**。
 - 同名模型可能在两类来源中各有一条，按后缀分辨；目录里的显隐开关也按 `plan:id` 分别记录，可以只隐藏其中之一。
 
 ### 路由与冲突
 
-- 路由 id 使用 `dsh-opencode`，而不是 pi-ai 内置的 `opencode` / `opencode-go`。`dsh-` 前缀是为了避免与用户手工配置的同名路由冲突——此前的同名冲突曾导致**登录后模型完全不出现在选择器**，改用前缀后已消除。
+- 路由 id 使用 `dsh-opencode`，不会与手工配置的 `opencode` / `opencode-go` 冲突。
 - 如果此前已在模型设置里手工配置过 `opencode` 或 `opencode-go`，它和插件的 `dsh-opencode` 可以并存，插件不会覆盖它。
 - 若用户手工配置了同名 `dsh-opencode`，插件会给出可诊断提示且不覆盖用户配置；移除该配置后重试即可。
 
@@ -103,55 +102,13 @@ Go 侧模型集合与官方 [Go limits 表](https://opencode.ai/console/go#limit
 
 - **协议族**逐模型独立解析，模型分属 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages、Google Generative AI 四种上游协议，插件自动选择，不需要手工配置。
 
-### 协议与端点
-
-每个模型的协议族与端点**逐个模型**决定，不能按供应商或套餐一刀切：
-
-| 上游声明 | 插件读取来源 | 端点 |
-| --- | --- | --- |
-| AI SDK 包名 | 公开目录的逐模型 `provider.npm`；缺失时用 Console 的 `aisdk:<npm>` | 按协议族固定 |
-| 完整端点 | 公开目录的逐模型 `provider.api`（含 `/chat/completions`、`/responses`、`/messages`、`/google/v1beta` 等） | 由端点反推协议 |
-| 两者都缺 | 本供应商的 provider 级缺省 | 按协议族固定 |
-
-解析优先级是**本来源的逐模型声明 → 另一来源的逐模型声明（仅当本来源完全没有该模型）→ 供应商级缺省**。这条规则很重要，因为同名模型在两个来源可能是不同协议：2026-11-05 实测 `minimax-m3` 与 `qwen3.8-max` 在按量侧走 Chat Completions、在 Go 侧走 Anthropic Messages。若让另一来源覆盖本来源，DSH 会拿到 `ModelProtocolUnsupported`。
-
-端点前缀由来源与协议共同决定：
-
-| 来源 | Chat Completions | Responses | Anthropic Messages | Google Generative AI |
-| --- | --- | --- | --- | --- |
-| `· console` | `/inference/openai/v1` | `/inference/openai/v1` | `/inference/anthropic` | `/inference/google/v1beta` |
-| `· go` | `/inference/go/openai/v1` | `/inference/go/openai/v1` | `/inference/go/anthropic` | `/inference/go/google/v1beta` |
-
-这套映射在 2026-11-05 与官方 `opencode` 1.19.4 命令行逐模型核对过：当时两个来源共 110 个可对照模型，协议族与端点全部一致。
-
-### 端点策略
-
-同名模型在两类来源里都存在时（2026-12-07 实测 15 个），请求走哪一组端点由**推理端点**设置决定：
-
-| 取值 | 行为 |
-| --- | --- |
-| `auto`（默认） | 跟随账号套餐：有 Go 订阅（Go / Go Plus / Go Teams）就把共用模型统一打到 Go 端点，仅按量账号打到按量端点，**套餐未知时按 Go 端点**（与目录口径一致） |
-| `go` | 共用模型统一打 Go 端点，消耗套餐额度 |
-| `console` | 共用模型统一打按量端点，消耗 Console 余额（保持该历史取值，等价于「Console 按量端点」） |
-
-只切换**目标端点也存在**的模型：只出现在单一来源的模型（如按量侧的 `big-pickle`、Go 侧的 `beam-contributor`）保持原生端点。强行改到另一端点上游会直接返回 `Model is unavailable.`，实测确认。
-
-仅按量账号没有 Go 订阅，手选 `go` 时不会改写端点，模型仍走按量端点。
-
-同一模型在两个来源的协议不同时（如 `minimax-m3`）也不切换——端点按协议族固定，换过去就是错端点。
-
-修改设置后目录卡片展示的端点与下一次请求使用的端点会同步更新，不会留下上一次的改写结果。已订阅 OpenCode Go 的账号在 `auto` 下等价于 `go`；仅按量账号等价于 `console`；套餐无法判定时等价于 `go`——过滤、排序与端点三处口径始终一致，不会出现「列了 Go 模型却打到按量端点」。
-- **能力图标**：目录每行以「推理 / 工具 / 图片 / 文本 / 免费」五个图标表示能力；悬浮时显示气泡，逐项标记勾选或未勾选。
-- **上下文与最大输出**以文本显示在模型行内；上游未声明时使用保守默认值并说明。
-- **图片生成模型不纳入适配**，不会出现在可对话模型列表里。
-
 ### 模型列表
 
 详情页的模型目录卡片是**一个合并列表**，不再按来源分组筛选：
 
-- **固定高度、内部滚动**：只有模型列表区滚动，搜索框与刷新按钮固定在工具栏，长目录不会把整页撑高。
+- **列表可滚动**：只有模型列表区滚动，搜索框与刷新按钮固定在顶部，长目录不会把整页撑高。
 - **来源标识**：每行模型名带 `· console` 或 `· go` 后缀。
-- **整侧归属过滤**：只保留账号套餐所属的一侧（详见上文「套餐识别与归属过滤」）。Go 侧只收 `type=chat` 的模型（官方 `#limits` 表口径，2026-12-07 实测 32 条），`decision` / `embedding` 不进入对话目录；仅按量侧仍按原口径展示。模型选择器与详情页目录卡片口径一致。
+- **整侧归属过滤**：只保留账号套餐所属的一侧（详见上文「套餐识别与归属过滤」）。Go 侧只收 `type=chat` 的模型，`decision` / `embedding` 不进入对话目录；仅按量侧仍按原口径展示。模型选择器与详情页目录卡片口径一致。
 - **额度标注**：Go 侧每行显示该模型在本档套餐下的预计 5 小时请求数（官方标为 ∞ 的显示「不限量」）。账号清单未返回的停用模型，额度与价格按公开清单补齐，因此排序与启用状态无关。
 - **排序**：Go 侧模型集合与官方 `#limits` 表一致，顺序为该表的倒序；仅按量侧仍为「免费优先、上架时间降序 → 付费按单价升序」。启用/停用状态不参与排序，关闭某个模型不会改变它在列表中的位置。模型选择器与目录卡片顺序一致，刷新后不抖动。
 - **搜索**：按模型名称、标识、家族、描述或协议族过滤，结果即时更新。
@@ -226,7 +183,7 @@ Go 侧模型集合与官方 [Go limits 表](https://opencode.ai/console/go#limit
 
 正常情况下只会有其中一侧：插件已按账号套餐整侧过滤，Go 账号看到 `· go`，仅按量账号看到 `· console`；套餐暂时无法判定时按 Go 口径只列 `· go`，原因在账号卡片展示。
 
-> 后缀名已统一为 `console`：上游把按量口径改称 Console 后，插件内部的 plan 标识、模型 id 前缀与显示后缀一并改为 `console`，不再保留 zen 字样。
+> 按量口径显示为 `console`；此前使用旧后缀 `zen` 的隐藏模型偏好与推理端点设置会失效，需要重新设置。
 
 ### 登录后看不到模型
 

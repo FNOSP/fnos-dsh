@@ -5,9 +5,7 @@ description: 在 DSH 中集中检查共享 Semi Design 组件及主题状态。
 
 # DSH Semi UI 组件总览
 
-本页介绍**运行时展示插件**：安装后可在 DSH 内检查共享组件的真实交互与主题效果，与文档站的[组件预览](./semi-ui)互补。
-
-`@tnnevol/dsh-semi-ui-showcase` 是 `@tnnevol/dsh-semi-ui` 的组件总览插件。它只使用共享包公开导出的组件，不维护第二套主题样式。
+`@tnnevol/dsh-semi-ui-showcase` 是 Semi 组件的展示插件：安装后可在 DSH 内查看按钮、树、浮层等常见组件在浅色、深色与系统主题下的实际效果。
 
 ## 使用方式
 
@@ -18,12 +16,3 @@ description: 在 DSH 中集中检查共享 Semi Design 组件及主题状态。
 ![DSH Semi UI 组件展示页：左侧组件导航、右侧实渲示例与页内目录](</images/plugins/dsh-semi-ui-showcase/showcase-page.jpg>)
 
 Dropdown 页面与 Semi 官方文档保持同一组核心示例：基本菜单、嵌套菜单、弹出位置、`hover`/`focus`/`click`/`custom`/`contextMenu` 触发、菜单事件和 JSON `menu` 配置，并展示 `Title`、`Item`、`Divider`、图标、类型、禁用和激活状态。
-
-## 开发检查
-
-```bash
-pnpm --filter @tnnevol/dsh-semi-ui run build
-pnpm --filter @tnnevol/dsh-semi-ui-showcase run check
-```
-
-新增共享组件时，应先在 `packages/dsh-semi-ui` 中封装并导出，再从总览插件的公开入口使用。

@@ -107,45 +107,49 @@ const configureMarkdown = (md: MarkdownIt) => {
   wrapTablesForScroll(md)
 }
 
-const appItems = [
-  { text: 'DeepSeek Harness', link: '/apps/fn-deepseek-harness' },
-  { text: '应用适配说明', link: '/apps/adaptation' }
+const guideItems = [
+  { text: '快速开始', link: '/guide/quick-start' },
+  { text: '安装', link: '/guide/install' },
+  { text: '常用配置', link: '/guide/configure' },
+  { text: '插件使用', link: '/guide/plugins' },
+  { text: '升级与卸载', link: '/guide/upgrade-uninstall' },
+  { text: '常见问题', link: '/guide/faq' }
 ]
 
-// 三个 Semi UI 条目的性质不同，命名需能区分：
-// 「共享包」可被插件依赖，另两个分别是文档站预览页与运行时展示插件。
+const appItems = [
+  { text: 'DeepSeek Harness', link: '/apps/fn-deepseek-harness' }
+]
+
 const pluginItems = [
   { text: '插件总览', link: '/plugins/' },
-  { text: '飞牛 FPK 开发预设', link: '/plugins/dsh-fnos-fpk-preset' },
-  { text: 'dsh-fnos', link: '/plugins/dsh-fnos' },
-  { text: 'dsh-codex-auth', link: '/plugins/dsh-codex-auth' },
-  { text: 'dsh-opencode', link: '/plugins/dsh-opencode' },
-  { text: 'dsh-zcode', link: '/plugins/dsh-zcode' },
-  { text: 'dsh-failover-search', link: '/plugins/dsh-failover-search' },
-  { text: 'dsh-midscene', link: '/plugins/dsh-midscene' },
-  { text: 'DSH 0.2.1 新增能力支持结论', link: '/plugins/dsh-021-capabilities' },
-  { text: '插件市场索引', link: '/plugins/market' }
+  { text: 'fnOS 系统集成', link: '/plugins/dsh-fnos' },
+  { text: 'Codex Auth', link: '/plugins/dsh-codex-auth' },
+  { text: 'OpenCode', link: '/plugins/dsh-opencode' },
+  { text: 'ZCode', link: '/plugins/dsh-zcode' },
+  { text: 'Failover Search', link: '/plugins/dsh-failover-search' },
+  { text: 'Midscene Bridge', link: '/plugins/dsh-midscene' },
+  { text: 'Semi UI 组件总览', link: '/plugins/dsh-semi-ui-showcase' },
+  { text: '插件市场', link: '/plugins/market' }
 ]
 
-const sharedUiItems = [
-  { text: 'DSH Semi UI 共享包', link: '/plugins/dsh-semi-ui' },
-  { text: '组件预览（文档站）', link: '/plugins/semi-ui' },
-  { text: '组件总览（展示插件）', link: '/plugins/dsh-semi-ui-showcase' }
+const guideSidebar = [
+  {
+    text: '使用指南',
+    items: guideItems
+  }
 ]
 
-// `/apps/` 与 `/plugins/` 路由共用同一组条目，避免维护两份菜单。
 const appSidebar = [
   {
-    text: '应用文档',
+    text: '应用',
     items: appItems
-  },
+  }
+]
+
+const pluginSidebar = [
   {
-    text: 'Harness 插件',
+    text: '插件',
     items: pluginItems
-  },
-  {
-    text: '共享 UI',
-    items: sharedUiItems
   }
 ]
 
@@ -157,7 +161,7 @@ const DSH_LOGO = '/icons/dsh-logo.svg'
 export default defineConfig({
   lang: 'zh-CN',
   title: 'fnOS DeepSeek Harness',
-  description: '飞牛 fnOS 的 DeepSeek Harness 应用与 DSH 插件开发文档。',
+  description: '飞牛 fnOS 的 DeepSeek Harness 应用与插件使用文档。',
   base,
   vite: {
     plugins: [
@@ -172,8 +176,8 @@ export default defineConfig({
   },
   head: [['link', { rel: 'icon', href: `${base}icons/dsh-logo.svg` }]],
   cleanUrls: true,
-  // 已迁移到 backlog 的内部文档不再存在于本站；保留用户页原文，忽略其指向内部页的死链。
-  ignoreDeadLinks: true,
+  // 用户站不再收录内部开发资料；站内链接必须指向真实页面。
+  ignoreDeadLinks: false,
   lastUpdated: true,
   markdown: {
     config: configureMarkdown
@@ -189,14 +193,25 @@ export default defineConfig({
     ...( { version: packageJson.version } as { version: string } ),
     nav: [
       {
-        text: '应用文档',
+        text: '使用指南',
+        link: '/guide/quick-start',
+        activeMatch: '^/guide/'
+      },
+      {
+        text: '应用',
         link: '/apps/fn-deepseek-harness',
-        activeMatch: '^/(apps|plugins)(/|$)'
+        activeMatch: '^/apps/'
+      },
+      {
+        text: '插件',
+        link: '/plugins/',
+        activeMatch: '^/plugins/'
       }
     ],
     sidebar: {
+      '/guide/': guideSidebar,
       '/apps/': appSidebar,
-      '/plugins/': appSidebar
+      '/plugins/': pluginSidebar
     },
     outline: {
       level: [2, 3],

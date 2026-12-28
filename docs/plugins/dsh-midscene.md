@@ -169,13 +169,7 @@ npx -y @midscene/web@1 close
 | `vitest-midscene-e2e` | 用 Vitest + Midscene 写跨平台 E2E |
 | `midscenejs` | 知识与 API 参考（概念、模型与 FAMILY、四职责模型、Agent API、YAML 运行器、Midscene Test、CI 集成） |
 
-前 6 个来自官方 [midscene-skills](https://github.com/web-infra-dev/midscene-skills)（与 Midscene 官方文档「支持的平台」一一对应），`midscenejs` 来自 [tnnevol/skills](https://github.com/tnnevol/skills)。来源与版本见包内 `skills/SOURCE.md`。
-
-`midscenejs` 当前快照对齐 **Midscene v1.16.0**（skill 1.1.0），包含定位模型独立槽位（`MIDSCENE_LOCATE_MODEL_*`）、`jev` 家族与它的适用边界、Puppeteer Test Node、资源清理语义强化，以及 CI 里运行 Midscene Test 的说明。
-
-> 插件运行时依赖的 Midscene 库基线是 **1.16.5**，比这份技能快照（v1.16.0 文档源）新。差距来自上游：`tnnevol/skills` 的 `midscenejs` 尚未跟进到 1.16.5。1.16.1～1.16.5 对本插件的影响只有 `maxConcurrency` 的重命名与几项增量能力（`AUTH_MODE`、文件级 setup、环境准备超时），**不改变**四职责模型、家族推导与接入配置的任何用法，因此技能内容仍然适用。
-
-**技能内容与官方逐字节一致**：插件不改上游文件，升级时整目录覆盖即可，不存在需要重新施加的补丁。
+技能内容来自官方 [midscene-skills](https://github.com/web-infra-dev/midscene-skills) 与 [tnnevol/skills](https://github.com/tnnevol/skills) 的 `midscenejs` 参考文档。
 
 ### 模型来源：由插件注入的环境说明
 
@@ -247,7 +241,7 @@ Midscene 的三种运行方式读取**同一套模型环境变量**，接入配�
 
 ## 在真实 Chrome 中驱动（Bridge Mode）
 
-Midscene 官方支持 **Chrome 桥接模式**：本插件的验证脚本作为服务端（默认 `127.0.0.1:3766`），
+Midscene 官方支持 **Chrome 桥接模式**：本插件作为桥接服务端（默认 `127.0.0.1:3766`），
 **你 Chrome 里的 Midscene 扩展反向连接过来**，从而用自然语言控制你自己的浏览器。
 
 | 维度 | Bridge Mode | CDP 直连 |
@@ -272,25 +266,8 @@ Midscene 官方支持 **Chrome 桥接模式**：本插件的验证脚本作为�
 #    存为运行 Midscene 命令的工作目录下的 .env —— 桥接会话的脚本会从这里读
 curl -s "http://127.0.0.1:8787/v1/midscene-env" |
     python3 -c "import json,sys; print(json.load(sys.stdin)['content'])" >.env
-# 2) 运行（目标 URL 用带 token 的完整地址）
-pnpm --filter @tnnevol/dsh-midscene run test:bridge "http://127.0.0.1:8070/?token=…"
+# 2) 运行你的 Midscene 脚本或命令（目标 URL 用带 token 的完整地址）
 ```
-
-### 标签页纪律
-
-测试操作的是**你真实浏览器里的标签页**，因此脚本遵守四条纪律：
-
-- **先查后复用**：连接前先列标签页，目标站点已打开就直接绑定它，**不重复开页**（同源同路径即视为同一页——DSH Web 的 `?token=` 会随重启变化，按完整 URL 比较会让复用失效）。
-- **复用后回到确定起点**：复用的页面可能停在上次测试留下的状态，脚本会先把目标地址重走一遍再开始用例。
-- **收尾至少保留一个目标页**：便于你复核结果。
-- **只关闭本次多开的重复页**：复用来的页面不受影响（Midscene 只清理它自己新建的页）。
-
-脚本位于包内 `scripts/bridge-smoke.ts`。它会做两件事：断言首页可见、点击侧边栏进入插件列表——
-**每步都用页面内状态独立核实**，交互未生效时自动重试一次（Midscene 的单次点击可能不触发行为，
-详见测试规范的 Midscene 章节）。
-
-桥接模式复用桌面浏览器配置，因此 `viewportWidth`、`userAgent`、`cookie`、`extraHTTPHeaders`、
-`chromeArgs` 等选项会被忽略。模型配置必须放在 **Node 侧**（终端环境变量）——本仓库的 `.env` 约定正合此要求。
 
 ## 各职责使用的模型（Tabs）
 
@@ -380,7 +357,7 @@ Midscene 的各家族适配器会在请求里带上 `response_format: { type: "j
 
 为什么不改成报错：
 
-1. 该字段自 1.15.1 基线起就一直随请求发出，桥也一直在忽略——现有功能与全部验收用例都是在这个状态下通过的；
+1. 该字段一直随请求发出，桥也一直接受；
 2. 改成 400 等于把今天可用的功能推成失败；
 3. Midscene 对解析失败自带兜底：解析不过时它会把错误回灌给模型、要求修正后重试（默认重试一次）。所以结构化输出只是**提高首轮命中率**的优化项，不是功能成立的前提。
 
@@ -423,13 +400,8 @@ Midscene 1.16.5 起，四组模型变量都多了一个 `AUTH_MODE`，可选 `ap
 
 **误配时的表现**：若你照上游文档把 `MIDSCENE_MODEL_AUTH_MODE` 设成 `siwc`，Midscene 会按订阅身份去连本桥，而桥只认自己的接入密钥，请求会因鉴权不符失败。把它删掉（或设回 `api-key`）即可。
 
-## 图标来源
-
-插件图标取自 Midscene 官方站点 favicon（`https://midscenejs.com/favicon.png`，600×600 PNG，Midscene 主仓库 MIT 许可），随 npm 包分发、无外部请求。来源与取用日期登记在包内。
-
 ## 相关页面
 
 - [插件总览](/plugins/)
-- [测试用例文档规范](/charter/tests-spec)——Midscene 浏览器自动化作为 UI 走查与 E2E 用例的执行方式
-- [本地 DSH Web](/development/local-dsh-web)
+- [插件使用指南](/guide/plugins)
 - [Midscene 官方文档](https://midscenejs.com/zh/)
