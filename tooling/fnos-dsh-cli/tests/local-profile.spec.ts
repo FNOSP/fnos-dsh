@@ -64,26 +64,22 @@ describe('local profile plugins', () => {
     mocks.readFile.mockRejectedValue(new Error('ENOENT'))
   })
 
-  it('carries every repository plugin, including the fnOS one', () => {
-    /*
-      fnOS 插件原先被排除（「只在 fnOS 环境有意义」），但那让样式迭代必须走
-      FPK → NAS → 安装，十分钟起步。现在本地 profile 也带它：调用不到 fnOS
-      能力时给提示而不是让面板崩掉，界面与交互就能在本地 DSH Web 直接看。
-    */
+  it('excludes the fnOS plugin from the local profile', () => {
+    // fnOS 插件只在真实 fnOS NAS 验收；本地 Web / Desktop 测试 profile 只链接
+    // 其余六个非 fnOS 插件，不要为了样式预览把它加回来。
     expect(localProfilePlugins.map(target => target.name)).toEqual([
       '@tnnevol/dsh-codex-auth',
-      '@tnnevol/dsh-fnos',
     ])
   })
 
   it('builds the plugins and links them into the web profile', async () => {
     await ensureLocalProfilePlugins()
 
-    expect(mocks.runTurbo).toHaveBeenCalledWith(['build'], ['@tnnevol/dsh-codex-auth...', '@tnnevol/dsh-fnos...'])
-    // codex-auth 需要重新链接；fnos 也可能各算一次，因此按插件判定而不是总数。
+    expect(mocks.runTurbo).toHaveBeenCalledWith(['build'], ['@tnnevol/dsh-codex-auth...'])
+    // fnOS 被排除后只链接 codex-auth。
     const addCalls = mocks.runRepoDsh.mock.calls.filter(([args]) => (args as string[])[0] === 'plugin')
-    expect(addCalls.length).toBeGreaterThanOrEqual(1)
-    const [args] = mocks.runRepoDsh.mock.calls[0] ?? []
+    expect(addCalls).toHaveLength(1)
+    const [args] = addCalls[0] ?? []
     expect(args?.[0]).toBe('plugin')
     expect(args?.slice(1, 4)).toEqual(['--profile', 'web', 'add'])
     expect(String(args?.[4])).toContain('plugins/dsh-codex-auth-plugin')
@@ -99,10 +95,11 @@ describe('local profile plugins', () => {
 
     await ensureLocalProfilePlugins()
 
-    // profile 只把 codex-auth 记为 bundle layer；fnos 仍需链接，因此会有一次
-    // 针对 fnos 的 add。这里断言的是「codex-auth 不再被重复 add」。
+    // profile 已把 codex-auth 记为 bundle layer，不应再次 add；fnOS 被排除，
+    // 因此这里没有需要补链接的仓库插件。
     const calls = mocks.runRepoDsh.mock.calls.map(([args]) => args as string[])
     expect(calls.some(args => args.includes('@tnnevol/dsh-codex-auth') || String(args[4] ?? '').includes('dsh-codex-auth'))).toBe(false)
+    expect(calls.some(args => args.includes('@tnnevol/dsh-fnos'))).toBe(false)
   })
 
   it('re-links a plugin that is a dependency but not yet a bundle layer', async () => {
@@ -115,9 +112,10 @@ describe('local profile plugins', () => {
 
     await ensureLocalProfilePlugins()
 
-    // codex-auth 需要重新链接；fnos 也可能各算一次，因此按插件判定而不是总数。
+    // codex-auth 需要重新链接；fnOS 不在本地 profile 内。
     const addCalls = mocks.runRepoDsh.mock.calls.filter(([args]) => (args as string[])[0] === 'plugin')
-    expect(addCalls.length).toBeGreaterThanOrEqual(1)
+    expect(addCalls).toHaveLength(1)
+    expect(addCalls.every(([args]) => !(args as string[]).includes('@tnnevol/dsh-fnos'))).toBe(true)
   })
 
   it('does not rewrite the source manifest when the profile links it', async () => {
@@ -151,8 +149,8 @@ describe('local profile plugins', () => {
     await ensureLocalProfilePlugins()
 
     expect(mocks.writeFile).not.toHaveBeenCalledWith(linkedPackagePath, expect.anything(), 'utf8')
-    // codex-auth 已在 bundle layer 里，不该被重复 add；fnos 不在，因此整体会有
-    // 一次调用。这里断言的是「没有为 codex-auth 再调一次」。
+    // codex-auth 已在 bundle layer 里，不应被重复 add；fnOS 被排除，整体没有
+    // 需要 add 的插件。
     const addCalls = mocks.runRepoDsh.mock.calls.map(([args]) => args as string[])
     expect(addCalls.some(args => String(args[4] ?? '').includes('dsh-codex-auth'))).toBe(false)
   })

@@ -21,16 +21,12 @@ export function localDshVersion(): string {
  * Plugins that live in this repository but are not linked into the local
  * profile.
  *
- * 目前为空：`@tnnevol/dsh-fnos` 也链接进来了。
- *
- * 它原先被排除，理由是「只在 fnOS 环境下才有意义，放进本地 profile 只会多出
- * 几行报错」。但那把开发体验弄得很糟：改一行样式要构建 FPK、传到 NAS、装一遍
- * （十分钟起步），而样式的迭代恰恰最需要即时预览。
- *
- * 现在的约定是：**插件在本地 DSH Web 里正常运行，调用不到 fnOS 能力时给出提示
- * 而不是让整个面板崩掉**。这样界面、样式、交互都能在 8070 上直接看。
+ * `@tnnevol/dsh-fnos` 只在真实 fnOS 宿主中才有完整意义（注册 fnOS 设置命名空间、
+ * fnOS JS SDK 桥和网关前缀路由），本地 DSH Web / DSH Desktop 测试 profile 默认
+ * 不内置它，避免在非 fnOS 环境出现加载失败或误导性的测试结论；它只在真实 fnOS
+ * NAS 验收。本地测试只链接其余六个非 fnOS 插件，不要为了样式预览把它加回来。
  */
-const LOCAL_PROFILE_EXCLUDED_PLUGINS = new Set<string>()
+const LOCAL_PROFILE_EXCLUDED_PLUGINS = new Set<string>(['@tnnevol/dsh-fnos'])
 
 /** Repository plugins the local profile should carry, in stable plugin order. */
 export const localProfilePlugins: PluginTarget[] = pluginTargets

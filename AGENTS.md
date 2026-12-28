@@ -51,6 +51,7 @@
 - 新增或修改 SDD 文档时按需求编号（`FNOS-###`）、计划编号（`PLAN-FNOS-###`）和测试用例追踪，不回改已完成的历史文档；内部链接使用 backlog 文档路由（普通文档 `/documentation/file?path=...`，托管/归档文档 `/documentation/doc-N`）并通过 `pnpm run check -- --sdd`。
 - 文档不写「当前机器」「本机」这类无法确认指代的说法；说明执行环境时写成确定对象（如 DSH Desktop、真实 fnOS NAS）。
 - DSH Desktop 测试使用上游源码检出 `fork-pj/deepseek-harness` 的开发态 Desktop（检出位置由 `DSH_DESKTOP_APP_DIR` 指定），不使用系统安装的发行版壳；profile 仍指向项目 `.dsh/profiles/desktop`。
+- 本地 DSH Web 与 DSH Desktop 测试 profile 默认只链接六个非 fnOS 插件，不内置 `@tnnevol/dsh-fnos`；fnOS 插件只在真实 fnOS NAS 验收，不得以样式/交互预览等理由把它放回测试 profile（由 `tooling/fnos-dsh-cli/src/core/local-profile.ts` 与 `tests/local-profile.spec.ts` 守卫）。
 - `manifest` 使用 INI 格式，不改成 JSON。
 - Native 应用使用 `defaults.run-as: "package"` 和 `username`，不要使用 `docker-<appname>` 前缀。
 - 入口配置 `app/ui/config` 根据应用形态选择 `type: "url"` 或 `type: "iframe"`；Native 网关应用可使用 iframe。
