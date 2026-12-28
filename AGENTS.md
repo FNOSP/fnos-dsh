@@ -39,7 +39,7 @@
 ## 文档
 
 - `docs/`：面向公共用户的教程——项目介绍（`index.md`）、FPK 应用介绍（`docs/apps/`）、各插件介绍（`docs/plugins/`），由 VitePress 构建并公开。
-- `backlog/docs/`：内部 SDD 文档，不公开。含需求、计划、测试、验收、开发、构建发布、指南、插件说明、提示词及 5 篇 SDD 规范（`开发/sdd-workflow.md`、`开发/requirements-spec.md`、`开发/plans-spec.md`、`开发/tests-spec.md`、`开发/sdd-transition-report.md`）；内部互链使用相对 `.md` 路径，由 `check --sdd` 校验，不写 VitePress 根路径。
+- `backlog/docs/`：内部 SDD 文档，不公开。含需求、计划、测试、验收、开发、构建发布、指南、插件说明、提示词及 6 篇 SDD 规范（`开发/sdd-workflow.md`、`开发/doc-links-spec.md`、`开发/requirements-spec.md`、`开发/plans-spec.md`、`开发/tests-spec.md`、`开发/sdd-transition-report.md`）；内部互链使用 backlog 文档路由（见 `开发/doc-links-spec.md`），由 `check --sdd` 校验，不写 VitePress 根路径或文件相对路径。
 - 应用和插件面向用户的说明只维护 `docs/apps/`、`docs/plugins/`，不把 `README.md` 作为现行说明入口。
 
 ## 必须遵守的约束
@@ -48,7 +48,7 @@
 - 新增目录或文件前必须遵循目录结构约定（内部规范见 `backlog/docs/开发/directory-structure.md`），不得在根目录或模块内随意堆积。
 - 临时脚本统一写在 `tmp/`（git 忽略）；禁止写到项目根目录或自行新建临时目录。
 - 受版本管理的文件不得写入开发者本机绝对路径；使用相对路径、包名别名或运行时解析。
-- 新增或修改 SDD 文档时按需求编号（`FNOS-###`）、计划编号（`PLAN-FNOS-###`）和测试用例追踪，不回改已完成的历史文档；内部链接使用相对 `.md` 路径并通过 `pnpm run check -- --sdd`。
+- 新增或修改 SDD 文档时按需求编号（`FNOS-###`）、计划编号（`PLAN-FNOS-###`）和测试用例追踪，不回改已完成的历史文档；内部链接使用 backlog 文档路由（普通文档 `/documentation/file?path=...`，托管/归档文档 `/documentation/doc-N`）并通过 `pnpm run check -- --sdd`。
 - 文档不写「当前机器」「本机」这类无法确认指代的说法；说明执行环境时写成确定对象（如 DSH Desktop、真实 fnOS NAS）。
 - DSH Desktop 测试使用上游源码检出 `fork-pj/deepseek-harness` 的开发态 Desktop（检出位置由 `DSH_DESKTOP_APP_DIR` 指定），不使用系统安装的发行版壳；profile 仍指向项目 `.dsh/profiles/desktop`。
 - `manifest` 使用 INI 格式，不改成 JSON。

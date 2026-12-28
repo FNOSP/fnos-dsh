@@ -7,14 +7,13 @@ const requiredSddSpecs = [
   '开发/plans-spec.md',
   '开发/tests-spec.md',
   '开发/sdd-transition-report.md',
+  '开发/doc-links-spec.md',
 ]
 
-/**
- * 校验 SDD + backlog 模式的内部文档：按 backlog/docs 下的中文目录解析规格、
- * 计划、测试用例、验收证据与交叉引用。返回可读的错误列表，空数组表示通过。
- */
+/** 校验 SDD + backlog 模式的内部文档：按 backlog/docs 中文目录解析规格、计划、测试用例、验收证据与内部链接。 */
 export function checkSddDocs(root: string): string[] {
-  const docsRoot = path.join(root, 'backlog', 'docs')
+  const backlogRoot = path.join(root, 'backlog')
+  const docsRoot = path.join(backlogRoot, 'docs')
   const errors: string[] = []
 
   const markdownFiles = (directory: string): string[] => {
@@ -38,25 +37,57 @@ export function checkSddDocs(root: string): string[] {
     return fields
   }
 
+  // 活跃文档路径与托管/归档文档 ID 索引，用于校验 backlog 内链。
+  const activeDocs = new Map<string, string>() // docs 相对路径 -> 文档 ID（若托管）
+  for (const file of markdownFiles(docsRoot)) {
+    const docPath = path.relative(docsRoot, file).split(path.sep).join('/')
+    activeDocs.set(docPath, frontmatter(read(file))?.get('id') ?? '')
+  }
+  const knownDocIds = new Set<string>()
+  for (const id of activeDocs.values()) if (id) knownDocIds.add(id)
+  for (const file of markdownFiles(path.join(backlogRoot, 'archive', 'docs'))) {
+    const id = frontmatter(read(file))?.get('id')
+    if (id) knownDocIds.add(id)
+  }
+
   const checkInternalLinks = (file: string, content: string): void => {
+    // 去掉代码块与行内代码，避免把规范示例中的禁用写法当成真实链接。
+    const prose = content
+      .replace(/^```[\s\S]+?^```/gm, '')
+      .replace(/`[^`\n]*`/g, '')
     const linkPattern = /\]\(<?([^)\s>]+)>?\)/g
-    for (const match of content.matchAll(linkPattern)) {
+    for (const match of prose.matchAll(linkPattern)) {
       const target = match[1]
       if (target === undefined || target.startsWith('#') || /^[a-z]+:/i.test(target)) continue
-      const [rawPath] = target.split('#')
-      if (!rawPath || rawPath.includes('...') || rawPath.includes('<')) continue
-      // VitePress 风格的根路径在 backlog CLI / 看板 / 静态导出下无法解析，统一改用相对 .md 路径。
-      if (rawPath.startsWith('/')) {
-        errors.push(`${relative(file)}: internal root link must use a relative .md path: ${target}`)
+      if (target === '...') continue
+
+      const [withoutAnchor] = target.split('#', 1)
+      const [pathPart = '', query = ''] = (withoutAnchor ?? '').split('?', 2)
+      if (pathPart === '/documentation/file') {
+        const params = new URLSearchParams(query)
+        const docPath = params.get('path')
+        if (!docPath || !docPath.endsWith('.md') || docPath.startsWith('/') || docPath.split('/').some(segment => segment === '..' || segment.startsWith('.'))) {
+          errors.push(`${relative(file)}: invalid file route path: ${target}`)
+          continue
+        }
+        if (!activeDocs.has(docPath)) {
+          errors.push(`${relative(file)}: internal link target does not exist: ${target}`)
+          continue
+        }
+        if (activeDocs.get(docPath)) {
+          errors.push(`${relative(file)}: managed document must use /documentation/${activeDocs.get(docPath)}: ${target}`)
+        }
         continue
       }
-      if (rawPath.endsWith('/')) {
-        const targetFile = path.resolve(path.dirname(file), rawPath, 'index.md')
-        if (!fs.existsSync(targetFile)) errors.push(`${relative(file)}: internal link target does not exist: ${target}`)
+      const docIdMatch = /^\/documentation\/(doc-\d+)(?:[/?#]|$)/.exec(pathPart)
+      if (docIdMatch?.[1]) {
+        if (!knownDocIds.has(docIdMatch[1])) {
+          errors.push(`${relative(file)}: internal link target does not exist: ${target}`)
+        }
         continue
       }
-      const targetFile = path.resolve(path.dirname(file), rawPath)
-      if (!fs.existsSync(targetFile)) errors.push(`${relative(file)}: internal link target does not exist: ${target}`)
+      if (/^\/(?:tasks|decisions)\//.test(pathPart)) continue
+      errors.push(`${relative(file)}: internal link must use backlog route format (see 开发/doc-links-spec.md): ${target}`)
     }
   }
 
@@ -98,22 +129,22 @@ export function checkSddDocs(root: string): string[] {
     if (h1 === undefined) errors.push(`${relative(file)}: missing level-one title`)
     if (kind === 'requirement') {
       if (h1 !== undefined && !/^FNOS-\d+\b/.test(h1)) errors.push(`${relative(file)}: level-one title must start with FNOS-###`)
-      if (!/(?:\]\(<?\.{1,2}\/计划\/|plan:\s*\/?计划\/)/.test(content)) {
+      if (!/(?:\]\(<?\/documentation\/|\bplan:\s*\/?计划\/)/.test(content)) {
         errors.push(`${relative(file)}: missing link to a plan document`)
       }
     }
     if (kind === 'plan') {
       if (h1 !== undefined && !/^PLAN-FNOS-\d+\b/.test(h1)) errors.push(`${relative(file)}: level-one title must start with PLAN-FNOS-###`)
-      if (!/(?:\]\(<?\.{1,2}\/需求\/|requirement:\s*\/?需求\/)/.test(content)) {
+      if (!/(?:\]\(<?\/documentation\/|\brequirement:\s*\/?需求\/)/.test(content)) {
         errors.push(`${relative(file)}: missing link to a requirement document`)
       }
     }
     if (kind === 'tests') {
       if (h1 !== undefined && !/^FNOS-\d+\b/.test(h1)) errors.push(`${relative(file)}: level-one title must start with FNOS-###`)
-      if (!/(?:\]\(<?\.{1,2}\/需求\/|requirement:\s*\/?需求\/)/.test(content)) {
+      if (!/(?:\]\(<?\/documentation\/|\brequirement:\s*\/?需求\/)/.test(content)) {
         errors.push(`${relative(file)}: missing link to a requirement document`)
       }
-      if (!/(?:\]\(<?\.{1,2}\/计划\/|plan:\s*\/?计划\/)/.test(content)) {
+      if (!/(?:\]\(<?\/documentation\/|\bplan:\s*\/?计划\/)/.test(content)) {
         errors.push(`${relative(file)}: missing link to a plan document`)
       }
     }

@@ -9,7 +9,7 @@
 - [ ] 已在 backlog 任务中记录描述、进度与验收结果，并引用对应 SDD 文档。
 - [ ] 新增或修改的用户行为已在 `backlog/docs/需求/` 与 `backlog/docs/计划/` 更新验收条件与实施方案；计划任务完成后在 `backlog/docs/测试/` 回填测试用例。
 - [ ] 未回改状态为「已完成」的历史需求与计划；后续变更写入当前开发中的文档。
-- [ ] `backlog/docs/` 内互链使用相对 `.md` 路径，无 VitePress 根路径残留。
+- [ ] `backlog/docs/` 内互链使用 backlog 文档路由（见 `backlog/docs/开发/doc-links-spec.md`），无 VitePress 根路径或文件相对路径残留。
 - [ ] 已说明数据、权限、升级兼容和回滚影响。
 
 ## 验证
