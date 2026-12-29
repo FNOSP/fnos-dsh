@@ -1,0 +1,31 @@
+{
+  "meta": {
+    "title": "连接器",
+    "description": "统一浏览、搜索、安装和管理技能、MCP 连接器、专家与专家团。"
+  },
+  "panel": {
+    "label": "连接器"
+  },
+  "tabs": {
+    "skills": "技能",
+    "mcp": "MCP",
+    "experts": "专家团"
+  },
+  "views": {
+    "market": "市场",
+    "installed": "已安装"
+  },
+  "actions": {
+    "search": "搜索",
+    "install": "安装",
+    "uninstall": "卸载",
+    "update": "更新",
+    "refresh": "刷新",
+    "detail": "详情",
+    "close": "关闭"
+  },
+  "empty": {
+    "market": "没有找到匹配的资源",
+    "installed": "还没有安装任何资源"
+  }
+}
