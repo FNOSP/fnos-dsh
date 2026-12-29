@@ -13,10 +13,6 @@ import type { CommandUiContract } from '@deepseek-ai/dsh-client-ui-commands/clie
 import type {} from '@deepseek-ai/dsh-client-ui-commands/client'
 import type { InputTriggerServiceContract, InputTriggerSource } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
-// Type-only: 拉入插件管理页对 `plugins.detail.section` 的登记契约
-// （`PluginDetailProps`）。该包只在类型层使用，运行时不 import——客户端模块表
-// 里没有它，运行时引入会直接报模块缺失。
-import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-slots'

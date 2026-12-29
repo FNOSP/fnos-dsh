@@ -1,8 +1,8 @@
 /**
  * 座位注册契约：插件包名、座位 id/优先级与详情页 subject 判定。
  *
- * `plugins.detail.section` 是 **list**（非 keyed）座位：页面会给打开的每个
- * 详情页都渲染它，因此注册的组件必须先判断 `subject`——不是本插件的组合包
+ * `plugins.bundle.settings` 是设置 tab 内的 **list**（非 keyed）座位：页面会向各
+ * 条目传入当前详情页的 `subject`，因此注册的组件必须先判断——不是本插件的组合包
  * 就返回 `null`，否则这段界面会出现在别的插件详情页上。
  *
  * 单独成模块是为了可测：组件文件一旦 import 就会拉起 Semi 组件，纯判定与
@@ -17,9 +17,9 @@ export const ZCODE_PACKAGE_NAME = '@tnnevol/dsh-zcode'
 /** 文案命名空间；译文由 `lib/client.js` 内的 locale 字典提供。 */
 export const ZCODE_LOCALE_NAMESPACE = 'settings.dsh-zcode'
 
-/** 插件详情页区块的座位。 */
-export const ZCODE_DETAIL_SLOT = 'plugins.detail.section'
-/** 详情页区块的 list 座位 id。 */
+/** 插件详情页「设置」tab 区块的座位。 */
+export const ZCODE_DETAIL_SLOT = 'plugins.bundle.settings'
+/** 设置 tab 区块的 list 座位 id。 */
 export const ZCODE_DETAIL_ID = 'zcode-account'
 /** 与 Codex（50）、CodeBuddy（60）、Failover（70）、OpenCode（80）错开。 */
 export const ZCODE_DETAIL_ORDER = 90
@@ -32,7 +32,7 @@ export const ZCODE_USAGE_ID = 'zcode-usage'
 export const ZCODE_USAGE_ORDER = 4
 
 /**
- * `plugins.detail.section` 传入的 owner props 子集。
+ * `plugins.bundle.settings` 传入的 owner props 子集。
  *
  * 只声明本判定用到的字段；真实对象（`PluginDetailProps['subject']`）可以直接
  * 传进来，不直接引用上游类型是为了让判定不随插件管理页类型迁移而失效。

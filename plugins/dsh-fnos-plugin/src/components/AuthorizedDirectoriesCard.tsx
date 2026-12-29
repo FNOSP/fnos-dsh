@@ -57,37 +57,6 @@ export interface AuthorizedDirectoriesCardProps {
   t: Translate
 }
 
-/**
- * 本插件在插件管理页里的组合包名（与 package.json 的 name 一致）。
- *
- * 座位 `plugins.detail.section` 是 **list**（不按包名分派）：页面会给打开的每个
- * 详情页渲染它。因此必须自己看 `subject`，不是本插件就返回 `null`——否则这张
- * 授权目录卡片会显示在别的插件详情页上。
- */
-export const FNOS_PACKAGE_NAME = '@tnnevol/dsh-fnos'
-
-/** `plugins.detail.section` 传入的 owner props：当前打开页面的主题。 */
-export interface FnosDetailSubject {
-  readonly kind: string
-  readonly pkg?: { readonly name?: string }
-}
-
-/**
- * 详情页区块的**座位入口**：先按 subject 过滤，再渲染真正的内容。
- *
- * @param props - owner props（`subject` 由页面给）加上本插件闭包注入的 `t`。
- * @returns 本插件的组合包详情页上渲染卡片，否则 `null`。
- */
-export function AuthorizedDirectoriesDetailSection({
-  t, subject,
-}: AuthorizedDirectoriesCardProps & { subject?: FnosDetailSubject | undefined }) {
-  if (subject === undefined) return null
-  if (subject.kind !== 'bundle') return null
-  if (subject.pkg?.name !== FNOS_PACKAGE_NAME) return null
-  return <AuthorizedDirectoriesCard t={t} />
-}
-
-
 async function jsonRequest<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const headers: HeadersInit = { accept: 'application/json' }
   if (typeof navigator === 'object' && typeof navigator.language === 'string' && navigator.language.length > 0) {
@@ -127,7 +96,7 @@ function errorMessage(error: unknown, t: Translate, action: 'load' | 'pick' | 'd
   return t('loadFailed')
 }
 
-/** Render the fnOS authorization card for the plugin detail page. */
+/** Render the fnOS authorization card inside the fnOS settings dialog. */
 export function AuthorizedDirectoriesCard({ t }: AuthorizedDirectoriesCardProps) {
   const environment = useFnosEnvironment()
   const showsFileManagerEntry = showsFnosFileManagerEntry(environment)

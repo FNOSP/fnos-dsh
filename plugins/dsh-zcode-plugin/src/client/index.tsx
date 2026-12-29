@@ -9,7 +9,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 // 会话作用域座位的标准套件才不会是空对象。
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
-// Type-only: 拉入插件管理页对 `plugins.detail.section` 的登记契约
+// Type-only: 拉入插件管理页对 `plugins.bundle.settings` 的登记契约
 // （`PluginDetailProps`）。该包只在类型层使用，运行时不 import。
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-slots'
@@ -80,14 +80,13 @@ export function apply(ctx: ClientContext): void {
   const preferences = createPreferencesStore()
 
   /**
-   * 配置入口挂在插件管理页的组合包详情页。
+   * 配置入口只挂在插件管理页组合包详情页的「设置」tab。
    *
-   * 座位选 `plugins.detail.section`：上游 `PackageDetail` 的固定顺序是
-   * `bundle.config` → 「包含的组件」→ `plugins.detail.section`，只有这个座位
-   * 能出现在组件列表之后。
+   * 上游 `plugins.bundle.settings` 只在设置 tab 内渲染（官方配置 → 设置区块 →
+   * 组件行）；「概览」只显示插件详情文档与描述，不会渲染这份配置。
    *
-   * 代价是该座位是 **list**（非 keyed）：页面会给打开的每个详情页渲染它，因此
-   * 组件必须自己看 `subject`——不是本插件的组合包就返回 `null`。
+   * 该座位是 **list**（非 keyed）：页面会向各条目传入当前详情页的 `subject`，
+   * 因此组件必须自己看 `subject`——不是本插件的组合包就返回 `null`。
    */
   ctx.slots.inject(ZCODE_DETAIL_SLOT, () => ctx.slots.register({
     name: ZCODE_DETAIL_SLOT,

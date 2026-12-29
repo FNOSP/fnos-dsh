@@ -11,8 +11,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 // 会话作用域座位的标准套件才不会是空对象。
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
-// Type-only: 拉入插件管理页对 `plugins.bundle.config` 的登记契约
-// （`PluginConfigViewProps`）。该包只在类型层使用，运行时不 import——
+// Type-only: 拉入插件管理页对 `plugins.bundle.settings` 的登记契约
+// （`PluginDetailProps`）。该包只在类型层使用，运行时不 import——
 // 客户端模块表里没有它，运行时引入会直接报模块缺失。
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-slots'
@@ -53,7 +53,7 @@ export const name = 'dsh-codex-auth-plugin-client'
 // other access. The model-discovery bridge below reads `remote.llm`, so it must
 // be listed here (`remote:llm`) next to the `remote:session` catalog it is bridged onto;
 // otherwise the whole client fiber fails and every registration it owns — most
-// visibly the `plugins.bundle.config` detail-page section — silently disappears.
+// visibly the `plugins.bundle.settings` settings block — silently disappears.
 // Same shape as the in-box consumer, `dsh-client-ui-settings-models`.
 export const inject = ['slots', 'locale', 'connection', 'remote', 'remote:llm', 'remote:models', 'remote:session', 'std:timer']
 
@@ -77,25 +77,18 @@ export function apply(ctx: ClientContext): void {
   )
   const timer = ctx.get('std:timer') as CodexUsageStatusInjected['timer']
   /**
-   * 配置入口挂在插件管理页的组合包详情页。
+   * 配置入口只挂在插件管理页组合包详情页的「设置」tab。
    *
-   * 座位选 `plugins.detail.section` 而不是官方的 `plugins.bundle.config`：上游
-   * `PackageDetail` 的固定顺序是
+   * 上游 `plugins.bundle.settings` 只在设置 tab 内渲染（官方配置 → 设置区块 →
+   * 组件行）；「概览」只显示插件详情文档与描述，不会渲染这份配置。
    *
-   *   1. `plugins.bundle.config`（组合包自己的配置）
-   *   2. 「包含的组件」（`RowsSection`）
-   *   3. `plugins.detail.section`（本座位）
-   *
-   * `bundle.config` **永远**排在「包含的组件」之前，插件无法用它把内容放到
-   * 组件列表下方；requirement 要求配置区呈现在组件列表之后。
-   *
-   * 代价是该座位是 **list**（非 keyed）：页面会给打开的每个详情页渲染它，因此
-   * 组件必须自己看 `subject`——不是本插件的组合包就返回 `null`，否则这段界面
-   * 会出现在别的插件详情页上（见 `CodexAuthSection` 的 subject 判定）。
+   * 该座位是 **list**（非 keyed）：页面会向已注册的节点传入当前打开页面的
+   * `subject`，因此组件必须自己判断——不是本插件的组合包就返回 `null`，否则
+   * 这段界面会出现在别的插件详情页上（见 `CodexAuthSection` 的 subject 判定）。
    * list 座位要求 `id`，且不能声明 `inject`（owner props 由页面传入）。
    */
-  ctx.slots.inject('plugins.detail.section', () => ctx.slots.register({
-    name: 'plugins.detail.section',
+  ctx.slots.inject('plugins.bundle.settings', () => ctx.slots.register({
+    name: 'plugins.bundle.settings',
     id: 'codex-auth',
     order: 50,
   }, (props: { subject?: CodexAuthSubject | undefined }) =>

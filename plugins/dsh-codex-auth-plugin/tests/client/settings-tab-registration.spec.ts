@@ -2,14 +2,11 @@ import { readFile } from 'node:fs/promises'
 import { describe, expect, it } from 'vitest'
 
 /**
- * Codex Auth 配置入口迁入插件管理页详情页（FNOS-008-03 / T03-01、T03-02）。
+ * Codex Auth 配置入口在插件管理页详情页的「设置」tab（FNOS-008-03 / T03-01、T03-02）。
  *
- * 上游 DSH 0.2.0-rc.2 的架构决策把插件配置收归侧栏「插件」页：设置弹框只保留
- * 只读插件清单。官方给社区组合包的接缝是 `plugins.bundle.config`：
- *
- *  - 它按**包名**做 key（`key: '@tnnevol/dsh-codex-auth'`），渲染在组合包详情页
- *    的描述与组件列表之间，且**只以 `view: 'page'` 渲染**（`PluginConfigViewProps`）；
- *  - 组件忽略可选的 `form`（本插件配置自管理，不接 settings 命名空间表单）。
+ * DSH 0.4.0-rc.1 把详情页拆成「设置」与「概览」两个 tab，自定义配置区块只能用
+ * `plugins.bundle.settings`（仅在设置 tab 内渲染）；旧 `plugins.detail.section`
+ * 位于 tab 面板之外，会让同一份配置同时在两个 tab 重复显示。
  *
  * 迁移前后数据读写路径完全不变：插件仍通过 `/plugins/.../auth/*` 路由与
  * `ctx.settings` 写入工作，因此这组断言只盯**注册契约**，不涉及数据层。
@@ -18,27 +15,26 @@ import { describe, expect, it } from 'vitest'
 const CLIENT = new URL('../../src/client/index.tsx', import.meta.url)
 const MANIFEST = new URL('../../package.json', import.meta.url)
 
-describe('Codex Auth 配置注册在插件详情页', () => {
-  it('注册 plugins.detail.section（排在「包含的组件」之后）', async () => {
+describe('Codex Auth 配置注册在插件详情页设置 tab', () => {
+  it('只注册 plugins.bundle.settings（概览 tab 不会渲染设置区块）', async () => {
     const client = await readFile(CLIENT, 'utf8')
-    // 座位从 `plugins.bundle.config` 换到 `plugins.detail.section`：上游
-    // PackageDetail 把 bundle.config 固定在「包含的组件」**之前**，而需求要求
-    // 配置区排在组件列表之后。detail.section 是唯一能满足该顺序的座位。
-    expect(client).toContain("ctx.slots.inject('plugins.detail.section'")
-    expect(client).toContain("name: 'plugins.detail.section'")
+    expect(client).toContain("ctx.slots.inject('plugins.bundle.settings'")
+    expect(client).toContain("name: 'plugins.bundle.settings'")
     expect(client).not.toContain("ctx.slots.inject('plugins.bundle.config'")
+    expect(client).not.toContain('plugins.detail.section')
   })
 
   it('用 id 而不是 key（list 座位靠 subject 自筛）', async () => {
     /**
-     * `plugins.detail.section` 是 **list**：页面会给打开的每个详情页渲染它，
-     * 不像 keyed 的 `plugins.bundle.config` 那样按包名分派。因此包名不再出现在
-     * 注册里，而必须出现在**组件内部的 subject 判定**中——漏掉就会把这段界面
-     * 显示到别的插件详情页上。
+     * `plugins.bundle.settings` 是 **list**：页面会向各条目传入当前详情页的 subject，
+     * 不像 keyed 的 `plugins.bundle.config` 那样按包名分派。因此包名不出现在注册里，
+     * 而必须出现在**组件内部的 subject 判定**中——漏掉就会把这段界面显示到别的
+     * 插件详情页上。
      */
     const client = await readFile(CLIENT, 'utf8')
     const manifest = JSON.parse(await readFile(MANIFEST, 'utf8')) as { name: string }
     expect(client).toContain("id: 'codex-auth'")
+    expect(client).toMatch(/id: 'codex-auth',\s*\n\s*order: 50/u)
     const section = await readFile(new URL('../../src/components/CodexAuthSection.tsx', import.meta.url), 'utf8')
     expect(section).toContain(`CODEX_AUTH_PACKAGE_NAME = '${manifest.name}'`)
     expect(section).toMatch(/subject\.pkg\?\.name !== CODEX_AUTH_PACKAGE_NAME/)
@@ -53,10 +49,10 @@ describe('Codex Auth 配置注册在插件详情页', () => {
     expect(client).not.toContain("name: 'settings.section'")
   })
 
-  it('详情页入口不再提供设置分区专用的 label', async () => {
+  it('设置 tab 入口不再提供设置分区专用的 label', async () => {
     const client = await readFile(CLIENT, 'utf8')
     // 详情页自行绘制标题与面包屑，配置条目不需要导航用的 label。
-    const start = client.indexOf("ctx.slots.inject('plugins.detail.section'")
+    const start = client.indexOf("ctx.slots.inject('plugins.bundle.settings'")
     expect(start).toBeGreaterThan(-1)
     const end = client.indexOf('conversation.input.right', start)
     const registration = client.slice(start, end)

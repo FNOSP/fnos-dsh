@@ -1,9 +1,9 @@
 /**
  * 插件详情页的用量区块（FNOS-010-08）。
  *
- * 座位是 `plugins.detail.section`，因此整体位于「包含的组件」之后；该座位是
- * **list**（不是 keyed），页面会给每个打开的详情页渲染它，所以组件必须自己看
- * `subject`——不是本插件的组合包就返回 `null`（过滤在 `index.tsx` 的座位入口）。
+ * 座位是 `plugins.bundle.settings`，只在插件详情页的「设置」tab 内渲染；该座位是
+ * **list**（不是 keyed），页面会向各条目传入当前详情页的 `subject`，所以组件必须
+ * 自己看 subject——不是本插件的组合包就返回 `null`（过滤在 `index.tsx` 的座位入口）。
  *
  * UI 承载策略（插件 UI 规范「配置项 UI 选择顺序」）：key/顺序/超时等标量配置留在
  * 官方 `Config` schema 生成的表单里；**用量区块自绘**，因为官方配置 UI 没有承载
@@ -48,10 +48,9 @@ export interface UsageSectionProps {
 /**
  * 用量区块。
  *
- * 位置：渲染在 `plugins.bundle.config` 座位里、配置表单之后。上游 `PackageDetail` 的
- * 固定顺序是「`bundle.config` → 包含的组件（`RowsSection`）→ `detail.section`」，因此
- * 想让用量排在「包含的组件」**之前**就只能落在 `bundle.config` 里——挂 `detail.section`
- * 永远排在组件列表下方。座位由组合包名 key 住，不再需要按 `subject` 过滤。
+ * 位置：渲染在 `plugins.bundle.settings` 座位里、配置表单之后（同在设置 tab 内）。
+ * 上游固定顺序是「官方配置 → 设置区块 → 包含的组件（`RowsSection`）」，因此用量区块
+ * 排在设置 tab 的组件行之前；座位按 `subject` 过滤到本插件。
  *
  * @param props - 组件参数。
  * @param props.t - 本地化函数。

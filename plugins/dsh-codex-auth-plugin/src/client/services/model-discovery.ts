@@ -159,7 +159,7 @@ export function installCodexModelDiscoveryBridge(remote: unknown): () => void {
   // (`cannot get property "remote.llm" without inject`) instead of yielding
   // `undefined`. An exception here used to escape `apply`, fail the whole
   // client fibre, and take every other registration down with it — including
-  // the `plugins.bundle.config` section. Treat an unresolvable namespace as
+  // the `plugins.bundle.settings` settings block. Treat an unresolvable namespace as
   // "bridge not applicable" and let the rest of the plugin activate.
   let llm: DiscoveryRemote['llm']
   let modelCatalog: ((...args: unknown[]) => Promise<ModelCatalogResult>) | undefined

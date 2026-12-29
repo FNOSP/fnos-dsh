@@ -4,12 +4,12 @@ import { describe, expect, it } from 'vitest'
 describe('dsh-codex-auth-plugin client registration', () => {
   it('registers the Codex config on the plugin detail page instead of a settings section', async () => {
     const client = await readFile(new URL('../../src/client/index.tsx', import.meta.url), 'utf8')
-    // FNOS-008-03：配置入口迁入插件管理页组合包详情页。
-    // 座位用 `plugins.detail.section` 而非 `plugins.bundle.config`：后者的渲染位置
-    // 固定在「包含的组件」**之前**，需求要求配置区排在组件列表之后。
-    // 设置侧不再有导航分区，双入口会让同一份配置在两处漂移。
-    expect(client).toContain("ctx.slots.inject('plugins.detail.section'")
-    expect(client).toContain("name: 'plugins.detail.section'")
+    // FNOS-008-03：配置入口在插件管理页组合包详情页的「设置」tab。
+    // `plugins.bundle.settings` 只在设置 tab 内渲染；旧 `plugins.detail.section`
+    // 在 tab 面板之外，会让设置同时出现在「概览」tab。
+    expect(client).toContain("ctx.slots.inject('plugins.bundle.settings'")
+    expect(client).toContain("name: 'plugins.bundle.settings'")
+    expect(client).not.toContain('plugins.detail.section')
     // list 座位用 id 而不是 key；包名改由组件内按 subject 判定。
     expect(client).toContain("id: 'codex-auth'")
     expect(client).not.toContain("ctx.slots.inject('settings.section'")
@@ -130,7 +130,7 @@ describe('dsh-codex-auth-plugin client registration', () => {
   /**
    * The Cordis service proxy throws on any `remote.<ns>` read the fibre did not
    * declare, and that throw kills the whole client entry: the plugin's
-   * `plugins.bundle.config` registration never runs, so the Desktop plugin
+   * `plugins.bundle.settings` registration never runs, so the Desktop plugin
    * detail page renders without its configuration section. Deriving the
    * accessed namespaces from source keeps the declaration and the usage from
    * drifting apart again.

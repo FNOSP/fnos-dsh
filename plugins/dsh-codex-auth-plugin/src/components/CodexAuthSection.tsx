@@ -49,12 +49,13 @@ export type CodexAuthSectionProps = CodexAuthSectionInjected
 /**
  * 本插件在插件管理页里的组合包名（与 package.json 的 name 一致）。
  *
- * 座位 `plugins.detail.section` 是 **list**（不按包名分派）：页面会给打开的每个
- * 详情页渲染它。因此组件必须自己看 `subject`，不是本插件就返回 `null`。
+ * 座位 `plugins.bundle.settings` 是设置 tab 内的 **list**（不按包名分派）：
+ * 页面会向各条目传入当前详情页的 `subject`。因此组件必须自己看 `subject`，
+ * 不是本插件就返回 `null`。
  */
 export const CODEX_AUTH_PACKAGE_NAME = '@tnnevol/dsh-codex-auth'
 
-/** `plugins.detail.section` 传入的 owner props：当前打开页面的主题。 */
+/** `plugins.bundle.settings` 传入的 owner props：当前打开页面的主题。 */
 export interface CodexAuthSubject {
   readonly kind: string
   readonly pkg?: { readonly name?: string }
@@ -91,10 +92,10 @@ function dotClass(status: AccountStatus['status']): string {
 }
 
 /**
- * 详情页区块的**座位入口**：先按 subject 过滤，再渲染真正的内容。
+ * 设置 tab 区块的**座位入口**：先按 subject 过滤，再渲染真正的内容。
  *
- * `plugins.detail.section` 是 list 座位，页面会给打开的每个详情页都渲染它；
- * 不筛选就会把这段界面显示到别的插件详情页上。
+ * `plugins.bundle.settings` 是 list 座位，页面会向已注册的条目传入当前详情页的
+ * subject；不筛选就会把这段界面显示到别的插件详情页上。
  *
  * @param props - owner props（`subject` 由页面给）加上本插件闭包注入的依赖。
  * @returns 本插件的组合包详情页上渲染内容，否则 `null`。

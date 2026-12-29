@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 const read = (relative: string): string => readFileSync(new URL(relative, import.meta.url), 'utf8')
 
 /**
- * fnOS 详情页配置区的呈现约束。
+ * fnOS 飞牛设置弹框中授权目录配置区的呈现约束。
  *
  * 这一轮的界面调整来自实机截图：配置被一层折叠面板包住，用户要先点一下才能
  * 看到内容；而这一页里**只有这一块内容**，折叠不承担任何信息架构作用，只增加
@@ -288,16 +288,15 @@ describe('反代配置：文案、tip、placeholder、行数上限', () => {
 })
 
 /**
- * 外层「面板」框：详情页里不再需要它。
+ * 外层「面板」框：弹框的授权目录页签里不再需要它。
  *
- * 宿主给 `plugins.detail.section` 的容器（`.detailSections` / `.detailSection`）只有
- * `flex-column` 与间距，**不画边框也不画底色**。此前插件自己又套了一层带边框和背景
- * 的卡片（`.dsh-fnos-authorized-card`），于是在详情页上出现「框里的框」：外层是插件
+ * 飞牛设置弹框的面板只有 `flex-column` 与间距，**不画边框也不画底色**。此前插件自己又套了一层带边框和背景
+ * 的卡片（`.dsh-fnos-authorized-card`），于是弹框里出现「框里的框」：外层是插件
  * 画的圆角边框，内层（列表项、文本框）各自还有边框，视觉上多出一层无意义的容器。
  *
- * 详情页本身已经是承载这一块内容的容器，插件不该再画一个。
+ * 弹框面板本身已经是承载这一块内容的容器，插件不该再画一个。
  */
-describe('详情页区块不再自带外层面板', () => {
+describe('授权目录区块不再自带外层面板', () => {
   const cardRule = (): string => {
     const i = SCSS.indexOf('.dsh-fnos-authorized-card {')
     return SCSS.slice(i, SCSS.indexOf('}', i))

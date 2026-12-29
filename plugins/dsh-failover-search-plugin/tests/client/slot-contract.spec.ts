@@ -6,23 +6,25 @@ async function readClientEntry(): Promise<string> {
   return await readFile(new URL('../../src/client/index.tsx', import.meta.url), 'utf8')
 }
 
-describe('FNOS-010-04 详情页座位契约', () => {
-  it('全部界面挂在 plugins.detail.section（而不是 bundle.config）', async () => {
+describe('FNOS-010-04 设置 tab 座位契约', () => {
+  it('全部界面只挂在设置 tab 的 plugins.bundle.settings（概览 tab 不渲染设置）', async () => {
     const source = await readClientEntry()
 
-    // 上游 PackageDetail 的固定顺序是 bundle.config → 「包含的组件」→ detail.section；
-    // 需求要求组件列表在前，因此插件内容整体落到 detail.section。
-    expect(source).toContain("inject('plugins.detail.section'")
+    // 上游只在设置 tab 中渲染 plugins.bundle.settings；旧 plugins.detail.section
+    // 位于 tab 面板之外，会让设置同时出现在设置与概览。
+    expect(source).toContain("inject('plugins.bundle.settings'")
+    expect(source).toContain("name: 'plugins.bundle.settings'")
     expect(source).not.toContain("inject('plugins.bundle.config'")
+    expect(source).not.toContain('plugins.detail.section')
   })
 
   it('list 座位必须自带 id（座位要求）且不声明 inject（owner props 由页面传入）', async () => {
     const source = await readClientEntry()
 
-    expect(source).toMatch(/name: 'plugins\.detail\.section',\s*\n\s*id: '[a-z0-9-]+'/u)
+    expect(source).toMatch(/name: 'plugins\.bundle\.settings',\s*\n\s*id: 'dsh-failover-search',\s*\n\s*order: 70/u)
   })
 
-  it('list 座位被渲染到每个详情页，因此必须按 subject 过滤', async () => {
+  it('设置 tab 的 list 座位仍按 subject 过滤，避免串到别的插件详情页', async () => {
     const source = await readClientEntry()
 
     // 不是本插件的组合包就返回 null，否则界面会出现在别的插件详情页上。

@@ -1,10 +1,10 @@
 /**
- * FNOS-010 插件的浏览器半侧：插件详情页的配置区与用量区块。
+ * FNOS-010 插件的浏览器半侧：插件详情页「设置」tab 内的配置区与用量区块。
  *
- * 两块都在 `plugins.detail.section` 座位上渲染，顺序为「配置表单 → 平台用量」，
- * 整体位于「包含的组件」**之后**（上游 `PackageDetail` 的固定顺序：
- * `bundle.config` → 包含的组件 → `detail.section`）。配置区用官方 `SettingsForm`
- * 渲染标量字段、Semi UI 自绘账号列表与开关，保存走官方 `mutate`。
+ * 两块都在 `plugins.bundle.settings` 座位上渲染，顺序为「配置表单 → 平台用量」；
+ * 上游只在设置 tab 内渲染该座位，顺序是「官方配置 → 设置区块 → 包含的组件」，
+ * 「概览」只显示插件详情文档与描述。配置区用官方 `SettingsForm` 渲染标量字段、
+ * Semi UI 自绘账号列表与开关，保存走官方 `mutate`。
  *
  * 搜索本身完全在 host 侧（复合提供方），浏览器不参与检索。
  */
@@ -200,26 +200,19 @@ export function apply(ctx: ClientContext): void {
   }
 
   /**
-   * 详情页区块：配置区 + 平台用量，都挂在 `plugins.detail.section`。
+   * 设置 tab 的配置区与平台用量：两块都挂 `plugins.bundle.settings`。
    *
-   * 座位选择理由（与其他插件一致）：上游 `PackageDetail` 的固定顺序是
+   * 上游只在「设置」tab 内渲染该座位（官方配置 → 设置区块 → 组件行），
+   * 「概览」只显示插件详情文档与描述，不会渲染这份配置。配置表单仍经
+   * `configForms` 按**插件入口 id** 取得，与座位无关，读写照样走官方 `mutate`。
    *
-   *   1. `plugins.bundle.config`（组合包自己的配置）
-   *   2. 「包含的组件」（`RowsSection`，插件自己那一行）
-   *   3. `plugins.detail.section`（本座位）
-   *
-   * `bundle.config` **永远**排在「包含的组件」之前，插件无法用它把内容放到组件
-   * 列表下方；而需求要的顺序是「包含的组件 → 配置区 → 平台用量」。因此用
-   * `detail.section`。换座位不影响写入路径：配置表单仍经 `configForms` 按**插件
-   * 入口 id** 取得，与座位无关，读写照样走官方 `mutate`。
-   *
-   * 该座位是 **list**（不是 keyed）：页面会给打开的任何详情页都渲染它，因此必须
-   * 自己判断 `subject`——不是本插件的组合包就返回 `null`，否则这段界面会出现在
+   * 该座位是 **list**（不是 keyed）：页面会向各条目传入当前详情页的 `subject`，
+   * 因此必须自己判断——不是本插件的组合包就返回 `null`，否则这段界面会出现在
    * 别的插件详情页上。list 座位要求 `id`，且不能声明 `inject`（owner props 由
    * 页面传入）。
    */
-  ctx.slots.inject('plugins.detail.section', () => ctx.slots.register({
-    name: 'plugins.detail.section',
+  ctx.slots.inject('plugins.bundle.settings', () => ctx.slots.register({
+    name: 'plugins.bundle.settings',
     id: 'dsh-failover-search',
     order: 70,
   }, (props: { subject?: FailoverSubject }) => {
@@ -260,7 +253,7 @@ export function apply(ctx: ClientContext): void {
   }))
 }
 
-/** `plugins.detail.section` 的 owner props 子集：只关心正在打开的页面主题。 */
+/** `plugins.bundle.settings` 的 owner props 子集：只关心正在打开的页面主题。 */
 interface FailoverSubject {
   readonly kind?: string
   readonly pkg?: { readonly name?: string } | undefined

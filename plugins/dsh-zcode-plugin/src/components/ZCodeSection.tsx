@@ -33,8 +33,8 @@ export type ZCodeSectionProps = ZCodeSectionInjected & {
 /**
  * 详情页区块的座位入口：先按 subject 过滤，再渲染真正的内容。
  *
- * `plugins.detail.section` 是 list 座位，页面会给打开的每个详情页都渲染它；
- * 不筛选就会把这段界面显示到别的插件详情页上。
+ * `plugins.bundle.settings` 是设置 tab 内的 list 座位，页面会向各条目传入当前
+ * 详情页的 subject；不筛选就会把这段界面显示到别的插件详情页上。
  */
 export function ZCodeSection({ t, preferences, timer, subject }: ZCodeSectionProps): ReactNode {
   if (!isZCodeBundleSubject(subject)) return null

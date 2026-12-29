@@ -50,9 +50,9 @@ describe('插件详情页的 subject 判定', () => {
 })
 
 describe('座位注册契约', () => {
-  it('座位常量与 id/优先级稳定且不与既有插件冲突', () => {
+  it('设置座位常量与 id/优先级稳定且不与既有插件冲突', () => {
     expect(OPENCODE_PACKAGE_NAME).toBe('@tnnevol/dsh-opencode')
-    expect(OPENCODE_DETAIL_SLOT).toBe('plugins.detail.section')
+    expect(OPENCODE_DETAIL_SLOT).toBe('plugins.bundle.settings')
     expect(OPENCODE_DETAIL_ID).toBe('opencode-account')
     expect(OPENCODE_DETAIL_ORDER).toBe(80)
     expect(OPENCODE_USAGE_SLOT).toBe('conversation.input.right')
@@ -70,9 +70,16 @@ describe('座位注册契约', () => {
     expect(client).toContain('name: OPENCODE_USAGE_SLOT')
     expect(client).toContain("installSemiDshTheme(), 'dsh-opencode-plugin: Semi DSH theme'")
     expect(client).toContain('const preferences = createPreferencesStore()')
-    // 不用设置页导航座位，也不把配置塞进 bundle.config（顺序固定在前）。
+    // 不用设置页导航座位；配置只进设置 tab 的 bundle.settings，不使用会在两个 tab
+    // 重复显示的 detail.section。
     expect(code).not.toContain("ctx.slots.inject('settings.section'")
     expect(code).not.toContain('name: \'plugins.bundle.config\'')
+  })
+
+  it('概览 tab 不渲染设置区块：客户端不引用 plugins.detail.section', async () => {
+    const client = await readSource('client/index.tsx')
+    expect(client).not.toContain('plugins.detail.section')
+    expect(client).not.toContain("name: 'plugins.detail.section'")
   })
 
   it('客户端 inject 与 Codex 插件保持同一套必需服务', async () => {
