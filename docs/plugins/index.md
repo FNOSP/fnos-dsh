@@ -13,6 +13,7 @@
 | `@tnnevol/dsh-failover-search` | `11.1.2` | 接入 TinyFish 与 Tavily 搜索并按顺序故障转移，支持多账号分摊与用量展示 | [Failover Search](/plugins/dsh-failover-search) |
 | `@tnnevol/dsh-midscene` | `11.1.2` | 把 Midscene 浏览器自动化接到 DSH 已有模型，随包提供官方平台技能 | [Midscene Bridge](/plugins/dsh-midscene) |
 | `@tnnevol/dsh-semi-ui-showcase` | `11.1.2` | 展示 DSH 主题下的 Semi 组件与交互状态 | [Semi UI 组件总览](/plugins/dsh-semi-ui-showcase) |
+| `@tnnevol/dsh-connector` | `8.3.51` | 统一管理技能与 MCP 连接器的市场与已安装资源，按 DSH 官方 MCP 管理器接入 | [连接器](/plugins/dsh-connector) |
 
 ## 在 fnOS 应用中安装
 

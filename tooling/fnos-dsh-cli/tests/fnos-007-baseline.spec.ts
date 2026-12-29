@@ -25,6 +25,7 @@ const targetVersion = await runtimeBaseline()
 // 新增插件必须一并加入本列表：漏项 = 该插件的清单与 catalog 声明无人守门。
 const pluginDirectories = [
   'dsh-codex-auth-plugin',
+  'dsh-connector-plugin',
   'dsh-failover-search-plugin',
   'dsh-fnos-plugin',
   'dsh-midscene-plugin',
@@ -131,6 +132,7 @@ describe('FNOS-007 DSH baseline', () => {
     }
     const documented: Array<[string, string]> = [
       ['plugins/dsh-codex-auth-plugin/README.md', '@tnnevol/dsh-codex-auth'],
+      ['plugins/dsh-connector-plugin/README.md', '@tnnevol/dsh-connector'],
       ['plugins/dsh-failover-search-plugin/README.md', '@tnnevol/dsh-failover-search'],
       ['plugins/dsh-fnos-plugin/README.md', '@tnnevol/dsh-fnos'],
       ['plugins/dsh-semi-ui-showcase-plugin/README.md', '@tnnevol/dsh-semi-ui-showcase'],
@@ -144,10 +146,15 @@ describe('FNOS-007 DSH baseline', () => {
       // 实际已 0.2.0-rc.2.3，全靠人工核对才发现）。
       ['docs/plugins/dsh-midscene.md', '@tnnevol/dsh-midscene'],
       ['plugins/dsh-midscene-plugin/README.md', '@tnnevol/dsh-midscene'],
+      ['docs/plugins/dsh-connector.md', '@tnnevol/dsh-connector'],
     ]
     const showcaseDirectory = 'dsh-semi-ui-showcase-plugin'
     const sourceVersions = new Map<string, string>()
-    for (const [name, directory] of Object.entries({ ...bundledPluginDirectories, '@tnnevol/dsh-semi-ui-showcase': showcaseDirectory })) {
+    for (const [name, directory] of Object.entries({
+      ...bundledPluginDirectories,
+      '@tnnevol/dsh-semi-ui-showcase': showcaseDirectory,
+      '@tnnevol/dsh-connector': 'dsh-connector-plugin',
+    })) {
       const source = JSON.parse(await readFile(new URL(`../../../plugins/${directory}/package.json`, import.meta.url), 'utf8')) as { version: string }
       sourceVersions.set(name, source.version)
       // The manifest is a copy; when it carries the plugin it must agree.

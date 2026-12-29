@@ -105,7 +105,11 @@ describe('MCP 安装器', () => {
         registered.set(name, entry)
         return () => registered.delete(name)
       },
-      list: () => [...registered.keys()].map(name => ({ name, configured: true, status: { state: 'closed' } })),
+      list: () => [...registered.keys()].map(name => ({
+        name,
+        configured: true,
+        status: { state: 'closed' as const, result: { closeConfirmed: true } },
+      })),
     }
     const installer = new McpInstaller()
     installer.attach(manager)

@@ -7,7 +7,7 @@
  */
 import { spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname } from 'node:path'
 
 const configPath = process.argv[2]
 if (!configPath) {
@@ -82,13 +82,14 @@ async function runCli(args, timeoutMs) {
     let stdout = ''
     let stderr = ''
     let settled = false
+    let timer
     const finish = (callback, value) => {
       if (settled) return
       settled = true
       clearTimeout(timer)
       callback(value)
     }
-    const timer = setTimeout(() => {
+    timer = setTimeout(() => {
       child.kill('SIGKILL')
       finish(reject, new Error(`CLI timeout after ${timeout}ms`))
     }, timeout)
@@ -112,13 +113,14 @@ async function runShell(command, timeoutMs) {
     let stdout = ''
     let stderr = ''
     let settled = false
+    let timer
     const finish = (callback, value) => {
       if (settled) return
       settled = true
       clearTimeout(timer)
       callback(value)
     }
-    const timer = setTimeout(() => {
+    timer = setTimeout(() => {
       child.kill('SIGKILL')
       finish(reject, new Error(`command timeout after ${timeout}ms`))
     }, timeout)

@@ -1,4 +1,6 @@
 import * as React from 'react'
+// Type-only: 拉入官方客户端座位契约，供 TypeScript 检查侧校验座位注册形状。
+import type {} from '@deepseek-ai/dsh-client-ui-slots'
 import {
   DshButton,
   DshEmpty,

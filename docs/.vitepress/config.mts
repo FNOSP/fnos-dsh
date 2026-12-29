@@ -129,6 +129,7 @@ const pluginItems = [
   { text: 'Failover Search', link: '/plugins/dsh-failover-search' },
   { text: 'Midscene Bridge', link: '/plugins/dsh-midscene' },
   { text: 'Semi UI 组件总览', link: '/plugins/dsh-semi-ui-showcase' },
+  { text: '连接器', link: '/plugins/dsh-connector' },
   { text: '插件市场', link: '/plugins/market' }
 ]
 

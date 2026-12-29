@@ -55,9 +55,8 @@ export class InstallConflictError extends Error {
   }
 }
 import { ExpertInstaller } from './installers/expert.ts'
-import { McpInstaller, type McpManagerFace } from './installers/mcp.ts'
+import { detectMcpOAuthChallenge, McpInstaller, type McpEntry, type McpManagerFace } from './installers/mcp.ts'
 import { CliInstaller } from './installers/cli.ts'
-import { McpOAuthManager } from './connectors/mcp-oauth.ts'
 import { readExpertPackage, type PackageReadResult } from './readers/expert-package.ts'
 import { migrateLegacyDisabledSkills, originalPathOf, scanInstalledSkills, setSkillEnabled, type ScannedSkill } from './skill-scan.ts'
 import { parseFrontmatter } from './readers/expert-package.ts'
@@ -117,7 +116,6 @@ export class ConnectorHub {
   private readonly adapters = new Map<string, MarketSourceAdapter>()
   /** 连接器目录的鉴权面：密钥只进 DSH credentials。 */
   readonly connectorAuth = new ConnectorAuth()
-  readonly mcpOAuth: McpOAuthManager
   private toolCatalog: ToolCatalogFace | undefined
   private pluginManager: PluginManagerFace | undefined
   /** 旧版本同根 `.disabled` 迁移只执行一次。 */
@@ -126,7 +124,6 @@ export class ConnectorHub {
 
   constructor(store: ConnectorStore) {
     this.store = store
-    this.mcpOAuth = new McpOAuthManager(this.connectorAuth, (ref, headers) => this.applyMcpOAuth(ref, headers))
     this.registerAdapter(new SkillHubSource())
     // WorkBuddy 作为连接器页的第一个来源；MCP Registry 退为导入来源。
     this.registerAdapter(new WorkBuddySource(ref => this.store.findInstalled(ref) !== undefined))
@@ -179,7 +176,7 @@ export class ConnectorHub {
   async state(): Promise<ConnectorState> {
     await this.store.load()
     for (const artifact of this.store.snapshot().installed) {
-      if (artifact.kind === 'mcp') this.mcpInstaller.restore(artifact)
+      this.restoreMcpArtifact(artifact)
     }
     return {
       sources: this.sources(),
@@ -315,7 +312,6 @@ export class ConnectorHub {
         ...merged.connector,
         authKind: 'oauth2',
         fields: [],
-        authorized: merged.extra.mcpOAuthAuthorized === true,
       }
     }
     const serverName = artifact?.extra?.serverName !== undefined
@@ -323,13 +319,25 @@ export class ConnectorHub {
       : ref.kind === 'mcp' ? ref.id : undefined
     const mcpStatus = serverName !== undefined ? this.mcpInstaller.status(serverName) : undefined
     const tools = serverName !== undefined && artifact?.extra?.enabled !== false ? this.mcpTools(serverName) : []
+    const mcpOAuthAuthorized = merged.extra?.mcpOAuth === true && mcpStatus?.state === 'connected'
     const withMcp: ResourceDetail = {
       ...merged,
+      // 官方 mcpManager 的连接状态才是授权的唯一事实来源；把结果同步到既有 UI 读取的 extra 字段。
+      ...(merged.extra?.mcpOAuth === true
+        ? {
+            extra: {
+              ...merged.extra,
+              mcpOAuthAuthorized,
+              mcpOAuthPending: !mcpOAuthAuthorized,
+            },
+          }
+        : {}),
       ...(tools.length > 0 ? { mcpTools: tools } : {}),
       ...(merged.connector !== undefined && mcpStatus !== undefined
         ? {
             connector: {
               ...merged.connector,
+              ...(merged.extra?.mcpOAuth === true ? { authorized: mcpOAuthAuthorized } : {}),
               connected: mcpStatus.state === 'connected',
               state: mcpStatus.state,
               ...(mcpStatus.toolCount !== undefined ? { toolCount: mcpStatus.toolCount } : {}),
@@ -467,17 +475,13 @@ export class ConnectorHub {
             }
           }
         }
-        const oauthHeaders = await this.mcpOAuth.headersFor(ref, entry).catch(() => undefined)
-        if (oauthHeaders !== undefined) {
-          entry = {
-            ...entry,
-            headers: {
-              ...(isStringRecord(entry.headers) ? entry.headers : {}),
-              ...oauthHeaders,
-            },
-          }
-        }
-        artifact = await this.mcpInstaller.install(ref, entry)
+        /*
+          0.4.0-rc.1 起远程 MCP 的 OAuth 由官方 mcpManager/mcp-client 负责：
+          入口只要带上稳定的 `oauth.credentialKey`，连接、授权、刷新与登出都由
+          官方管理器承担。这里不再注入自研令牌头，也不再自行发起 OAuth 流程。
+        */
+        let needsOAuth = detail?.connector?.authKind === 'oauth2'
+        artifact = await this.mcpInstaller.install(ref, entry as unknown as McpEntry, needsOAuth ? { oauth: true } : {})
         artifact.sourceName = source.name
         /*
           安装记录的展示名必须取来源条目的标题，而不是注册用的 serverName。
@@ -490,33 +494,31 @@ export class ConnectorHub {
           if (detail.icon !== undefined && detail.icon !== '') artifact.icon = detail.icon
           if (detail.version !== undefined) artifact.version = detail.version
         }
-        if (oauthHeaders !== undefined) {
-          artifact.extra = { ...artifact.extra, mcpOAuth: true, mcpOAuthAuthorized: true }
-        } else {
-          try {
-            const started = await this.mcpOAuth.begin(ref, entry)
-            if (started !== undefined) {
-              artifact.extra = {
-                ...artifact.extra,
-                mcpOAuth: true,
-                mcpOAuthAuthorized: false,
-                mcpOAuthPending: true,
-                mcpOAuthUrl: started.url,
-              }
-              await this.store.upsertInstalled(artifact)
-            }
-          } catch (reason) {
-            // 已确认是 OAuth MCP，但注册/发现细节失败时仍保留待授权入口，
-            // 不要把它伪装成“无需授权”。
+        if (!needsOAuth && entry.transport === 'streamable-http' && !hasAuthorizationHeader(entry)) {
+          /*
+            远程 MCP 可能直到收到 401 才暴露 OAuth 要求；安装后做一次只读探测，
+            命中时改登记为官方 OAuth 条目。真正授权仍由用户点击后走官方流程。
+          */
+          const detected = await detectMcpOAuthChallenge(entry as unknown as McpEntry).catch(() => false)
+          if (detected) {
+            needsOAuth = true
+            const serverName = typeof artifact.extra?.serverName === 'string' ? artifact.extra.serverName : artifact.name
+            const prepared = JSON.parse(String(artifact.extra?.configJson ?? '{}')) as Record<string, unknown>
             artifact.extra = {
               ...artifact.extra,
-              mcpOAuth: true,
-              mcpOAuthAuthorized: false,
-              mcpOAuthPending: true,
-              mcpOAuthError: reason instanceof Error ? reason.message : String(reason),
+              configJson: JSON.stringify({
+                ...prepared,
+                oauth: { credentialKey: this.mcpInstaller.credentialKey(serverName) },
+              }),
             }
-            await this.store.upsertInstalled(artifact)
+            this.mcpInstaller.restart(artifact)
           }
+        }
+        if (needsOAuth) {
+          // 授权由官方 manager 承担：安装后状态是 waiting-authorization，
+          // 用户在详情页点「授权」再 startAuthorization 并打开官方给出的 URL。
+          artifact.extra = { ...artifact.extra, mcpOAuth: true, mcpOAuthAuthorized: false }
+          await this.store.upsertInstalled(artifact)
         }
         break
       }
@@ -1096,61 +1098,60 @@ export class ConnectorHub {
     return { path: next, enabled }
   }
 
-  /** 远程 MCP OAuth 回调页 origin（由 webServer 注入）。 */
-  setMcpOAuthOrigin(origin: string): void {
-    this.mcpOAuth.setOrigin(origin)
-  }
-
-  /** 处理远程 MCP OAuth 浏览器回调。 */
-  async handleMcpOAuthCallback(url: URL): Promise<{ ok: boolean; message: string }> {
-    return await this.mcpOAuth.callback(url)
-  }
-
-  /** 读取远程 MCP OAuth 授权状态；顺便触发过期 token 刷新。 */
+  /**
+   * 读取远程 MCP 的授权状态。
+   *
+   * 0.4.0-rc.1 起授权由官方 mcpManager 管理：连接建立即已授权，不再有自研令牌。
+   */
   async mcpOAuthStatus(ref: ResourceRef): Promise<{ authorized: boolean }> {
     await this.ready()
-    return { authorized: await this.mcpOAuth.authorized(ref) }
+    const artifact = await this.findInstalledForMcp(ref)
+    if (artifact === undefined) return { authorized: false }
+    const serverName = artifactServerName(artifact)
+    return { authorized: this.mcpInstaller.isAuthorized(serverName) }
   }
 
-  /** 重新发起远程 MCP OAuth 授权。 */
+  /**
+   * 发起官方 MCP OAuth 授权，返回浏览器授权地址（若已生成）。
+   *
+   * 授权尝试由官方 manager 维护，回调由它自己的 webserver 监听器处理；这里只
+   * 触发并读取它的视图，不再自行发现 metadata、注册客户端或保存令牌。
+   */
   async authorizeMcpOAuth(ref: ResourceRef): Promise<{ url?: string }> {
     await this.ready()
-    const artifact = this.store.findInstalled(ref) ?? (await this.allInstalled()).find(item => item.ref.sourceId === ref.sourceId && item.ref.kind === ref.kind && item.ref.id === ref.id)
+    const artifact = await this.findInstalledForMcp(ref)
     if (artifact === undefined) throw new Error('连接器尚未安装')
-    const configJson = artifact.extra?.configJson
-    if (typeof configJson !== 'string') throw new Error('安装记录缺少 MCP 配置')
-    const entry = JSON.parse(configJson) as Record<string, unknown>
-    const started = await this.mcpOAuth.begin(ref, entry)
-    if (started === undefined) throw new Error('该连接器没有可用的远程 MCP OAuth 元数据')
+    const serverName = artifactServerName(artifact)
+    if (!this.mcpInstaller.isRunning(artifact)) {
+      if (artifact.extra?.enabled === false) throw new Error('连接器已停用，请先启用')
+      this.mcpInstaller.start(artifact)
+    }
+    let attempt = await this.mcpInstaller.startAuthorization(serverName)
+    // 官方 manager 在后台推进尝试；等它给出浏览器地址或进入终态再回包。
+    for (let index = 0; index < 40 && attempt.authorizationUrl === undefined
+      && !['authorized', 'cancelled', 'failed'].includes(attempt.phase); index += 1) {
+      await new Promise(resolve => setTimeout(resolve, 250))
+      attempt = this.mcpInstaller.authorization(serverName) ?? attempt
+    }
     artifact.extra = {
       ...artifact.extra,
       mcpOAuth: true,
       mcpOAuthAuthorized: false,
-      mcpOAuthPending: true,
-      mcpOAuthUrl: started.url,
+      mcpOAuthPending: !['authorized', 'cancelled', 'failed'].includes(attempt.phase),
+      ...(attempt.authorizationUrl !== undefined ? { mcpOAuthUrl: attempt.authorizationUrl } : {}),
+      ...(attempt.lastError !== undefined ? { mcpOAuthError: attempt.lastError } : {}),
     }
     await this.store.upsertInstalled(artifact)
-    return { url: started.url }
+    if (attempt.authorizationUrl === undefined && attempt.phase === 'failed') {
+      throw new Error(attempt.lastError ?? 'MCP OAuth 授权失败')
+    }
+    return attempt.authorizationUrl !== undefined ? { url: attempt.authorizationUrl } : {}
   }
 
-  /** OAuth 完成后把 Authorization 模板写回安装记录并重启 MCP。 */
-  private async applyMcpOAuth(ref: ResourceRef, headers: Record<string, string>): Promise<void> {
-    const artifact = this.store.findInstalled(ref)
-    if (artifact === undefined) return
-    const configJson = artifact.extra?.configJson
-    if (typeof configJson !== 'string') return
-    const entry = JSON.parse(configJson) as Record<string, unknown>
-    const currentHeaders = typeof entry.headers === 'object' && entry.headers !== null ? entry.headers as Record<string, string> : {}
-    entry.headers = { ...currentHeaders, ...headers }
-    artifact.extra = {
-      ...artifact.extra,
-      configJson: JSON.stringify(entry),
-      mcpOAuth: true,
-      mcpOAuthAuthorized: true,
-      mcpOAuthPending: false,
-    }
-    await this.store.upsertInstalled(artifact)
-    if (artifact.extra?.enabled !== false) this.mcpInstaller.restart(artifact)
+  /** 按 ref 找已安装记录（兼容只给出 ref.id 的旧调用）。 */
+  private async findInstalledForMcp(ref: ResourceRef): Promise<InstalledArtifact | undefined> {
+    return this.store.findInstalled(ref) ?? (await this.allInstalled()).find(item =>
+      item.ref.sourceId === ref.sourceId && item.ref.kind === ref.kind && item.ref.id === ref.id)
   }
 
   /** 重新发起 CLI 连接器的登录授权，返回 OAuth URL（若有）。 */
@@ -1250,11 +1251,41 @@ export class ConnectorHub {
     throw new Error('本地专家来源不可用')
   }
 
+  /**
+   * 恢复已安装的 MCP，并迁移旧版自研 OAuth 记录。
+   *
+   * 旧记录把令牌放在 headers.Authorization；新版官方流程不会读取它，因此补上
+   * 稳定的 `oauth.credentialKey`、移除旧头并把待重新授权的说明写回记录，
+   * 其余字段保持不变（不破坏已有安装数据）。
+   */
+  private restoreMcpArtifact(artifact: InstalledArtifact): void {
+    if (artifact.kind !== 'mcp') return
+    const migration = this.mcpInstaller.migrateLegacyOAuth(artifact)
+    if (migration?.changed === true) {
+      const migrated: InstalledArtifact = {
+        ...artifact,
+        extra: {
+          ...artifact.extra,
+          configJson: migration.configJson,
+          mcpOAuth: true,
+          mcpOAuthAuthorized: false,
+          mcpOAuthPending: true,
+          mcpOAuthError: migration.message,
+        },
+      }
+      void this.store.upsertInstalled(migrated).catch(() => undefined)
+      this.clearCache()
+      this.mcpInstaller.restore(migrated)
+      return
+    }
+    this.mcpInstaller.restore(artifact)
+  }
+
   /** 注册 mcpManager 后恢复已安装的 MCP。 */
   attachMcp(manager: McpManagerFace): void {
     this.mcpInstaller.attach(manager)
     for (const artifact of this.store.snapshot().installed) {
-      if (artifact.kind === 'mcp') this.mcpInstaller.restore(artifact)
+      this.restoreMcpArtifact(artifact)
     }
   }
 
@@ -1439,4 +1470,9 @@ function hasAuthorizationHeader(entry: Record<string, unknown>): boolean {
 function isStringRecord(value: unknown): value is Record<string, string> {
   return typeof value === 'object' && value !== null
     && Object.values(value).every(item => typeof item === 'string')
+}
+
+/** 安装记录对应的 MCP serverName（安装时写入 extra.serverName，旧记录回落到 name）。 */
+function artifactServerName(artifact: InstalledArtifact): string {
+  return typeof artifact.extra?.serverName === 'string' ? artifact.extra.serverName : artifact.name
 }

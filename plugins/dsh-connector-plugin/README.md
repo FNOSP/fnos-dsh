@@ -1,10 +1,23 @@
 # @tnnevol/dsh-connector
 
-技能、MCP、专家与专家团的统一连接器插件。
+DSH 的技能与连接器统一管理插件：内置 SkillHub、官方 MCP Registry 与 WorkBuddy 来源，提供市场搜索、安装、启停与已安装管理。
 
-- 四类资源共用一套市场与已安装模型。
-- 内置 SkillHub、官方 MCP Registry、专家包读取器与声明式 `source.json` 来源。
-- 入口位于工作区上方的全局面板图标行，页面提供「技能 / MCP / 专家团」三个标签。
-- 专家人格与技能通过 `subagent/start` 在子智能体首轮前绑定。
+## 安装
 
-完整说明见 [插件文档](https://fndsh-doc.tnnevol.cn/plugins/dsh-connector)。
+插件发布在 npm，要求 DSH `0.4.0-rc.1`。安装命令：
+
+```sh
+dsh plugin --profile web add @tnnevol/dsh-connector@8.3.51
+```
+
+装完重启 Web profile 即可。
+
+## 功能
+
+- 侧栏顶部连接器入口：「技能」与「连接器」两个标签，统一市场 / 已安装视图
+- 技能搜索（SkillHub）、安装、停用与卸载
+- MCP 连接器：通过 DSH 官方 MCP 管理器注册与连接，支持状态查看、启停、卸载与官方 OAuth 授权
+- 声明式 `source.json` 自定义来源
+- 模型工具 `connector_*` 提供与页面一致的检索、安装、卸载能力
+
+更完整的说明见线上文档：<https://fndsh-doc.tnnevol.cn/plugins/dsh-connector>
