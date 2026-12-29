@@ -1,13 +1,16 @@
 /**
- * 全 Web 环境应用级动作的宿主路由（FNOS-076）。
+ * 全 Web 环境应用级动作的宿主路由（FNOS-076 / TASK-101）。
  *
  * 浏览器菜单只调用同源 POST `/plugins/dsh-fnos/web-actions/restart`，由本路由校验
  * 同源与 DSH 登录态后触发真正的重启。两种运行形态共用同一个入口：
  *
  * 1. **fnOS 应用网关托管 / 直连 NAS 的 DSH Web 端口**：DSH Web 是网关子进程，继承
- *    `GATEWAY_SOCKET` 与 `GATEWAY_PREFIX`。宿主先经本机套接字确认网关控制接口可达，
- *    再立即给页面返回 `202`，等响应发出后才请求网关 `web/restart`。网关会停止旧
- *    DSH Web 并重新拉起；页面轮询 `runtime/info` 看到新 PID 后再重载。
+ *    `GATEWAY_SOCKET` 与 `GATEWAY_PREFIX`。网关模式下重启需要经 fnOS 统一网关验证
+ *    的平台管理员会话（插件只信任网关代理标记过的 `X-Trim-*` 身份头），普通用户
+ *    和直连 DSH Web 的伪造身份头都被拒绝。管理员请求先经本机套接字确认网关控制
+ *    接口可达，再立即给页面返回 `202`，等响应发出后才带平台身份头请求网关
+ *    `web/restart`（网关服务端会再次校验管理员）。网关会停止旧 DSH Web 并重新
+ *    拉起；页面轮询 `runtime/info` 看到新 PID 后再重载。
  * 2. **本地独立 `dsh web`**：没有网关父进程与上游重启接口。宿主先创建脱离会话的
  *    等待助手（`local-web-restart.ts`），返回 `202` 后通过 `appExit(0)` 优雅退出；
  *    助手等旧 PID 结束、端口释放，再用原 Node、原参数、原工作目录与环境启动替代
@@ -15,11 +18,10 @@
  *
  * ## 为什么浏览器不直接请求网关控制接口
  *
- * 网关的 `web/restart` 不做网关管理员鉴权（FNOS-076）；授权边界在 DSH Web 自身
- * 的同源插件路由——只有已登录用户能触发，宿主进程验证后经本机 Unix socket 在
- * 后台请求重启。网关重启会先停止当前 DSH Web，同步等待响应在进程被替换时必然
- * 断流，所以网关立即回 `202` 再后台执行。网关配置写入与启动控制仍保留管理员
- * 标记，不受重启路由影响。
+ * 网关 `web/restart` 需要平台管理员会话；浏览器恢复页之外的所有关闭/刷新入口都
+ * 走 DSH Web 自身的同源插件路由——只有已登录用户能触发，宿主进程完成平台管理员
+ * 校验后再经本机 Unix socket 在后台请求重启。网关重启会先停止当前 DSH Web，
+ * 同步等待响应在进程被替换时必然断流，所以网关立即回 `202` 再后台执行。
  *
  * @module dsh-fnos/host/web-actions-routes
  */
@@ -31,6 +33,7 @@ import type {} from '@deepseek-ai/dsh-host-webserver'
 import { isTrustedPluginRequest } from '@tnnevol/dsh-plugin-kit'
 import { FNOS_WEB_RESTART_ROUTE, type FnosWebRestartResponse } from '../contracts/web-actions-contract.ts'
 import { isStandaloneDshWebProcess, localRestartSpecFrom, spawnLocalRestartHelper, type LocalRestartSpec } from './local-web-restart.ts'
+import { platformIdentityHeaders, trustedPlatformIdentity } from './platform-session.ts'
 
 const DEFAULT_GATEWAY_PREFIX = '/app/fn-deepseek-harness'
 const WEB_CONTROL_STATUS_PATH = '/__fnos-gateway/control/web/status'
@@ -77,7 +80,7 @@ function gatewayPath(prefix: string, path: string): string {
  * 预检本机网关控制状态：只发 GET，不触发任何变更。
  * @returns 网关控制接口可达且报告状态时为 true；失败抛错并带可读原因。
  */
-function probeGatewayControl(socketPath: string, path: string): Promise<void> {
+function probeGatewayControl(socketPath: string, path: string, identityHeaders: Readonly<Record<string, string>>): Promise<void> {
   return new Promise((resolve, reject) => {
     let settled = false
     const finish = (error?: Error): void => {
@@ -90,7 +93,7 @@ function probeGatewayControl(socketPath: string, path: string): Promise<void> {
       socketPath,
       path,
       method: 'GET',
-      headers: { accept: 'application/json', 'x-requested-with': 'fetch' },
+      headers: { accept: 'application/json', 'x-requested-with': 'fetch', ...identityHeaders },
     }, (response) => {
       const status = response.statusCode ?? 0
       response.resume()
@@ -115,7 +118,7 @@ function probeGatewayControl(socketPath: string, path: string): Promise<void> {
  * 请求发出后旧 DSH Web 会被网关停止，本宿主到网关的连接可能随之断开，因此只
  * 关心请求是否已送出（error 在已送出后忽略）。任何网关侧失败由页面轮询超时反映。
  */
-function triggerGatewayRestart(socketPath: string, path: string): void {
+function triggerGatewayRestart(socketPath: string, path: string, identityHeaders: Readonly<Record<string, string>>): void {
   try {
     const request = httpRequest({
       socketPath,
@@ -125,6 +128,7 @@ function triggerGatewayRestart(socketPath: string, path: string): void {
         'x-requested-with': 'fetch',
         'accept': 'application/json',
         'content-length': '0',
+        ...identityHeaders,
       },
     }, (response) => {
       response.resume()
@@ -166,10 +170,17 @@ export function registerWebActionsRoutes(ctx: Context, options: WebActionsRouteO
 
         const gatewaySocket = env.GATEWAY_SOCKET?.trim() ?? ''
         if (gatewaySocket !== '') {
+          // TASK-101：网关模式下以已校验的平台管理员会话为前置条件；不再由插件伪造任何管理员头。
+          const identity = trustedPlatformIdentity(req, env)
+          if (identity === undefined || !identity.isAdmin) {
+            sendJson(res, 403, { error: 'administrator-required', message: '需要经 fnOS 统一网关验证的管理员会话' })
+            return
+          }
+          const identityHeaders = platformIdentityHeaders(identity)
           const prefix = normalizeGatewayPrefix(env.GATEWAY_PREFIX ?? DEFAULT_GATEWAY_PREFIX)
           const statusPath = gatewayPath(prefix, WEB_CONTROL_STATUS_PATH)
           try {
-            await probeGatewayControl(gatewaySocket, statusPath)
+            await probeGatewayControl(gatewaySocket, statusPath, identityHeaders)
           } catch (error) {
             sendJson(res, 503, {
               error: 'web-restart-unavailable',
@@ -180,7 +191,7 @@ export function registerWebActionsRoutes(ctx: Context, options: WebActionsRouteO
           const pid = options.pid ?? process.pid
           res.once('finish', () => {
             const timer = setTimeout(() => {
-              triggerGatewayRestart(gatewaySocket, gatewayPath(prefix, WEB_CONTROL_RESTART_PATH))
+              triggerGatewayRestart(gatewaySocket, gatewayPath(prefix, WEB_CONTROL_RESTART_PATH), identityHeaders)
             }, GATEWAY_DISPATCH_DELAY_MS)
             timer.unref?.()
           })

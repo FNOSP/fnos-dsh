@@ -56,6 +56,12 @@ export interface GatewayOptions {
   getUpstream?: () => GatewayUpstream
   /** 菜单保存 Web 参数的控制逻辑（FNOS-069）。 */
   webConfig?: GatewayWebConfigControl
+  /**
+   * 网关与本机 DSH Web 插件共享的内部令牌（TASK-101）。
+   * 网关用它给代理请求签发身份信任标记，控制端点也据此区分本机插件与浏览器。
+   * 未提供时：不签发信任标记，并拒绝所有需要内部令牌的特权控制操作。
+   */
+  internalToken?: string
 }
 
 export interface GatewayServer {

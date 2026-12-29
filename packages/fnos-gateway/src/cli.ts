@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { createGateway } from './server/gateway-server.js'
 import { join } from 'node:path'
 import { normalizePrefix } from './middleware/path-rewrite.js'
@@ -9,6 +10,7 @@ import { buildDshRuntimeEnv } from './config/dsh-runtime-env.js'
 import { resolveDshWebConfigFromFilesSync, systemHostAddresses } from './config/dsh-web-files.ts'
 import { dshWebTlsPaths } from './config/dsh-web-tls.ts'
 import { createGatewayWebConfigControl, upstreamFromResolved } from './server/web-config-control.ts'
+import { GATEWAY_INTERNAL_TOKEN_ENV } from './server/platform-identity.js'
 
 const SOCKET_PATH = process.env.GATEWAY_SOCKET || '/var/apps/fn-deepseek-harness/target/app.sock'
 const GATEWAY_PREFIX = normalizePrefix(process.env.GATEWAY_PREFIX || '/app/fn-deepseek-harness')
@@ -18,6 +20,8 @@ const DSH_CWD = process.env.DSH_CWD || process.cwd()
 const DSH_PID_FILE = process.env.DSH_PID_FILE
 const DSH_HOME = process.env.DSH_HOME
 const dshEnvironment = DSH_HOME === undefined ? undefined : buildDshRuntimeEnv(DSH_HOME)
+/* TASK-101：网关与本机 DSH Web 插件共享的内部令牌；每次网关启动随机生成，浏览器无法获得。 */
+const INTERNAL_TOKEN = randomBytes(32).toString('hex')
 
 /*
   FNOS-069：运行参数优先级为菜单配置（GATEWAY_DSH_WEB_CONFIG，默认与
@@ -43,7 +47,8 @@ function processBaseOptions(): Omit<WebProcessOptions, 'args' | 'healthUrl'> {
   if (!DSH_BIN || !DSH_PID_FILE) throw new Error('DSH_BIN and DSH_PID_FILE are required to manage DSH Web')
   return {
     command: DSH_BIN,
-    ...(dshEnvironment === undefined ? {} : { env: dshEnvironment }),
+    // 插件只信任携带该令牌的网关转发请求与接口调用（TASK-101）。
+    env: { ...(dshEnvironment ?? process.env), [GATEWAY_INTERNAL_TOKEN_ENV]: INTERNAL_TOKEN },
     cwd: DSH_CWD,
     pidFile: DSH_PID_FILE,
     startingPidFile: `${DSH_PID_FILE}.starting`,
@@ -94,6 +99,7 @@ const { close, server, warmSession, resetSession: reset } = createGateway({
   getUpstream,
   pathAllowlist: new PathAllowlistStore(PATH_ALLOWLIST_FILE),
   webConfig,
+  internalToken: INTERNAL_TOKEN,
   ...(webProcess === undefined ? {} : { webProcess }),
 })
 resetSession = reset

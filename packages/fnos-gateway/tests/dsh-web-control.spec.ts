@@ -10,6 +10,21 @@ import { dshWebFilePaths, readDshWebConfigFile, writeDshWebEnvFile } from '../sr
 import { buildDshWebArgs } from '../src/config/dsh-web-args.ts'
 import type { WebProcessOptions, WebProcessSnapshot } from '../src/server/web-process.ts'
 
+const CONTROL_TOKEN = 'test-control-token'
+const PLATFORM_ADMIN = {
+  'x-requested-with': 'fetch',
+  'x-trim-userid': '1000',
+  'x-trim-username': 'admin',
+  'x-trim-isadmin': 'true',
+}
+const PLATFORM_ADMIN_INTERNAL = { ...PLATFORM_ADMIN, 'x-fnos-control-token': CONTROL_TOKEN }
+const PLATFORM_USER = {
+  'x-requested-with': 'fetch',
+  'x-trim-userid': '1001',
+  'x-trim-username': 'alice',
+  'x-trim-isadmin': 'false',
+}
+
 /**
  * FNOS-069：菜单保存 Web 参数的网关控制逻辑——
  * 校验 → 原子写 dsh-web.json → 切换上游并重启 DSH Web；失败恢复旧配置与旧上游。
@@ -229,6 +244,7 @@ describe('FNOS-069 网关控制路由与动态上游', () => {
       gatewayPrefix: '/app/fn-deepseek-harness',
       upstreamHost: '127.0.0.1',
       upstreamPort: 1,
+      internalToken: CONTROL_TOKEN,
       ...(options.getUpstream === undefined ? {} : { getUpstream: options.getUpstream }),
       ...(options.webConfig === undefined ? {} : { webConfig: options.webConfig as never }),
     })
@@ -254,10 +270,16 @@ describe('FNOS-069 网关控制路由与动态上游', () => {
     })
   }
 
-  it('GET 读取配置；POST 需要管理员头（缺失 403，假管理员头也 403），成功返回 restarted', async () => {
+  it('GET 读取配置要求平台登录身份；POST 要求平台管理员 + 本机内部令牌，伪造头 403，成功返回 restarted', async () => {
     const { control } = await setup()
     const { socketPath } = await startGateway({ webConfig: control })
-    const read = await request(socketPath, 'GET', '/__fnos-gateway/control/web/config')
+    const anonymousRead = await request(socketPath, 'GET', '/__fnos-gateway/control/web/config')
+    expect(anonymousRead.status).toBe(403)
+    expect(anonymousRead.json).toEqual({ error: 'same-origin-required' })
+    const forgedRead = await request(socketPath, 'GET', '/__fnos-gateway/control/web/config', { 'x-requested-with': 'fetch', 'x-trim-isadmin': 'true' })
+    expect(forgedRead.status).toBe(403)
+    expect(forgedRead.json).toEqual({ error: 'platform-session-required' })
+    const read = await request(socketPath, 'GET', '/__fnos-gateway/control/web/config', PLATFORM_USER)
     expect(read.status).toBe(200)
     expect((read.json.resolved as { host: string }).host).toBe('192.168.1.10')
 
@@ -265,8 +287,16 @@ describe('FNOS-069 网关控制路由与动态上游', () => {
     expect(forbidden.status).toBe(403)
     const fakeAdmin = await request(socketPath, 'POST', '/__fnos-gateway/control/web/config', { 'content-type': 'application/json', 'x-trim-isadmin': 'false', 'x-requested-with': 'fetch' }, JSON.stringify({ webHost: '10.0.0.5' }))
     expect(fakeAdmin.status).toBe(403)
+    const forgedAdmin = await request(socketPath, 'POST', '/__fnos-gateway/control/web/config', { 'content-type': 'application/json', 'x-trim-isadmin': 'true', 'x-requested-with': 'fetch' }, JSON.stringify({ webHost: '10.0.0.5' }))
+    expect(forgedAdmin.status).toBe(403)
+    const normalUser = await request(socketPath, 'POST', '/__fnos-gateway/control/web/config', { 'content-type': 'application/json', ...PLATFORM_USER, 'x-fnos-control-token': CONTROL_TOKEN }, JSON.stringify({ webHost: '10.0.0.5' }))
+    expect(normalUser.status).toBe(403)
+    expect(normalUser.json).toEqual({ error: 'administrator-required' })
+    const browserAdmin = await request(socketPath, 'POST', '/__fnos-gateway/control/web/config', { 'content-type': 'application/json', ...PLATFORM_ADMIN }, JSON.stringify({ webHost: '10.0.0.5' }))
+    expect(browserAdmin.status).toBe(403)
+    expect(browserAdmin.json).toEqual({ error: 'administrator-required' })
 
-    const admin = { 'content-type': 'application/json', 'x-trim-isadmin': 'true', 'x-requested-with': 'fetch' }
+    const admin = { ...PLATFORM_ADMIN_INTERNAL, 'content-type': 'application/json' }
     const invalid = await request(socketPath, 'POST', '/__fnos-gateway/control/web/config', admin, JSON.stringify({ webHost: '0.0.0.0' }))
     expect(invalid.status).toBe(400)
     expect(invalid.json.error).toBe('invalid-dsh-web-config')

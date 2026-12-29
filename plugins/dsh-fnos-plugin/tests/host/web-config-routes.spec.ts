@@ -9,6 +9,24 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { FNOS_DSH_WEB_CONFIG_PROXY_ROUTE } from '../../src/contracts/dsh-web-contract.ts'
 import { readLocalWebConfigSnapshot, registerWebConfigRoutes, type WebConfigRouteOptions } from '../../src/host/web-config-routes.ts'
 
+const CONTROL_TOKEN = 'test-control-token'
+/** 网关代理转发到 DSH Web 时写入的信任标记 + 平台身份头。 */
+const PLATFORM_TRUST = {
+  'x-fnos-gateway-trust': CONTROL_TOKEN,
+  'x-trim-userid': '1000',
+  'x-trim-username': 'admin',
+  'x-trim-isadmin': 'true',
+}
+const PLATFORM_USER_TRUST = {
+  ...PLATFORM_TRUST,
+  'x-trim-userid': '1001',
+  'x-trim-username': 'alice',
+  'x-trim-isadmin': 'false',
+}
+function gatewayEnv(socketPath: string, prefix = '/app/fn-deepseek-harness'): NodeJS.ProcessEnv {
+  return { GATEWAY_SOCKET: socketPath, GATEWAY_PREFIX: prefix, FNOS_GATEWAY_INTERNAL_TOKEN: CONTROL_TOKEN }
+}
+
 /**
  * FNOS-076 Web 参数宿主同源代理：
  * - 默认要求 DSH 登录态（WebServer 鉴权先于处理器）并校验同源；
@@ -240,21 +258,48 @@ describe('FNOS-076 web-config route registration and trust', () => {
 })
 
 describe('FNOS-076 web-config through gateway control socket', () => {
-  it('GET 经本机套接字转发到网关控制接口（带前缀、无管理员标记），快照原样返回', async () => {
+  it('GET 经本机套接字转发到网关控制接口（带前缀、转发可信平台身份），快照原样返回', async () => {
     const gateway = await startGateway((record, res) => {
       res.statusCode = 200
       res.setHeader('content-type', 'application/json')
       res.end(JSON.stringify(snapshotFixture()))
     })
-    const { route } = register({ env: { GATEWAY_SOCKET: gateway.socketPath, GATEWAY_PREFIX: '/app/fn-deepseek-harness/' } })
-    const reply = await request(await serve(route), 'GET', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE)
+    const { route } = register({ env: gatewayEnv(gateway.socketPath, '/app/fn-deepseek-harness/') })
+    const reply = await request(await serve(route), 'GET', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE, { headers: PLATFORM_USER_TRUST })
     expect(reply.status).toBe(200)
     expect(reply.json).toEqual(snapshotFixture())
     expect(gateway.requests).toHaveLength(1)
     expect(`${gateway.requests[0]?.method ?? ''} ${gateway.requests[0]?.url ?? ''}`).toBe('GET /app/fn-deepseek-harness/__fnos-gateway/control/web/config')
     expect(gateway.requests[0]?.headers['x-requested-with']).toBe('fetch')
-    expect(gateway.requests[0]?.headers['x-trim-isadmin']).toBeUndefined()
+    expect(gateway.requests[0]?.headers['x-trim-userid']).toBe('1001')
+    expect(gateway.requests[0]?.headers['x-trim-username']).toBe('alice')
+    expect(gateway.requests[0]?.headers['x-trim-isadmin']).toBe('false')
+    expect(gateway.requests[0]?.headers['x-fnos-control-token']).toBeUndefined()
     expect(gateway.requests[0]?.body).toBe('')
+  })
+
+  it('GET 缺少可信平台身份（直连 DSH Web 或伪造 X-Trim-*）时不转发网关，降级本地只读快照', async () => {
+    const dir = await tempDir()
+    const { configPath, envPath } = await writeRuntimeFiles(dir)
+    const gateway = await startGateway((_record, res) => {
+      res.statusCode = 200
+      res.setHeader('content-type', 'application/json')
+      res.end(JSON.stringify(snapshotFixture()))
+    })
+    const { route } = register({
+      env: gatewayEnv(gateway.socketPath),
+      configPath,
+      envPath,
+      webServer: { host: '10.0.0.9', port: 45678 },
+    })
+    const port = await serve(route)
+    for (const headers of [{}, { 'x-trim-isadmin': 'true', 'x-trim-userid': '1000', 'x-trim-username': 'admin' }, { ...PLATFORM_TRUST, 'x-fnos-gateway-trust': 'wrong-token' }]) {
+      const reply = await request(port, 'GET', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE, { headers })
+      expect(reply.status).toBe(200)
+      expect(reply.json.editable).toBe(true)
+      expect((reply.json.resolved as Record<string, unknown>).port).toBe(3100)
+    }
+    expect(gateway.requests).toHaveLength(0)
   })
 
   it('GET 在网关返回 404/非快照或连接失败时降级为本地只读快照', async () => {
@@ -266,41 +311,41 @@ describe('FNOS-076 web-config through gateway control socket', () => {
       res.end(JSON.stringify({ error: 'web-config-unavailable' }))
     })
     const degraded = await request(await serve(register({
-      env: { GATEWAY_SOCKET: gateway.socketPath },
+      env: gatewayEnv(gateway.socketPath),
       configPath,
       envPath,
       webServer: { host: '10.0.0.9', port: 45678 },
-    }).route), 'GET', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE)
+    }).route), 'GET', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE, { headers: PLATFORM_USER_TRUST })
     expect(degraded.status).toBe(200)
     expect(degraded.json.editable).toBe(true)
     expect((degraded.json.resolved as Record<string, unknown>).port).toBe(3100)
 
     const missingSocket = join(dir, 'no-such.sock')
     const fallback = await request(await serve(register({
-      env: { GATEWAY_SOCKET: missingSocket },
+      env: gatewayEnv(missingSocket),
       configPath,
       envPath,
       webServer: { host: '10.0.0.9', port: 45678 },
-    }).route), 'GET', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE)
+    }).route), 'GET', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE, { headers: PLATFORM_USER_TRUST })
     expect(fallback.status).toBe(200)
     expect(fallback.json.editable).toBe(true)
   })
 
-  it('POST 有网关时立即回 202 受理，响应发出后才经套接字触发异步保存并补管理员标记', async () => {
+  it('POST 有网关时要求可信平台管理员：立即回 202，响应发出后才带平台身份头与内部令牌触发异步保存', async () => {
     const gateway = await startGateway((_record, res) => {
       res.statusCode = 202
       res.setHeader('content-type', 'application/json')
       res.end(JSON.stringify({ accepted: true, operationId: 'x' }))
     })
     const { route } = register({
-      env: { GATEWAY_SOCKET: gateway.socketPath, GATEWAY_PREFIX: '/app/fn-deepseek-harness' },
+      env: gatewayEnv(gateway.socketPath),
       dispatchDelayMs: 80,
       createOperationId: () => 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     })
     const port = await serve(route)
     const body = JSON.stringify({ webHost: '10.0.0.5', webPort: '50001', trustedHosts: '10.0.0.5' })
     const ok = await request(port, 'POST', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE, {
-      headers: { 'content-type': 'application/json', origin: 'http://nas.local:5666', 'sec-fetch-site': 'same-origin' },
+      headers: { 'content-type': 'application/json', origin: 'http://nas.local:5666', 'sec-fetch-site': 'same-origin', ...PLATFORM_TRUST },
       body,
     })
     expect(ok.status).toBe(202)
@@ -317,7 +362,10 @@ describe('FNOS-076 web-config through gateway control socket', () => {
     const forwarded = gateway.requests[0]
     expect(`${forwarded?.method ?? ''} ${forwarded?.url ?? ''}`).toBe('POST /app/fn-deepseek-harness/__fnos-gateway/control/web/config/async?operation=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')
     expect(forwarded?.headers['x-requested-with']).toBe('fetch')
+    expect(forwarded?.headers['x-trim-userid']).toBe('1000')
+    expect(forwarded?.headers['x-trim-username']).toBe('admin')
     expect(forwarded?.headers['x-trim-isadmin']).toBe('true')
+    expect(forwarded?.headers['x-fnos-control-token']).toBe(CONTROL_TOKEN)
     expect(forwarded?.headers['content-type']).toBe('application/json')
     expect(forwarded?.body).toBe(body)
   })
@@ -333,10 +381,10 @@ describe('FNOS-076 web-config through gateway control socket', () => {
       res.setHeader('content-type', 'application/json')
       res.end(JSON.stringify(states.shift()))
     })
-    const { route } = register({ env: { GATEWAY_SOCKET: gateway.socketPath, GATEWAY_PREFIX: '/app/fn-deepseek-harness/' } })
+    const { route } = register({ env: gatewayEnv(gateway.socketPath, '/app/fn-deepseek-harness/') })
     const port = await serve(route)
     for (let index = 0; index < 3; index += 1) {
-      const reply = await request(port, 'GET', `${FNOS_DSH_WEB_CONFIG_PROXY_ROUTE}?operation=bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb`)
+      const reply = await request(port, 'GET', `${FNOS_DSH_WEB_CONFIG_PROXY_ROUTE}?operation=bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb`, { headers: PLATFORM_TRUST })
       expect(reply.status).toBe(200)
       expect(reply.json.state).toBe(['pending', 'succeeded', 'failed'][index])
     }
@@ -345,7 +393,10 @@ describe('FNOS-076 web-config through gateway control socket', () => {
       expect(forwarded.method).toBe('GET')
       expect(forwarded.url).toBe('/app/fn-deepseek-harness/__fnos-gateway/control/web/config/operation?id=bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb')
       expect(forwarded.headers['x-requested-with']).toBe('fetch')
+      expect(forwarded.headers['x-trim-userid']).toBe('1000')
+      expect(forwarded.headers['x-trim-username']).toBe('admin')
       expect(forwarded.headers['x-trim-isadmin']).toBe('true')
+      expect(forwarded.headers['x-fnos-control-token']).toBe(CONTROL_TOKEN)
       expect(forwarded.body).toBe('')
     }
   })
@@ -356,13 +407,13 @@ describe('FNOS-076 web-config through gateway control socket', () => {
       res.setHeader('content-type', 'application/json')
       res.end(JSON.stringify({ error: 'web-config-operation-not-found' }))
     })
-    const { route } = register({ env: { GATEWAY_SOCKET: missing.socketPath } })
+    const { route } = register({ env: gatewayEnv(missing.socketPath) })
     const port = await serve(route)
-    const bad = await request(port, 'GET', `${FNOS_DSH_WEB_CONFIG_PROXY_ROUTE}?operation=bad`)
+    const bad = await request(port, 'GET', `${FNOS_DSH_WEB_CONFIG_PROXY_ROUTE}?operation=bad`, { headers: PLATFORM_TRUST })
     expect(bad.status).toBe(400)
     expect(bad.json.error).toBe('invalid-operation-id')
 
-    const notFound = await request(port, 'GET', `${FNOS_DSH_WEB_CONFIG_PROXY_ROUTE}?operation=bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb`)
+    const notFound = await request(port, 'GET', `${FNOS_DSH_WEB_CONFIG_PROXY_ROUTE}?operation=bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb`, { headers: PLATFORM_TRUST })
     expect(notFound.status).toBe(404)
     expect(notFound.json.error).toBe('web-config-operation-not-found')
 
@@ -371,19 +422,26 @@ describe('FNOS-076 web-config through gateway control socket', () => {
       res.setHeader('content-type', 'text/html')
       res.end('<html>not json</html>')
     })
-    const garbagePort = await serve(register({ env: { GATEWAY_SOCKET: garbage.socketPath } }).route)
-    const invalid = await request(garbagePort, 'GET', `${FNOS_DSH_WEB_CONFIG_PROXY_ROUTE}?operation=bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb`)
+    const garbagePort = await serve(register({ env: gatewayEnv(garbage.socketPath) }).route)
+    const invalid = await request(garbagePort, 'GET', `${FNOS_DSH_WEB_CONFIG_PROXY_ROUTE}?operation=bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb`, { headers: PLATFORM_TRUST })
     expect(invalid.status).toBe(503)
     expect(invalid.json.error).toBe('web-config-operation-unavailable')
     expect(invalid.json.retryable).toBe(true)
 
     const dir = await tempDir()
     const missingSocket = join(dir, 'no-such.sock')
-    const gonePort = await serve(register({ env: { GATEWAY_SOCKET: missingSocket } }).route)
-    const unreachable = await request(gonePort, 'GET', `${FNOS_DSH_WEB_CONFIG_PROXY_ROUTE}?operation=bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb`)
+    const gonePort = await serve(register({ env: gatewayEnv(missingSocket) }).route)
+    const unreachable = await request(gonePort, 'GET', `${FNOS_DSH_WEB_CONFIG_PROXY_ROUTE}?operation=bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb`, { headers: PLATFORM_TRUST })
     expect(unreachable.status).toBe(503)
     expect(unreachable.json.error).toBe('web-config-operation-unavailable')
     expect(unreachable.json.retryable).toBe(true)
+
+    const anonymous = await request(port, 'GET', `${FNOS_DSH_WEB_CONFIG_PROXY_ROUTE}?operation=bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb`)
+    expect(anonymous.status).toBe(403)
+    expect(anonymous.json.error).toBe('administrator-required')
+    const forged = await request(port, 'GET', `${FNOS_DSH_WEB_CONFIG_PROXY_ROUTE}?operation=bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb`, { headers: PLATFORM_USER_TRUST })
+    expect(forged.status).toBe(403)
+    expect(forged.json.error).toBe('administrator-required')
   })
 
   it('异步保存触发失败（网关不可达或拒绝）时，宿主记录同一 operationId 的可读失败供查询', async () => {
@@ -393,31 +451,31 @@ describe('FNOS-076 web-config through gateway control socket', () => {
       res.setHeader('content-type', 'application/json')
       res.end(JSON.stringify({ error: 'administrator-required' }))
     })
-    const { route } = register({ env: { GATEWAY_SOCKET: rejected.socketPath }, dispatchDelayMs: 0 })
+    const { route } = register({ env: gatewayEnv(rejected.socketPath), dispatchDelayMs: 0 })
     const port = await serve(route)
     const accepted = await request(port, 'POST', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE, {
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...PLATFORM_TRUST },
       body: JSON.stringify({ webHost: '10.0.0.5' }),
     })
     expect(accepted.status).toBe(202)
     const id = accepted.json.operationId
     expect(typeof id).toBe('string')
     await new Promise(resolve => setTimeout(resolve, 30))
-    const failed = await request(port, 'GET', `${FNOS_DSH_WEB_CONFIG_PROXY_ROUTE}?operation=${String(id)}`)
+    const failed = await request(port, 'GET', `${FNOS_DSH_WEB_CONFIG_PROXY_ROUTE}?operation=${String(id)}`, { headers: PLATFORM_TRUST })
     expect(failed.status).toBe(200)
     expect(failed.json).toMatchObject({ operationId: id, state: 'failed', status: 403, error: 'administrator-required' })
     expect(rejected.requests).toHaveLength(1)
 
     const missing = join(dir, 'no-such.sock')
-    const { route: missingRoute } = register({ env: { GATEWAY_SOCKET: missing }, dispatchDelayMs: 0 })
+    const { route: missingRoute } = register({ env: gatewayEnv(missing), dispatchDelayMs: 0 })
     const missingPort = await serve(missingRoute)
     const accepted2 = await request(missingPort, 'POST', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE, {
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...PLATFORM_TRUST },
       body: JSON.stringify({ webHost: '10.0.0.5' }),
     })
     const id2 = accepted2.json.operationId
     await new Promise(resolve => setTimeout(resolve, 30))
-    const failed2 = await request(missingPort, 'GET', `${FNOS_DSH_WEB_CONFIG_PROXY_ROUTE}?operation=${String(id2)}`)
+    const failed2 = await request(missingPort, 'GET', `${FNOS_DSH_WEB_CONFIG_PROXY_ROUTE}?operation=${String(id2)}`, { headers: PLATFORM_TRUST })
     expect(failed2.status).toBe(200)
     expect(failed2.json).toMatchObject({ operationId: id2, state: 'failed', status: 503, error: 'web-config-unavailable' })
   })
@@ -425,7 +483,7 @@ describe('FNOS-076 web-config through gateway control socket', () => {
   it('网关对异步保存迟迟不回包时宿主仍先给页面 202；状态查询超时返回可重试 503', async () => {
     const silent = await startGateway(() => { /* 永不回应，模拟重启中的旧宿主/网关 */ })
     const { route } = register({
-      env: { GATEWAY_SOCKET: silent.socketPath },
+      env: gatewayEnv(silent.socketPath),
       dispatchDelayMs: 0,
       saveTimeoutMs: 60,
       operationTimeoutMs: 60,
@@ -434,16 +492,47 @@ describe('FNOS-076 web-config through gateway control socket', () => {
     const port = await serve(route)
     const startedAt = Date.now()
     const accepted = await request(port, 'POST', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE, {
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...PLATFORM_TRUST },
       body: JSON.stringify({ webHost: '10.0.0.5' }),
     })
     expect(accepted.status).toBe(202)
     expect(accepted.json.operationId).toBe('cccccccc-cccc-4ccc-8ccc-cccccccccccc')
     // 宿主不等网关回包就回了 202（远低于 60ms 的网关转发超时）。
     expect(Date.now() - startedAt).toBeLessThan(55)
-    const pending = await request(port, 'GET', `${FNOS_DSH_WEB_CONFIG_PROXY_ROUTE}?operation=cccccccc-cccc-4ccc-8ccc-cccccccccccc`)
+    const pending = await request(port, 'GET', `${FNOS_DSH_WEB_CONFIG_PROXY_ROUTE}?operation=cccccccc-cccc-4ccc-8ccc-cccccccccccc`, { headers: PLATFORM_TRUST })
     expect(pending.status).toBe(503)
     expect(pending.json).toMatchObject({ error: 'web-config-operation-unavailable', retryable: true })
+  })
+
+  it('网关模式 POST 拒绝普通用户、伪造身份头与直连 DSH Web 请求（403，不触发网关调用）', async () => {
+    const gateway = await startGateway((_record, res) => {
+      res.statusCode = 202
+      res.setHeader('content-type', 'application/json')
+      res.end(JSON.stringify({ accepted: true, operationId: 'x' }))
+    })
+    const { route } = register({ env: gatewayEnv(gateway.socketPath), dispatchDelayMs: 0 })
+    const port = await serve(route)
+    const body = JSON.stringify({ webHost: '10.0.0.5' })
+    const cases = [
+      // 普通用户（带网关代理信任标记）
+      PLATFORM_USER_TRUST,
+      // 直连 DSH Web 伪造完整平台管理员头，但无网关信任标记
+      { 'x-trim-userid': '1000', 'x-trim-username': 'admin', 'x-trim-isadmin': 'true' },
+      // 只有 x-trim-isadmin: true
+      { 'x-fnos-gateway-trust': CONTROL_TOKEN, 'x-trim-isadmin': 'true' },
+      // 信任标记错误
+      { ...PLATFORM_TRUST, 'x-fnos-gateway-trust': 'wrong-token' },
+    ]
+    for (const headers of cases) {
+      const reply = await request(port, 'POST', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE, {
+        headers: { 'content-type': 'application/json', ...headers },
+        body,
+      })
+      expect(reply.status).toBe(403)
+      expect(reply.json.error).toBe('administrator-required')
+    }
+    await new Promise(resolve => setTimeout(resolve, 30))
+    expect(gateway.requests).toHaveLength(0)
   })
 
   it('POST 无网关套接字时本地保存并返回新快照；请求体超限 413、非法 JSON 400', async () => {

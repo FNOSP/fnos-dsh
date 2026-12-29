@@ -11,10 +11,30 @@ import { FNOS_WEB_RESTART_ROUTE, type FnosWebRestartResponse } from '../../src/c
 import { registerWebActionsRoutes, type WebActionsRouteOptions } from '../../src/host/web-actions-routes.ts'
 import type { LocalRestartSpec } from '../../src/host/local-web-restart.ts'
 
+const CONTROL_TOKEN = 'test-control-token'
+/** 网关代理转发到 DSH Web 时写入的信任标记 + 平台身份头。 */
+const PLATFORM_ADMIN_TRUST = {
+  'x-fnos-gateway-trust': CONTROL_TOKEN,
+  'x-trim-userid': '1000',
+  'x-trim-username': 'admin',
+  'x-trim-isadmin': 'true',
+}
+const PLATFORM_USER_TRUST = {
+  ...PLATFORM_ADMIN_TRUST,
+  'x-trim-userid': '1001',
+  'x-trim-username': 'alice',
+  'x-trim-isadmin': 'false',
+}
+function gatewayEnv(socketPath: string, prefix = '/app/fn-deepseek-harness'): NodeJS.ProcessEnv {
+  return { GATEWAY_SOCKET: socketPath, GATEWAY_PREFIX: prefix, FNOS_GATEWAY_INTERNAL_TOKEN: CONTROL_TOKEN }
+}
+
 /**
- * FNOS-076 宿主重启路由：
+ * FNOS-076 / TASK-101 宿主重启路由：
  * - 路由默认要求 DSH 登录态（WebServer 鉴权先于处理器）并校验同源；
- * - 网关托管：经本机套接字预检后立即 202，响应发出后再请求网关重启（不带管理员标记）；
+ * - 网关托管：要求经平台可信会话验证的管理员身份（插件只信任网关代理标记过的
+ *   X-Trim-* 头），经本机套接字预检后立即 202，响应发出后带平台身份头请求网关
+ *   重启；普通用户与伪造身份头 403；
  * - 本地独立 dsh web：拉起等待助手后 202，响应发出后请求 appExit(0)，并发不重复拉起；
  * - 不支持的运行形态、缺失退出接口/端口、助手启动失败都返回可读 JSON，不误杀进程。
  */
@@ -225,16 +245,16 @@ describe('FNOS-076 restart route registration and trust', () => {
 })
 
 describe('FNOS-076 restart through fnOS gateway control socket', () => {
-  it('预检成功后立即 202；响应发出后带前缀请求网关重启，不带管理员标记与请求体', async () => {
+  it('平台管理员预检成功后立即 202；响应发出后带前缀与平台身份头请求网关重启，不带请求体', async () => {
     const gateway = await startGateway()
     const reg = register({
-      env: { GATEWAY_SOCKET: gateway.socketPath, GATEWAY_PREFIX: '/app/fn-deepseek-harness/' },
+      env: gatewayEnv(gateway.socketPath, '/app/fn-deepseek-harness/'),
       pid: 6100,
       spawnHelper: vi.fn(),
     })
     const started = Date.now()
     const reply = await request(await serve(reg.route), 'POST', FNOS_WEB_RESTART_ROUTE, {
-      headers: { origin: 'http://nas.local:5666', 'sec-fetch-site': 'same-origin' },
+      headers: { origin: 'http://nas.local:5666', 'sec-fetch-site': 'same-origin', ...PLATFORM_ADMIN_TRUST },
     })
     expect(reply.status).toBe(202)
     expect(reply.headers['cache-control']).toBe('no-store')
@@ -249,8 +269,14 @@ describe('FNOS-076 restart through fnOS gateway control socket', () => {
     ])
     expect(restartRequest.headers['x-requested-with']).toBe('fetch')
     expect(restartRequest.headers.accept).toBe('application/json')
-    expect(restartRequest.headers['x-trim-isadmin']).toBeUndefined()
+    expect(restartRequest.headers['x-trim-userid']).toBe('1000')
+    expect(restartRequest.headers['x-trim-username']).toBe('admin')
+    expect(restartRequest.headers['x-trim-isadmin']).toBe('true')
     expect(restartRequest.headers.cookie).toBeUndefined()
+    expect(JSON.stringify(restartRequest.headers)).not.toContain('x-fnos-control-token')
+    const statusRequest = gateway.requests[0]
+    expect(statusRequest?.headers['x-trim-userid']).toBe('1000')
+    expect(statusRequest?.headers['x-trim-isadmin']).toBe('true')
     expect(restartRequest.body).toBe('')
     expect(restartRequest.headers['content-length']).toBe('0')
     expect(reg.exit).not.toHaveBeenCalled()
@@ -263,10 +289,10 @@ describe('FNOS-076 restart through fnOS gateway control socket', () => {
       ['  ', '/__fnos-gateway/control/web/status'],
     ] as const) {
       const gateway = await startGateway()
-      const env: NodeJS.ProcessEnv = { GATEWAY_SOCKET: gateway.socketPath }
+      const env: NodeJS.ProcessEnv = gatewayEnv(gateway.socketPath)
       if (prefix !== undefined) env.GATEWAY_PREFIX = prefix
       const reg = register({ env, pid: 6101, spawnHelper: vi.fn() })
-      const reply = await request(await serve(reg.route), 'POST', FNOS_WEB_RESTART_ROUTE)
+      const reply = await request(await serve(reg.route), 'POST', FNOS_WEB_RESTART_ROUTE, { headers: PLATFORM_ADMIN_TRUST })
       expect(reply.status).toBe(202)
       await gateway.restarted
       expect(gateway.requests[0]?.url).toBe(expected)
@@ -278,10 +304,10 @@ describe('FNOS-076 restart through fnOS gateway control socket', () => {
   it('网关状态预检非 200 或套接字不可用时返回 503，不发送重启请求', async () => {
     const failed = await startGateway({ status: 503 })
     const unavailable = await request(await serve(register({
-      env: { GATEWAY_SOCKET: failed.socketPath },
+      env: gatewayEnv(failed.socketPath),
       pid: 6102,
       spawnHelper: vi.fn(),
-    }).route), 'POST', FNOS_WEB_RESTART_ROUTE)
+    }).route), 'POST', FNOS_WEB_RESTART_ROUTE, { headers: PLATFORM_ADMIN_TRUST })
     expect(unavailable.status).toBe(503)
     expect(unavailable.json.error).toBe('web-restart-unavailable')
     expect(String(unavailable.json.message)).toContain('gateway-control-status-503')
@@ -290,10 +316,10 @@ describe('FNOS-076 restart through fnOS gateway control socket', () => {
 
     const missingSocket = join(await tempDir(), 'missing.sock')
     const missing = await request(await serve(register({
-      env: { GATEWAY_SOCKET: missingSocket },
+      env: gatewayEnv(missingSocket),
       pid: 6103,
       spawnHelper: vi.fn(),
-    }).route), 'POST', FNOS_WEB_RESTART_ROUTE)
+    }).route), 'POST', FNOS_WEB_RESTART_ROUTE, { headers: PLATFORM_ADMIN_TRUST })
     expect(missing.status).toBe(503)
     expect(missing.json.error).toBe('web-restart-unavailable')
     expect(String(missing.json.message)).toContain('fnOS 网关控制接口不可用')
@@ -304,11 +330,11 @@ describe('FNOS-076 restart through fnOS gateway control socket', () => {
     const errorLog = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     try {
       const reg = register({
-        env: { GATEWAY_SOCKET: gateway.socketPath },
+        env: gatewayEnv(gateway.socketPath),
         pid: 6104,
-          spawnHelper: vi.fn(),
+        spawnHelper: vi.fn(),
       })
-      const reply = await request(await serve(reg.route), 'POST', FNOS_WEB_RESTART_ROUTE)
+      const reply = await request(await serve(reg.route), 'POST', FNOS_WEB_RESTART_ROUTE, { headers: PLATFORM_ADMIN_TRUST })
       expect(reply.status).toBe(202)
       await gateway.closedAfterRestart
       await new Promise(resolve => setTimeout(resolve, 50))
@@ -316,6 +342,33 @@ describe('FNOS-076 restart through fnOS gateway control socket', () => {
     } finally {
       errorLog.mockRestore()
     }
+  })
+  it('网关模式拒绝普通用户、伪造 X-Trim-* 与缺少网关信任标记的请求（403，不探测/不重启）', async () => {
+    const gateway = await startGateway()
+    const reg = register({ env: gatewayEnv(gateway.socketPath), pid: 6105, spawnHelper: vi.fn() })
+    const port = await serve(reg.route)
+    const cases = [
+      // 普通用户（带网关代理信任标记）
+      PLATFORM_USER_TRUST,
+      // 直连 DSH Web 伪造完整平台管理员头，但无网关信任标记
+      { 'x-trim-userid': '1000', 'x-trim-username': 'admin', 'x-trim-isadmin': 'true' },
+      // 只有伪造的 x-trim-isadmin
+      { 'x-fnos-gateway-trust': CONTROL_TOKEN, 'x-trim-isadmin': 'true' },
+      // 平台身份头不全
+      { 'x-fnos-gateway-trust': CONTROL_TOKEN, 'x-trim-isadmin': 'true', 'x-trim-userid': '1000' },
+      // 信任标记错误
+      { ...PLATFORM_ADMIN_TRUST, 'x-fnos-gateway-trust': 'wrong-token' },
+      // 完全没有平台身份
+      {},
+    ]
+    for (const headers of cases) {
+      const reply = await request(port, 'POST', FNOS_WEB_RESTART_ROUTE, { headers })
+      expect(reply.status).toBe(403)
+      expect(reply.json.error).toBe('administrator-required')
+    }
+    await new Promise(resolve => setTimeout(resolve, 180))
+    expect(gateway.requests).toHaveLength(0)
+    expect(reg.exit).not.toHaveBeenCalled()
   })
 })
 

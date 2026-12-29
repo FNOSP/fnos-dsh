@@ -21,7 +21,27 @@ afterEach(async () => {
 
 const ASYNC_PATH = '/__fnos-gateway/control/web/config/async'
 const OPERATION_PATH = '/__fnos-gateway/control/web/config/operation'
-const ADMIN = { 'x-requested-with': 'fetch', 'x-trim-isadmin': 'true' }
+const CONTROL_TOKEN = 'test-control-token'
+const ADMIN = {
+  'x-requested-with': 'fetch',
+  'x-trim-userid': '1000',
+  'x-trim-username': 'admin',
+  'x-trim-isadmin': 'true',
+  'x-fnos-control-token': CONTROL_TOKEN,
+}
+const ADMIN_SESSION = {
+  'x-requested-with': 'fetch',
+  'x-trim-userid': '1000',
+  'x-trim-username': 'admin',
+  'x-trim-isadmin': 'true',
+}
+const normalUser = {
+  'x-requested-with': 'fetch',
+  'x-trim-userid': '1001',
+  'x-trim-username': 'alice',
+  'x-trim-isadmin': 'false',
+  'x-fnos-control-token': CONTROL_TOKEN,
+}
 
 interface Reply {
   readonly status: number
@@ -57,6 +77,7 @@ async function startGateway(apply: (input: unknown) => Promise<Record<string, un
     gatewayPrefix: '/app/fn-deepseek-harness',
     upstreamHost: '127.0.0.1',
     upstreamPort: 1,
+    internalToken: CONTROL_TOKEN,
     webConfig: { read, apply } as never,
   })
   await once(gateway.server, 'listening')
@@ -69,18 +90,38 @@ function snapshot(host = '10.0.0.5') {
 }
 
 describe('FNOS-076-10 网关异步保存与状态查询', () => {
-  it('异步 POST 与状态查询都要求管理员标记；缺少或伪造标记 403，方法不符 405', async () => {
+  it('异步 POST 与状态查询都要求可信平台管理员会话 + 本机内部令牌；伪造头、普通用户与浏览器直连均 403，方法不符 405', async () => {
     const apply = vi.fn(async () => snapshot())
     const { socketPath } = await startGateway(apply)
     const body = JSON.stringify({ webHost: '10.0.0.5' })
-    for (const headers of [{}, { 'x-requested-with': 'fetch' }, { 'x-requested-with': 'fetch', 'x-trim-isadmin': 'false' }]) {
+    const rejected = [
+      // 缺少同源标记
+      [{}, 'same-origin-required'],
+      // 只有 x-requested-with：没有任何平台身份
+      [{ 'x-requested-with': 'fetch' }, 'platform-session-required'],
+      // 只有 isadmin=false 的头：不是完整平台身份
+      [{ 'x-requested-with': 'fetch', 'x-trim-isadmin': 'false' }, 'platform-session-required'],
+      // 伪造的 x-trim-isadmin 单独出现：不是身份
+      [{ 'x-requested-with': 'fetch', 'x-trim-isadmin': 'true' }, 'platform-session-required'],
+      // 普通用户（管理员令牌也无效）
+      [normalUser, 'administrator-required'],
+      // 完整的伪造平台管理员头，但没有本机内部令牌：浏览器直连控制端点无效
+      [ADMIN_SESSION, 'administrator-required'],
+      // 平台管理员头 + 错误令牌
+      [{ ...ADMIN_SESSION, 'x-fnos-control-token': 'wrong-token' }, 'administrator-required'],
+    ] as const
+    for (const [headers, error] of rejected) {
       const refused = await call(socketPath, 'POST', ASYNC_PATH, { ...headers, 'content-type': 'application/json' }, body)
       expect(refused.status).toBe(403)
-      expect(refused.json).toEqual({ error: 'administrator-required' })
+      expect(refused.json).toEqual({ error })
     }
     expect(apply).not.toHaveBeenCalled()
     const refusedQuery = await call(socketPath, 'GET', `${OPERATION_PATH}?id=11111111-1111-4111-8111-111111111111`)
     expect(refusedQuery.status).toBe(403)
+    expect(refusedQuery.json).toEqual({ error: 'same-origin-required' })
+    const browserAdminQuery = await call(socketPath, 'GET', `${OPERATION_PATH}?id=11111111-1111-4111-8111-111111111111`, ADMIN_SESSION)
+    expect(browserAdminQuery.status).toBe(403)
+    expect(browserAdminQuery.json).toEqual({ error: 'administrator-required' })
     const wrongMethod = await call(socketPath, 'GET', ASYNC_PATH, ADMIN)
     expect(wrongMethod.status).toBe(405)
     const wrongOperationMethod = await call(socketPath, 'POST', OPERATION_PATH, ADMIN)

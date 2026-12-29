@@ -1,6 +1,7 @@
 import type { ClientRequest, IncomingMessage } from 'node:http'
 import { HOP_BY_HOP_HEADERS } from '../constants/index.js'
 import { formatHostPort } from '../config/dsh-web-config.ts'
+import { GATEWAY_TRUST_HEADER } from '../server/platform-identity.js'
 
 const LOOPBACK_ORIGIN_SCHEMES = new Set(['http:', 'https:'])
 
@@ -9,6 +10,8 @@ export interface LoopbackContext {
   port: number
   /** 网关到上游这一跳的协议；TLS 上游时为 https（FNOS-070）。缺省 http。 */
   scheme?: 'http' | 'https'
+  /** 与 DSH Web 插件共享的内部信任令牌；写入身份信任标记（TASK-101）。 */
+  internalToken?: string
 }
 
 export function applyLoopbackHeaders(headers: Record<string, string | string[] | undefined>, ctx: LoopbackContext): Record<string, string | string[] | undefined> {
@@ -31,6 +34,11 @@ export function applyLoopbackHeaders(headers: Record<string, string | string[] |
 export function copyRequestHeaders(req: IncomingMessage, ctx: LoopbackContext): Record<string, string | string[] | undefined> {
   const headers: Record<string, string | string[] | undefined> = { ...req.headers }
   for (const header of HOP_BY_HOP_HEADERS) delete headers[header]
+  // TASK-101：永远剥离客户端自带的信任标记，再由网关写入自己的令牌，
+  // 防止直连 DSH Web 端口的请求伪造平台身份。
+  delete headers[GATEWAY_TRUST_HEADER]
+  const trustToken = ctx.internalToken?.trim()
+  if (trustToken !== undefined && trustToken !== '') headers[GATEWAY_TRUST_HEADER] = trustToken
   headers['accept-encoding'] = 'identity'
   return applyLoopbackHeaders(headers, ctx)
 }
@@ -40,6 +48,7 @@ export function applyProxyRequestHeaders(proxyReq: ClientRequest, req: IncomingM
   const headers = copyRequestHeaders(req, ctx)
   proxyReq.removeHeader('origin')
   proxyReq.removeHeader('sec-fetch-site')
+  proxyReq.removeHeader(GATEWAY_TRUST_HEADER)
   for (const [name, value] of Object.entries(headers)) {
     if (value === undefined) continue
     if (Array.isArray(value)) {

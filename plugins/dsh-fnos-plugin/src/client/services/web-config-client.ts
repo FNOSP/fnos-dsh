@@ -1,9 +1,12 @@
 /**
- * 「Web 参数」菜单的客户端调用（FNOS-069）。
+ * 「Web 参数」菜单的客户端调用（FNOS-069 / TASK-101）。
  *
- * 网关环境继续走应用网关控制路径 `/__fnos-gateway/control/web/config`；
- * 非网关页面走插件宿主同源代理 `/plugins/dsh-fnos/web-config`：
- * - GET 读取当前生效值、每项来源与默认值（网关不可达时为本地运行值只读快照）；
+ * 网关环境与非网关页面统一走插件宿主同源代理 `/plugins/dsh-fnos/web-config`
+ * （网关环境按 `<base>` 解析为 `/app/<应用名>/plugins/...`），不再由浏览器直连
+ * `/__fnos-gateway/control/web/config`——该控制接口的特权操作只接受本机插件
+ * 携带内部令牌与平台管理员身份的转发：
+ * - GET 读取当前生效值、每项来源与默认值（缺少可信平台身份或网关不可达时为
+ *   本地运行值只读快照）；
  * - POST 在网关可达时宿主先回 202 + operationId，再触发网关后台保存并重启；
  *   客户端轮询保存结果，成功后返回最终快照，明确失败时带字段错误与回退快照，
  *   重启期 404/502/503/断网只按未就绪继续；无网关时为本地保存。
@@ -16,7 +19,6 @@
 
 import {
   FNOS_DSH_WEB_CONFIG_PROXY_ROUTE,
-  FNOS_DSH_WEB_CONFIG_ROUTE,
   type DshWebConfigFieldError,
   type DshWebConfigSaveFailure,
   type DshWebConfigSaveInput,
@@ -92,31 +94,14 @@ function requestHeaders(extra: Record<string, string> = {}): Record<string, stri
   return { accept: 'application/json', ...extra }
 }
 
-/** 当前页面读取/保存 Web 参数应使用的地址。 */
+/** 当前页面读取/保存 Web 参数应使用的地址：统一走插件宿主同源代理。 */
 export function dshWebConfigRequestUrl(gateway = isFnosGatewayEnvironment()): string {
-  return gateway ? gatewayControlUrl(FNOS_DSH_WEB_CONFIG_ROUTE) : FNOS_DSH_WEB_CONFIG_PROXY_ROUTE
+  return gateway ? gatewayControlUrl(FNOS_DSH_WEB_CONFIG_PROXY_ROUTE) : FNOS_DSH_WEB_CONFIG_PROXY_ROUTE
 }
 
-/**
- * 请求地址候选：网关控制接口在非网关/旧网关页面可能返回 404，
- * 此时回退到插件宿主同源代理；代理会再按 GATEWAY_SOCKET 选择网关或本地保存。
- */
-function dshWebConfigRequestUrls(gateway = isFnosGatewayEnvironment()): string[] {
-  const primary = dshWebConfigRequestUrl(gateway)
-  if (!gateway) return [primary]
-  const fallback = gatewayControlUrl(FNOS_DSH_WEB_CONFIG_PROXY_ROUTE)
-  return primary === fallback ? [primary] : [primary, fallback]
-}
-
-/** 带 404 回退的配置请求。 */
+/** 配置请求：只调用插件宿主同源代理，由宿主按运行环境选择网关或本地保存。 */
 async function requestConfig(method: 'GET' | 'POST', init: RequestInit): Promise<Response> {
-  const urls = dshWebConfigRequestUrls()
-  let response = await fetch(urls[0]!, { ...init, method })
-  for (const url of urls.slice(1)) {
-    if (response.status !== 404) break
-    response = await fetch(url, { ...init, method })
-  }
-  return response
+  return await fetch(dshWebConfigRequestUrl(), { ...init, method })
 }
 
 /** 读取当前 DSH Web 运行参数。 */

@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi, afterEach } from 'vitest'
 import { DshWebConfigSaveError, fetchDshWebConfig, saveDshWebConfig } from '../../src/client/services/web-config-client.ts'
-import { FNOS_DSH_WEB_CONFIG_ROUTE } from '../../src/contracts/dsh-web-contract.ts'
 
 /**
  * FNOS-069：飞牛设置「Web 参数」菜单的静态契约与客户端调用。
@@ -151,9 +150,9 @@ describe('FNOS-069 Web 参数菜单静态契约', () => {
     }
   })
 
-  it('客户端服务走网关统一控制路径，保存带 fetch 标记与同源凭据', () => {
-    expect(FNOS_DSH_WEB_CONFIG_ROUTE).toBe('/__fnos-gateway/control/web/config')
-    expect(CLIENT).toContain('gatewayControlUrl(FNOS_DSH_WEB_CONFIG_ROUTE)')
+  it('客户端服务统一走插件宿主同源代理路由，保存带 fetch 标记与同源凭据', () => {
+    expect(CLIENT).not.toContain('FNOS_DSH_WEB_CONFIG_ROUTE')
+    expect(CLIENT).toContain('gatewayControlUrl(FNOS_DSH_WEB_CONFIG_PROXY_ROUTE)')
     expect(CLIENT).toContain("requestConfig('GET'")
     expect(CLIENT).toContain("requestConfig('POST'")
     expect(CLIENT).toContain("'x-requested-with': 'fetch'")
@@ -688,10 +687,12 @@ describe('FNOS-072 选择器组件、工作区入口与 Docker 可信地址过�
 })
 
 describe('FNOS-076 Web 参数全环境读取与只读提示', () => {
-  it('请求地址按环境切换：网关直连控制接口，非网关走宿主代理', async () => {
+  it('请求地址按环境切换：网关环境按 base 解析宿主代理，非网关走宿主代理；不再直连网关控制接口', async () => {
     const { dshWebConfigRequestUrl } = await import('../../src/client/services/web-config-client.ts')
-    expect(dshWebConfigRequestUrl(true)).toBe('/__fnos-gateway/control/web/config')
+    expect(dshWebConfigRequestUrl(true)).toBe('/plugins/dsh-fnos/web-config')
     expect(dshWebConfigRequestUrl(false)).toBe('/plugins/dsh-fnos/web-config')
+    vi.stubGlobal('document', { querySelector: () => ({ href: 'http://nas.local:5666/app/fn-deepseek-harness/' }) })
+    expect(dshWebConfigRequestUrl(true)).toBe('http://nas.local:5666/app/fn-deepseek-harness/plugins/dsh-fnos/web-config')
   })
 
   it('卡片在只读环境显示只读提示，来源含 runtime，保存/恢复/放弃仍按 editable 禁用；九语言移除「菜单配置」键', () => {

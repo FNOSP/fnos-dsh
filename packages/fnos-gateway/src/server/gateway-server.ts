@@ -12,6 +12,7 @@ import { PATH_ALLOWLIST_EVENTS_PATH } from './path-allowlist.js'
 import { appAuthCallback } from '../middleware/app-auth-callback.js'
 import { WEB_CONTROL_CONFIG_ASYNC_PATH, WEB_CONTROL_CONFIG_OPERATION_PATH, WEB_CONTROL_CONFIG_PATH, WEB_CONTROL_RESTART_PATH, WEB_CONTROL_START_PATH, WEB_CONTROL_STATUS_PATH } from './web-process.js'
 import { DshWebConfigError } from './web-config-control.js'
+import { GATEWAY_CONTROL_TOKEN_HEADER, headerMatchesToken, isPlatformAdministrator, readPlatformIdentity } from './platform-identity.js'
 import { createGatewayWebConfigOperations, type WebConfigOperations } from './web-config-operations.js'
 import { createSession } from 'better-sse'
 import { DEFAULT_SSE_KEEPALIVE_INTERVAL } from '../constants/index.js'
@@ -22,59 +23,60 @@ function isOperationId(value: string): boolean {
 }
 
 function webControl(options: GatewayOptions, session: UpstreamSession, webConfigOperations: WebConfigOperations | undefined): connect.NextHandleFunction {
+  const controlPaths = new Set<string>([
+    WEB_CONTROL_STATUS_PATH,
+    WEB_CONTROL_START_PATH,
+    WEB_CONTROL_RESTART_PATH,
+    WEB_CONTROL_CONFIG_PATH,
+    WEB_CONTROL_CONFIG_ASYNC_PATH,
+    WEB_CONTROL_CONFIG_OPERATION_PATH,
+  ])
   return (req, res, next) => {
     const path = req.url?.split('?', 1)[0]
-    if (
-      path !== WEB_CONTROL_STATUS_PATH
-      && path !== WEB_CONTROL_START_PATH
-      && path !== WEB_CONTROL_RESTART_PATH
-      && path !== WEB_CONTROL_CONFIG_PATH
-      && path !== WEB_CONTROL_CONFIG_ASYNC_PATH
-      && path !== WEB_CONTROL_CONFIG_OPERATION_PATH
-    ) return next()
+    if (path === undefined || !controlPaths.has(path)) return next()
     res.setHeader('content-type', 'application/json; charset=utf-8')
-    if (path === WEB_CONTROL_CONFIG_ASYNC_PATH || path === WEB_CONTROL_CONFIG_OPERATION_PATH) {
-      // FNOS-076-10：非网关直连保存的异步受理与结果查询。只允许网关管理员标记；
-      // 异步保存必须先回 202，再由后台完成校验、落盘与重启，避免停旧宿主时断流。
-      // 同步保存接口保持不变，网关环境页面仍直接使用它。
-      const administrator = req.headers['x-requested-with'] === 'fetch' && String(req.headers['x-trim-isadmin'] ?? '').toLowerCase() === 'true'
-      if (path === WEB_CONTROL_CONFIG_OPERATION_PATH) {
-        if (req.method !== 'GET') { res.statusCode = 405; res.end(JSON.stringify({ error: 'method-not-allowed' })); return }
-        if (!administrator) { res.statusCode = 403; res.end(JSON.stringify({ error: 'administrator-required' })); return }
-        const id = new URL(req.url ?? '/', 'http://dsh-gateway.invalid').searchParams.get('id') ?? ''
-        if (!isOperationId(id)) {
-          res.statusCode = 400
-          res.end(JSON.stringify({ error: 'invalid-operation-id' }))
-          return
-        }
-        const operation = webConfigOperations?.get(id)
-        if (operation === undefined) {
-          res.statusCode = 404
-          res.end(JSON.stringify({ error: 'web-config-operation-not-found' }))
-          return
-        }
-        res.statusCode = 200
-        res.end(JSON.stringify(operation))
-        return
-      }
-      if (req.method !== 'POST') { res.statusCode = 405; res.end(JSON.stringify({ error: 'method-not-allowed' })); return }
-      if (!administrator) { res.statusCode = 403; res.end(JSON.stringify({ error: 'administrator-required' })); return }
+
+    /*
+      TASK-101：管理员权限只来自飞牛统一网关完成会话校验后转发的平台身份
+      （X-Trim-Userid / X-Trim-Username / X-Trim-Isadmin），三个头缺一不可。
+      x-requested-with 只作同源/CSRF 标记，x-trim-isadmin 单独出现也不算身份。
+      特权写操作还必须来自本机插件（内部令牌），浏览器直连网关控制路径无效。
+    */
+    const csrf = req.headers['x-requested-with'] === 'fetch'
+    const identity = readPlatformIdentity(req.headers)
+    const administrator = isPlatformAdministrator(identity)
+    const internal = headerMatchesToken(req.headers[GATEWAY_CONTROL_TOKEN_HEADER], options.internalToken)
+    const refuse = (status: number, error: string): void => {
+      if (res.writableEnded) return
+      res.statusCode = status
+      res.end(JSON.stringify({ error }))
+    }
+    /** 统一校验：读操作要求平台已登录身份；管理操作要求平台管理员，必要时还要本机内部令牌。 */
+    const authorize = (level: 'read' | 'admin' | 'admin-internal'): boolean => {
+      if (!csrf) { refuse(403, 'same-origin-required'); return false }
+      if (identity === undefined) { refuse(403, 'platform-session-required'); return false }
+      if (level === 'read') return true
+      if (!administrator) { refuse(403, 'administrator-required'); return false }
+      if (level === 'admin-internal' && !internal) { refuse(403, 'administrator-required'); return false }
+      return true
+    }
+
+    if (path === WEB_CONTROL_CONFIG_ASYNC_PATH) {
+      if (req.method !== 'POST') { refuse(405, 'method-not-allowed'); return }
+      if (!authorize('admin-internal')) return
       if (options.webConfig === undefined || webConfigOperations === undefined) {
-        res.statusCode = 404
-        res.end(JSON.stringify({ error: 'web-config-unavailable' }))
+        refuse(404, 'web-config-unavailable')
         return
       }
       void readJsonBody(req, WEB_CONFIG_BODY_LIMIT).then(value => {
         // 宿主可传入自己生成的不透明 id，使 DSH Web 重启后新宿主仍能按同一 id 查询。
         const requestedId = new URL(req.url ?? '/', 'http://dsh-gateway.invalid').searchParams.get('operation')
         if (requestedId !== null && !isOperationId(requestedId)) {
-          res.statusCode = 400
-          res.end(JSON.stringify({ error: 'invalid-operation-id' }))
+          refuse(400, 'invalid-operation-id')
           return
         }
         if (requestedId !== null && webConfigOperations.get(requestedId) !== undefined) {
-          res.statusCode = 409
-          res.end(JSON.stringify({ error: 'operation-id-conflict' }))
+          refuse(409, 'operation-id-conflict')
           return
         }
         const operation = webConfigOperations.begin(requestedId ?? undefined)
@@ -100,11 +102,29 @@ function webControl(options: GatewayOptions, session: UpstreamSession, webConfig
       })
       return
     }
+    if (path === WEB_CONTROL_CONFIG_OPERATION_PATH) {
+      if (req.method !== 'GET') { refuse(405, 'method-not-allowed'); return }
+      if (!authorize('admin-internal')) return
+      const id = new URL(req.url ?? '/', 'http://dsh-gateway.invalid').searchParams.get('id') ?? ''
+      if (!isOperationId(id)) {
+        refuse(400, 'invalid-operation-id')
+        return
+      }
+      const operation = webConfigOperations?.get(id)
+      if (operation === undefined) {
+        refuse(404, 'web-config-operation-not-found')
+        return
+      }
+      res.statusCode = 200
+      res.end(JSON.stringify(operation))
+      return
+    }
     if (path === WEB_CONTROL_CONFIG_PATH) {
-      // FNOS-069：Web 参数读取/保存。读取允许管理员页面同源 GET；保存必须是管理员 POST。
-      const administrator = req.headers['x-requested-with'] === 'fetch' && String(req.headers['x-trim-isadmin'] ?? '').toLowerCase() === 'true'
-      if (options.webConfig === undefined) { res.statusCode = 404; res.end(JSON.stringify({ error: 'web-config-unavailable' })); return }
+      if (req.method !== 'GET' && req.method !== 'POST') { refuse(405, 'method-not-allowed'); return }
+      if (options.webConfig === undefined) { refuse(404, 'web-config-unavailable'); return }
       if (req.method === 'GET') {
+        // 读取只要求平台登录态（管理员与普通用户均可查看当前生效参数）。
+        if (!authorize('read')) return
         void options.webConfig.read().then(value => {
           res.statusCode = 200
           res.end(JSON.stringify(value))
@@ -115,45 +135,44 @@ function webControl(options: GatewayOptions, session: UpstreamSession, webConfig
         })
         return
       }
-      if (req.method === 'POST') {
-        if (!administrator) { res.statusCode = 403; res.end(JSON.stringify({ error: 'administrator-required' })); return }
-        void readJsonBody(req, WEB_CONFIG_BODY_LIMIT).then(async value => {
-          try {
-            const snapshot = await options.webConfig!.apply(value)
-            res.statusCode = 200
-            res.end(JSON.stringify({ ...snapshot, restarted: true }))
-          } catch (error) {
-            if (res.writableEnded) return
-            if (error instanceof DshWebConfigError) {
-              res.statusCode = error.status
-              res.end(JSON.stringify({
-                error: error.code,
-                message: error.message,
-                fields: error.fields,
-                ...(error.snapshot === undefined ? {} : { snapshot: error.snapshot }),
-              }))
-              return
-            }
-            res.statusCode = 500
-            res.end(JSON.stringify({ error: 'web-config-save-failed', message: error instanceof Error ? error.message : String(error) }))
-          }
-        }).catch((error: unknown) => {
+      // 保存：平台管理员 + 本机插件内部令牌（浏览器直连控制路径不能保存）。
+      if (!authorize('admin-internal')) return
+      void readJsonBody(req, WEB_CONFIG_BODY_LIMIT).then(async value => {
+        try {
+          const snapshot = await options.webConfig!.apply(value)
+          res.statusCode = 200
+          res.end(JSON.stringify({ ...snapshot, restarted: true }))
+        } catch (error) {
           if (res.writableEnded) return
-          if (error instanceof Error && error.message === 'body-too-large') {
-            res.statusCode = 413
-            res.end(JSON.stringify({ error: 'payload-too-large', message: '请求体过大，证书与私钥单份不能超过 128 KB' }))
+          if (error instanceof DshWebConfigError) {
+            res.statusCode = error.status
+            res.end(JSON.stringify({
+              error: error.code,
+              message: error.message,
+              fields: error.fields,
+              ...(error.snapshot === undefined ? {} : { snapshot: error.snapshot }),
+            }))
             return
           }
-          res.statusCode = 400
-          res.end(JSON.stringify({ error: 'invalid-json' }))
-        })
-        return
-      }
-      res.statusCode = 405; res.end(JSON.stringify({ error: 'method-not-allowed' }))
+          res.statusCode = 500
+          res.end(JSON.stringify({ error: 'web-config-save-failed', message: error instanceof Error ? error.message : String(error) }))
+        }
+      }).catch((error: unknown) => {
+        if (res.writableEnded) return
+        if (error instanceof Error && error.message === 'body-too-large') {
+          res.statusCode = 413
+          res.end(JSON.stringify({ error: 'payload-too-large', message: '请求体过大，证书与私钥单份不能超过 128 KB' }))
+          return
+        }
+        res.statusCode = 400
+        res.end(JSON.stringify({ error: 'invalid-json' }))
+      })
       return
     }
-    if (options.webProcess === undefined) { res.statusCode = 404; res.end(JSON.stringify({ error: 'web-control-unavailable' })); return }
-    if (path === WEB_CONTROL_STATUS_PATH && req.method === 'GET') {
+    if (options.webProcess === undefined) { refuse(404, 'web-control-unavailable'); return }
+    if (path === WEB_CONTROL_STATUS_PATH) {
+      if (req.method !== 'GET') { refuse(405, 'method-not-allowed'); return }
+      if (!authorize('read')) return
       void options.webProcess.snapshot().then(value => res.end(JSON.stringify(value))).catch(() => {
         if (res.writableEnded) return
         res.statusCode = 503
@@ -161,15 +180,15 @@ function webControl(options: GatewayOptions, session: UpstreamSession, webConfig
       })
       return
     }
-    if (path === WEB_CONTROL_RESTART_PATH && req.method === 'POST') {
+    if (path === WEB_CONTROL_RESTART_PATH) {
+      if (req.method !== 'POST') { refuse(405, 'method-not-allowed'); return }
       /*
-        重启控制不经网关管理员标记鉴权（FNOS-076）：浏览器只能通过 DSH Web 自身
-        受登录态保护的同源插件路由进入；宿主进程验证用户已登录后，才经本机套接字
-        请求这里。网关套接字不暴露给浏览器。
-
-        重启在后台执行并立即回 202：DSH Web 随即被停止，同步等待完成再回包
-        会断在正在关闭的连接上。调用方靠 DSH Web 的新 PID 判断是否恢复。
+        TASK-101：重启属于管理动作，必须由平台管理员会话发起（恢复页经 fnOS
+        统一网关转发时由平台注入可信身份头）。重启在后台执行并立即回 202：
+        DSH Web 随即被停止，同步等待完成再回包会断在正在关闭的连接上。
+        调用方靠 DSH Web 的新 PID 判断是否恢复。
       */
+      if (!authorize('admin')) return
       const webProcess = options.webProcess
       res.statusCode = 202
       res.end(JSON.stringify({ accepted: true }))
@@ -188,10 +207,10 @@ function webControl(options: GatewayOptions, session: UpstreamSession, webConfig
       })
       return
     }
-    if (path === WEB_CONTROL_START_PATH && req.method === 'POST') {
-      // FNOS-069：启动控制仍要求管理员标记，与 Web 参数保存共用网关侧鉴权。
-      const administrator = req.headers['x-requested-with'] === 'fetch' && String(req.headers['x-trim-isadmin'] ?? '').toLowerCase() === 'true'
-      if (!administrator) { res.statusCode = 403; res.end(JSON.stringify({ error: 'administrator-required' })); return }
+    if (path === WEB_CONTROL_START_PATH) {
+      if (req.method !== 'POST') { refuse(405, 'method-not-allowed'); return }
+      // 启动控制与 Web 参数保存同样要求平台管理员 + 本机插件内部令牌。
+      if (!authorize('admin-internal')) return
       void options.webProcess.start().then(value => {
         // 启动后预热会话，页面的首个 WebSocket 升级才能带上它
         if (value.state === 'running') void session.ensure().catch(() => undefined)
@@ -204,7 +223,7 @@ function webControl(options: GatewayOptions, session: UpstreamSession, webConfig
       })
       return
     }
-    res.statusCode = 405; res.end(JSON.stringify({ error: 'method-not-allowed' }))
+    refuse(405, 'method-not-allowed')
   }
 }
 

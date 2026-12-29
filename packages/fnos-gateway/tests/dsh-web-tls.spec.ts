@@ -535,7 +535,7 @@ describe('FNOS-070 网关控制接口：大请求体与 TLS 字段', () => {
     }
     const webConfig = createGatewayWebConfigControl(runtime)
     const socketPath = join(dir, 'gw.sock')
-    const gateway = createGateway({ socketPath, gatewayPrefix: '/app/fn-deepseek-harness', upstreamHost: '127.0.0.1', upstreamPort: 1, webConfig })
+    const gateway = createGateway({ socketPath, gatewayPrefix: '/app/fn-deepseek-harness', upstreamHost: '127.0.0.1', upstreamPort: 1, webConfig, internalToken: 'test-control-token' })
     await once(gateway.server, 'listening')
     cleanups.push(async () => gateway.close())
     return { gateway, socketPath, paths }
@@ -547,7 +547,15 @@ describe('FNOS-070 网关控制接口：大请求体与 TLS 字段', () => {
         socketPath,
         path: '/app/fn-deepseek-harness/__fnos-gateway/control/web/config',
         method: 'POST',
-        headers: { 'x-requested-with': 'fetch', 'x-trim-isadmin': 'true', 'content-type': 'application/json', ...headers },
+        headers: {
+          'x-requested-with': 'fetch',
+          'x-trim-userid': '1000',
+          'x-trim-username': 'admin',
+          'x-trim-isadmin': 'true',
+          'x-fnos-control-token': 'test-control-token',
+          'content-type': 'application/json',
+          ...headers,
+        },
       }, res => {
         const chunks: Buffer[] = []
         res.on('data', c => chunks.push(Buffer.from(c)))

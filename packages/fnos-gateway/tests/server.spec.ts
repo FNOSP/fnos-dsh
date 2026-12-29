@@ -446,6 +446,7 @@ describe('gateway server', () => {
       gatewayPrefix: GATEWAY_PREFIX,
       upstreamHost: '127.0.0.1',
       upstreamPort: 1,
+      internalToken: 'test-control-token',
       webProcess: {
         snapshot: async () => { throw new Error('boom') },
         start: async () => { throw new Error('boom') },
@@ -457,7 +458,18 @@ describe('gateway server', () => {
     resources.push(async () => gateway.close())
     resources.push(async () => rm(directory, { recursive: true, force: true }))
     const request = (path: string, method: string) => new Promise<{ statusCode: number | undefined, body: string }>((resolve, reject) => {
-      const req = httpRequest({ socketPath: gatewaySocket, path, method, headers: { 'x-requested-with': 'fetch', 'x-trim-isadmin': 'true' } }, res => {
+      const req = httpRequest({
+        socketPath: gatewaySocket,
+        path,
+        method,
+        headers: {
+          'x-requested-with': 'fetch',
+          'x-trim-userid': '1000',
+          'x-trim-username': 'admin',
+          'x-trim-isadmin': 'true',
+          'x-fnos-control-token': 'test-control-token',
+        },
+      }, res => {
         const chunks: Buffer[] = []
         res.on('data', chunk => chunks.push(Buffer.from(chunk)))
         res.on('end', () => resolve({ statusCode: res.statusCode, body: Buffer.concat(chunks).toString() }))
