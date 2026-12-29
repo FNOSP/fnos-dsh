@@ -6,14 +6,14 @@
 
 | 插件 | 当前版本 | 用途 | 文档 |
 | --- | --- | --- | --- |
-| `@tnnevol/dsh-fnos` | `11.1.3` | 在 fnOS 中补充主题、授权目录、NAS 文件访问和会话日志导出 | [fnOS 系统集成](/plugins/dsh-fnos) |
-| `@tnnevol/dsh-codex-auth` | `11.1.3` | 使用 ChatGPT 账号登录 Codex，并接入模型、用量和图片输入能力 | [Codex Auth](/plugins/dsh-codex-auth) |
-| `@tnnevol/dsh-opencode` | `11.1.3` | 使用 OpenCode Console 账号登录，接入 OpenCode Console（按量）与 Go（套餐）模型 | [OpenCode](/plugins/dsh-opencode) |
-| `@tnnevol/dsh-zcode` | `11.1.3` | 使用 ZCode 账号登录，接入 ZCode Start Plan 模型 | [ZCode](/plugins/dsh-zcode) |
-| `@tnnevol/dsh-failover-search` | `11.1.3` | 接入 TinyFish 与 Tavily 搜索并按顺序故障转移，支持多账号分摊与用量展示 | [Failover Search](/plugins/dsh-failover-search) |
-| `@tnnevol/dsh-midscene` | `11.1.3` | 把 Midscene 浏览器自动化接到 DSH 已有模型，随包提供官方平台技能 | [Midscene Bridge](/plugins/dsh-midscene) |
-| `@tnnevol/dsh-semi-ui-showcase` | `11.1.3` | 展示 DSH 主题下的 Semi 组件与交互状态 | [Semi UI 组件总览](/plugins/dsh-semi-ui-showcase) |
-| `@tnnevol/dsh-connector` | `11.1.3` | 统一管理技能与 MCP 连接器的市场与已安装资源，按 DSH 官方 MCP 管理器接入 | [连接器](/plugins/dsh-connector) |
+| `@tnnevol/dsh-fnos` | `11.1.4` | 在 fnOS 中补充主题、授权目录、NAS 文件访问和会话日志导出 | [fnOS 系统集成](/plugins/dsh-fnos) |
+| `@tnnevol/dsh-codex-auth` | `11.1.4` | 使用 ChatGPT 账号登录 Codex，并接入模型、用量和图片输入能力 | [Codex Auth](/plugins/dsh-codex-auth) |
+| `@tnnevol/dsh-opencode` | `11.1.4` | 使用 OpenCode Console 账号登录，接入 OpenCode Console（按量）与 Go（套餐）模型 | [OpenCode](/plugins/dsh-opencode) |
+| `@tnnevol/dsh-zcode` | `11.1.4` | 使用 ZCode 账号登录，接入 ZCode Start Plan 模型 | [ZCode](/plugins/dsh-zcode) |
+| `@tnnevol/dsh-failover-search` | `11.1.4` | 接入 TinyFish 与 Tavily 搜索并按顺序故障转移，支持多账号分摊与用量展示 | [Failover Search](/plugins/dsh-failover-search) |
+| `@tnnevol/dsh-midscene` | `11.1.4` | 把 Midscene 浏览器自动化接到 DSH 已有模型，随包提供官方平台技能 | [Midscene Bridge](/plugins/dsh-midscene) |
+| `@tnnevol/dsh-semi-ui-showcase` | `11.1.4` | 展示 DSH 主题下的 Semi 组件与交互状态 | [Semi UI 组件总览](/plugins/dsh-semi-ui-showcase) |
+| `@tnnevol/dsh-connector` | `11.1.4` | 统一管理技能与 MCP 连接器的市场与已安装资源，按 DSH 官方 MCP 管理器接入 | [连接器](/plugins/dsh-connector) |
 | CLI 连接器插件包 | — | 独立插件包 + 官方 cliAccounts 的 CLI 连接器契约与最小示例 | [CLI 连接器插件开发](/plugins/cli-connector) |
 
 ## 在 fnOS 应用中安装
@@ -21,8 +21,8 @@
 `fn-deepseek-harness` 安装或升级时会自动准备内置插件（[fnOS 系统集成](/plugins/dsh-fnos)）。其他插件可在 DSH 的「插件」页安装，或按各插件页面的命令手动安装：
 
 ```sh
-dsh plugin --profile web add @tnnevol/dsh-fnos@11.1.3
-dsh plugin --profile web add @tnnevol/dsh-failover-search@11.1.3
+dsh plugin --profile web add @tnnevol/dsh-fnos@11.1.4
+dsh plugin --profile web add @tnnevol/dsh-failover-search@11.1.4
 ```
 
 安装后重启 DSH Web profile。手动安装请使用上表列出的精确版本。
