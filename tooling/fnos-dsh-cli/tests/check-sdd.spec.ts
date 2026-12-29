@@ -59,6 +59,25 @@ describe('SDD 文档检查适配 backlog/docs', () => {
     expect(checkSddDocs(root)).toEqual([])
   })
 
+  it('子计划使用 PLAN-FNOS-###-<后缀> 时不与主计划判重', () => {
+    const root = fixture({
+      '需求/sample.md': `${frontmatter()}# FNOS-999 示例需求\n\n见[计划](${planRoute})。\n`,
+      '计划/sample.md': `${frontmatter('requirement: /需求/sample\n')}# PLAN-FNOS-999 示例计划\n\n见[需求](${reqRoute})。\n`,
+      '计划/sample-catalog.md': `${frontmatter('requirement: /需求/sample\n')}# PLAN-FNOS-999-CATALOG 示例子计划\n\n见[需求](${reqRoute})。\n`,
+    })
+    expect(checkSddDocs(root)).toEqual([])
+  })
+
+  it('相同子计划编号重复出现在两个文档时报错', () => {
+    const root = fixture({
+      '需求/sample.md': `${frontmatter()}# FNOS-999 示例需求\n\n见[计划](${planRoute})。\n`,
+      '计划/sample.md': `${frontmatter('requirement: /需求/sample\n')}# PLAN-FNOS-999 示例计划\n\n见[需求](${reqRoute})。\n`,
+      '计划/sample-a.md': `${frontmatter('requirement: /需求/sample\n')}# PLAN-FNOS-999-CATALOG 示例子计划 A\n\n见[需求](${reqRoute})。\n`,
+      '计划/sample-b.md': `${frontmatter('requirement: /需求/sample\n')}# PLAN-FNOS-999-CATALOG 示例子计划 B\n\n见[需求](${reqRoute})。\n`,
+    })
+    expect(checkSddDocs(root).join('\n')).toContain('plan number PLAN-FNOS-999-CATALOG is duplicated')
+  })
+
   it('缺失必需规范文件时报错', () => {
     const root = fixture({})
     fs.rmSync(path.join(root, 'backlog', 'docs', '开发', 'doc-links-spec.md'))

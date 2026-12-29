@@ -134,7 +134,7 @@ export function checkSddDocs(root: string): string[] {
       }
     }
     if (kind === 'plan') {
-      if (h1 !== undefined && !/^PLAN-FNOS-\d+\b/.test(h1)) errors.push(`${relative(file)}: level-one title must start with PLAN-FNOS-###`)
+      if (h1 !== undefined && !/^PLAN-FNOS-\d+(?:-[A-Z0-9]+)?\b/.test(h1)) errors.push(`${relative(file)}: level-one title must start with PLAN-FNOS-###`)
       if (!/(?:\]\(<?\/documentation\/|\brequirement:\s*\/?需求\/)/.test(content)) {
         errors.push(`${relative(file)}: missing link to a requirement document`)
       }
@@ -173,7 +173,8 @@ export function checkSddDocs(root: string): string[] {
     if (!checked.has(file)) checkInternalLinks(file, read(file))
   }
   collectUniqueIds(requirementFiles, /^#\s+(FNOS-\d+)\b/gm, 'requirement number')
-  collectUniqueIds(planFiles, /^#\s+(PLAN-FNOS-\d+)\b/gm, 'plan number')
+  // 子计划使用 `PLAN-FNOS-###-<后缀>`（如 `PLAN-FNOS-064-CATALOG`），按完整编号判重。
+  collectUniqueIds(planFiles, /^#\s+(PLAN-FNOS-\d+(?:-[A-Z0-9]+)?)\b/gm, 'plan number')
   // 测试用例文档与需求同号，唯一性按需求级 FNOS-### 校验。
   collectUniqueIds(testFiles, /^#\s+(FNOS-\d+)\b/gm, 'test document number')
   return errors
