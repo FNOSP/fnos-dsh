@@ -1,19 +1,18 @@
 /**
- * 「Web 参数」菜单的宿主同源代理路由（FNOS-076）。
+ * 「Web 参数」菜单的宿主同源代理路由（FNOS-076 / TASK-101）。
  *
- * 网关环境下浏览器仍直接访问 `/__fnos-gateway/control/web/config`；非网关页面
- * （直连 NAS 的 DSH Web 端口、本地 `dsh web`）不能访问该路径，改由本路由提供：
+ * 页面统一调用本路由 `/plugins/dsh-fnos/web-config`：
  *
- * 1. 进程继承了 `GATEWAY_SOCKET` 时，经本机 Unix 套接字访问网关控制接口并补上
- *    `x-requested-with: fetch` 与 `x-trim-isadmin: true`（保存与启动控制仍要求
- *    管理员标记）。GET 读取快照。POST 不等待网关完成重启：先回 202 与宿主持有的
- *    operationId，响应发出后再触发网关异步保存（FNOS-076-10），因为网关重启会先
- *    停止当前 DSH Web 宿主，同步等待只会让浏览器看到断流。页面用
- *    `GET ?operation=<id>` 经本宿主查询网关保存状态，直到成功、失败或超时。
- * 2. 没有网关套接字（本地独立 `dsh web`）或套接字连接失败时，GET 从本机配置文件
- *    与环境解析只读快照：`editable: false`，并用当前 DSH Web 监听器的真实地址
- *    与端口覆盖未被菜单配置固定的监听地址/端口（来源标记为 `runtime`）。POST 返回
- *    503 `web-config-readonly`，不写盘、不假成功。
+ * 1. 进程继承了 `GATEWAY_SOCKET` 时经本机 Unix 套接字访问网关控制接口。
+ *    管理员权限只认平台可信会话：请求须由 fnOS 统一网关转发、携带完整
+ *    `X-Trim-*` 身份且 `X-Trim-Isadmin: true`，并带有网关代理写入的内部信任
+ *    标记；插件不再伪造 `x-trim-isadmin`。普通用户或直连 DSH Web 的伪造身份头
+ *    一律 403。GET 读取在可信平台登录态下转发网关快照，缺少可信身份时降级为
+ *    本地只读快照；POST 先回 202 与 operationId，响应发出后再带内部令牌与平台
+ *    身份头触发网关异步保存（FNOS-076-10）。
+ * 2. 没有网关套接字（本地独立 `dsh web`）时，GET 从本机配置文件与环境解析只读
+ *    快照；POST 在本地校验写盘，独立 `dsh web` 会自重启（FNOS-076），否则提示
+ *    下次启动生效。
  *
  * 路由默认要求 DSH 登录态（WebServer 鉴权先于处理器），处理器内再校验同源。
  *
@@ -48,6 +47,7 @@ import {
 import { dshWebTlsPaths, readTlsMaterial, removeTlsMaterial, writeTlsMaterial } from '../../../../packages/fnos-gateway/src/config/dsh-web-tls.ts'
 import { buildDshWebArgs } from '../../../../packages/fnos-gateway/src/config/dsh-web-args.ts'
 import { isStandaloneDshWebProcess, localRestartSpecFrom, spawnLocalRestartHelper, type LocalRestartSpec } from './local-web-restart.ts'
+import { controlTokenHeaders, platformIdentityHeaders, trustedPlatformIdentity } from './platform-session.ts'
 
 const DEFAULT_GATEWAY_PREFIX = '/app/fn-deepseek-harness'
 /** 网关 GET 转发超时：控制接口只读快照，应很快返回。 */
@@ -140,23 +140,20 @@ interface GatewayReply {
   readonly body: string
 }
 
-/** 经本机网关套接字转发一次 Web 参数请求。 */
+/** 经本机网关套接字转发一次 Web 参数请求；extraHeaders 是已验证的平台身份头或内部令牌头。 */
 function forwardToGateway(
   socketPath: string,
   path: string,
   method: 'GET' | 'POST',
   body: Buffer | undefined,
   timeoutMs: number,
-  asAdmin = false,
+  extraHeaders: Readonly<Record<string, string>> = {},
 ): Promise<GatewayReply> {
   return new Promise((resolve, reject) => {
     const headers: Record<string, string> = {
       accept: 'application/json',
       'x-requested-with': 'fetch',
-    }
-    // 保存、异步保存状态与启动控制仍要求管理员标记；DSH Web 宿主已完成自身登录态校验。
-    if (method === 'POST' || asAdmin) {
-      headers['x-trim-isadmin'] = 'true'
+      ...extraHeaders,
     }
     if (method === 'POST') {
       headers['content-type'] = 'application/json'
@@ -380,8 +377,8 @@ export function registerWebConfigRoutes(ctx: Context, options: WebConfigRouteOpt
   }
 
   /** 响应发出后触发网关异步保存；网关不可达/拒绝时在本地记录失败供页面读取。 */
-  const dispatchGatewaySave = (operationId: string, body: Buffer): void => {
-    void forwardToGateway(gatewaySocket, `${gatewayAsyncPath}?operation=${encodeURIComponent(operationId)}`, 'POST', body, saveTimeoutMs).then((reply) => {
+  const dispatchGatewaySave = (operationId: string, body: Buffer, authHeaders: Readonly<Record<string, string>>): void => {
+    void forwardToGateway(gatewaySocket, `${gatewayAsyncPath}?operation=${encodeURIComponent(operationId)}`, 'POST', body, saveTimeoutMs, authHeaders).then((reply) => {
       if (reply.status === 202) {
         // 网关已受理：后续以网关状态为准，避免旧宿主缓存遮蔽最终结果。
         localOperations.delete(operationId)
@@ -413,14 +410,14 @@ export function registerWebConfigRoutes(ctx: Context, options: WebConfigRouteOpt
   }
 
   /** 查询一次异步保存的最终/等待状态：本地分派失败优先，否则转发网关。 */
-  const queryOperation = async (operationId: string, res: ServerResponse): Promise<void> => {
+  const queryOperation = async (operationId: string, res: ServerResponse, authHeaders: Readonly<Record<string, string>>): Promise<void> => {
     const local = localOperations.get(operationId)
     if (local !== undefined) {
       sendJson(res, 200, local)
       return
     }
     try {
-      const reply = await forwardToGateway(gatewaySocket, `${gatewayOperationPath}?id=${encodeURIComponent(operationId)}`, 'GET', undefined, operationTimeoutMs, true)
+      const reply = await forwardToGateway(gatewaySocket, `${gatewayOperationPath}?id=${encodeURIComponent(operationId)}`, 'GET', undefined, operationTimeoutMs, authHeaders)
       if (reply.status === 200) {
         let parsed: unknown
         try { parsed = JSON.parse(reply.body) as unknown } catch { parsed = undefined }
@@ -467,7 +464,18 @@ export function registerWebConfigRoutes(ctx: Context, options: WebConfigRouteOpt
         return
       }
 
+      // TASK-101：只信任经网关代理转发的平台身份；直连 DSH Web 伪造 X-Trim-* 无效。
+      const identity = trustedPlatformIdentity(req, env)
+      const platformAdmin = identity?.isAdmin === true
+      const identityHeaders = identity === undefined ? {} : platformIdentityHeaders(identity)
+      const privilegedHeaders = { ...identityHeaders, ...controlTokenHeaders(env) }
+
       if (method === 'POST') {
+        // 网关模式下以已校验的平台管理员会话为前置条件（普通用户/直连端口一律拒绝）。
+        if (gatewaySocket !== '' && !platformAdmin) {
+          sendJson(res, 403, { error: 'administrator-required', message: '需要经 fnOS 统一网关验证的管理员会话' })
+          return
+        }
         let body: Buffer
         try {
           body = await readWebConfigBody(req)
@@ -503,7 +511,7 @@ export function registerWebConfigRoutes(ctx: Context, options: WebConfigRouteOpt
         const dispatch = (): void => {
           if (dispatched) return
           dispatched = true
-          setTimeout(() => { dispatchGatewaySave(operationId, body) }, dispatchDelayMs)
+          setTimeout(() => { dispatchGatewaySave(operationId, body, privilegedHeaders) }, dispatchDelayMs)
         }
         if (res.writableFinished) dispatch()
         else {
@@ -525,15 +533,19 @@ export function registerWebConfigRoutes(ctx: Context, options: WebConfigRouteOpt
           sendJson(res, 404, { error: 'web-config-operation-not-found' })
           return
         }
-        await queryOperation(operationId, res)
+        if (!platformAdmin) {
+          sendJson(res, 403, { error: 'administrator-required', message: '需要经 fnOS 统一网关验证的管理员会话' })
+          return
+        }
+        await queryOperation(operationId, res, privilegedHeaders)
         return
       }
 
-      // GET：有网关套接字时优先读网关快照（与网关环境行为一致）；连接失败、超时或
-      // 网关返回非 2xx/非快照时降级为本地只读快照，页面始终能展示当前运行值。
-      if (gatewaySocket !== '') {
+      // GET：有网关套接字且带可信平台登录态时优先读网关快照；缺少可信身份
+      // （例如直连 DSH Web 端口）、网关拒绝、连接失败或返回非快照时降级为本地只读快照。
+      if (gatewaySocket !== '' && identity !== undefined) {
         try {
-          const reply = await forwardToGateway(gatewaySocket, gatewayConfigPath, 'GET', undefined, getTimeoutMs)
+          const reply = await forwardToGateway(gatewaySocket, gatewayConfigPath, 'GET', undefined, getTimeoutMs, identityHeaders)
           if (reply.status === 200) {
             let parsed: unknown
             try { parsed = JSON.parse(reply.body) as unknown } catch { parsed = undefined }

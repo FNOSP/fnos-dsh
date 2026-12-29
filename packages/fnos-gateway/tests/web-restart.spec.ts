@@ -9,16 +9,32 @@ import { createGateway } from '../src/server/gateway-server.ts'
 import type { WebProcessSnapshot } from '../src/server/web-process.ts'
 
 /**
- * FNOS-076 网关重启控制：
- * - POST `web/restart` 不做网关管理员标记鉴权，后台执行并立即返回 202；
+ * FNOS-076 / TASK-101 网关重启控制：
+ * - POST `web/restart` 要求经平台可信会话验证的管理员身份（X-Trim-* 三头齐全且
+ *   x-trim-isadmin=true），后台执行并立即返回 202；
+ * - 特权配置/启动还要求本机插件内部令牌；普通用户与伪造头一律 403；
  * - 重启成功后丢弃旧会话并按新启动 Token 预热新会话；
- * - 失败/拒绝只记日志，不造成未处理拒绝；`web/start` 与 `web/config` 的管理员校验保留。
+ * - 失败/拒绝只记日志，不造成未处理拒绝。
  */
 const GATEWAY_PREFIX = '/app/fn-deepseek-harness'
 const RESTART_PATH = `${GATEWAY_PREFIX}/__fnos-gateway/control/web/restart`
 const STATUS_PATH = `${GATEWAY_PREFIX}/__fnos-gateway/control/web/status`
 const START_PATH = `${GATEWAY_PREFIX}/__fnos-gateway/control/web/start`
 const CONFIG_PATH = `${GATEWAY_PREFIX}/__fnos-gateway/control/web/config`
+const CONTROL_TOKEN = 'test-control-token'
+const PLATFORM_ADMIN = {
+  'x-requested-with': 'fetch',
+  'x-trim-userid': '1000',
+  'x-trim-username': 'admin',
+  'x-trim-isadmin': 'true',
+}
+const PLATFORM_ADMIN_INTERNAL = { ...PLATFORM_ADMIN, 'x-fnos-control-token': CONTROL_TOKEN }
+const PLATFORM_USER = {
+  'x-requested-with': 'fetch',
+  'x-trim-userid': '1001',
+  'x-trim-username': 'alice',
+  'x-trim-isadmin': 'false',
+}
 
 const cleanups: Array<() => Promise<void>> = []
 
@@ -127,7 +143,7 @@ async function startUpstream(): Promise<UpstreamFixture> {
 }
 
 describe('FNOS-076 gateway web restart control', () => {
-  it('无管理员标记也立即 202，后台重启一次；成功后按新启动 Token 重新换取会话', async () => {
+  it('平台管理员立即 202，后台重启一次；成功后按新启动 Token 重新换取会话', async () => {
     const upstream = await startUpstream()
     const socketPath = join(await tempDirectory(), 'gateway.sock')
     let currentToken = 'token-old'
@@ -139,6 +155,7 @@ describe('FNOS-076 gateway web restart control', () => {
       gatewayPrefix: GATEWAY_PREFIX,
       upstreamHost: '127.0.0.1',
       upstreamPort: upstream.port,
+      internalToken: CONTROL_TOKEN,
       webProcess: {
         getLaunchToken: () => currentToken,
         snapshot: async () => ({ state: 'running' as const, pid: 100 }),
@@ -158,7 +175,7 @@ describe('FNOS-076 gateway web restart control', () => {
     expect(upstream.tokens).toEqual(['token-old'])
 
     const reply = await within(
-      call(socketPath, 'POST', RESTART_PATH, { 'x-requested-with': 'fetch', accept: 'application/json' }),
+      call(socketPath, 'POST', RESTART_PATH, { ...PLATFORM_ADMIN, accept: 'application/json' }),
       1000,
       'gateway restart response',
     )
@@ -194,6 +211,7 @@ describe('FNOS-076 gateway web restart control', () => {
           gatewayPrefix: GATEWAY_PREFIX,
           upstreamHost: '127.0.0.1',
           upstreamPort: upstream.port,
+          internalToken: CONTROL_TOKEN,
           webProcess: {
             getLaunchToken: () => 'token-old',
             snapshot: async () => ({ state: 'running' as const, pid: 100 }),
@@ -210,7 +228,7 @@ describe('FNOS-076 gateway web restart control', () => {
         await once(gateway.server, 'listening')
         cleanups.push(async () => gateway.close())
         const beforeTokens = upstream.tokens.length
-        const reply = await call(socketPath, 'POST', RESTART_PATH)
+        const reply = await call(socketPath, 'POST', RESTART_PATH, PLATFORM_ADMIN)
         expect(reply.status).toBe(202)
         expect(reply.json).toEqual({ accepted: true })
         await vi.waitFor(() => {
@@ -224,7 +242,7 @@ describe('FNOS-076 gateway web restart control', () => {
     }
   })
 
-  it('保留 start、config 的管理员校验与 status 的只读 GET', async () => {
+  it('start/config 要求平台管理员 + 内部令牌，普通用户与伪造头 403；status 只读需平台登录身份', async () => {
     const upstream = await startUpstream()
     const socketPath = join(await tempDirectory(), 'gateway.sock')
     const start = vi.fn(async () => ({ state: 'running' as const, pid: 100 }))
@@ -234,6 +252,7 @@ describe('FNOS-076 gateway web restart control', () => {
       gatewayPrefix: GATEWAY_PREFIX,
       upstreamHost: '127.0.0.1',
       upstreamPort: upstream.port,
+      internalToken: CONTROL_TOKEN,
       webProcess: {
         getLaunchToken: () => 'token-old',
         snapshot: async () => ({ state: 'running' as const, pid: 100 }),
@@ -246,30 +265,44 @@ describe('FNOS-076 gateway web restart control', () => {
     await once(gateway.server, 'listening')
     cleanups.push(async () => gateway.close())
 
-    const status = await call(socketPath, 'GET', STATUS_PATH)
+    const anonymousStatus = await call(socketPath, 'GET', STATUS_PATH)
+    expect(anonymousStatus.status).toBe(403)
+    expect(anonymousStatus.json).toEqual({ error: 'same-origin-required' })
+    const status = await call(socketPath, 'GET', STATUS_PATH, PLATFORM_USER)
     expect(status.status).toBe(200)
 
-    for (const headers of [{}, { 'x-requested-with': 'fetch' }, { 'x-requested-with': 'fetch', 'x-trim-isadmin': 'false' }]) {
+    const refusedCases = [
+      [{}, 'same-origin-required'],
+      [{ 'x-requested-with': 'fetch' }, 'platform-session-required'],
+      [{ 'x-requested-with': 'fetch', 'x-trim-isadmin': 'false' }, 'platform-session-required'],
+      [{ 'x-requested-with': 'fetch', 'x-trim-isadmin': 'true' }, 'platform-session-required'],
+      [{ ...PLATFORM_USER, 'x-fnos-control-token': CONTROL_TOKEN }, 'administrator-required'],
+      [PLATFORM_ADMIN, 'administrator-required'],
+      [{ ...PLATFORM_ADMIN, 'x-fnos-control-token': 'wrong-token' }, 'administrator-required'],
+    ] as const
+    for (const [headers, error] of refusedCases) {
       const refusedStart = await call(socketPath, 'POST', START_PATH, headers)
       expect(refusedStart.status).toBe(403)
-      expect(refusedStart.json).toEqual({ error: 'administrator-required' })
+      expect(refusedStart.json).toEqual({ error })
       const refusedConfig = await call(socketPath, 'POST', CONFIG_PATH, { ...headers, 'content-type': 'application/json' }, '{}')
       expect(refusedConfig.status).toBe(403)
-      expect(refusedConfig.json).toEqual({ error: 'administrator-required' })
+      expect(refusedConfig.json).toEqual({ error })
     }
     expect(start).not.toHaveBeenCalled()
     expect(apply).not.toHaveBeenCalled()
 
-    const admin = { 'x-requested-with': 'fetch', 'x-trim-isadmin': 'true' }
-    const started = await call(socketPath, 'POST', START_PATH, admin)
+    const started = await call(socketPath, 'POST', START_PATH, PLATFORM_ADMIN_INTERNAL)
     expect(started.status).toBe(200)
     expect(start).toHaveBeenCalledTimes(1)
-    const saved = await call(socketPath, 'POST', CONFIG_PATH, { ...admin, 'content-type': 'application/json' }, '{}')
+    const saved = await call(socketPath, 'POST', CONFIG_PATH, { ...PLATFORM_ADMIN_INTERNAL, 'content-type': 'application/json' }, '{}')
     expect(saved.status).toBe(200)
     expect(apply).toHaveBeenCalledTimes(1)
 
-    // restart 仍不需要管理员标记，并且不受 start/config 的校验影响。
-    const restarted = await call(socketPath, 'POST', RESTART_PATH)
+    // 普通用户不能重启；平台管理员无需内部令牌即可触发恢复页重启。
+    const refusedRestart = await call(socketPath, 'POST', RESTART_PATH, PLATFORM_USER)
+    expect(refusedRestart.status).toBe(403)
+    expect(refusedRestart.json).toEqual({ error: 'administrator-required' })
+    const restarted = await call(socketPath, 'POST', RESTART_PATH, PLATFORM_ADMIN)
     expect(restarted.status).toBe(202)
   })
 

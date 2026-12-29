@@ -1,7 +1,8 @@
 /**
- * 「Web 参数」菜单的契约（FNOS-069/070）。
+ * 「Web 参数」菜单的契约（FNOS-069/070 / TASK-101）。
  *
- * 菜单直接调用应用网关的控制接口读取与保存 DSH Web 运行参数：
+ * 页面统一调用插件宿主同源代理；宿主在网关模式下经本机套接字调用应用网关的
+ * 控制接口（携带内部令牌与已验证的平台身份头），读取或保存 DSH Web 运行参数：
  * - GET 返回当前生效值、每项来源与默认值；
  * - POST 由网关校验、写入 dsh-web.json 并按新参数重启 DSH Web，失败自动回退。
  *
@@ -16,9 +17,9 @@ export const FNOS_DSH_WEB_CONFIG_ROUTE = '/__fnos-gateway/control/web/config'
 /**
  * 插件宿主侧的 Web 参数读取/保存代理路由（默认要求 DSH 登录态与同源）。
  *
- * 非网关页面（直连 NAS 的 DSH Web 端口、本地 `dsh web`）不能直接请求应用网关的
- * `/__fnos-gateway/...`。宿主路由在网关可达时经本机套接字转发读取/保存；
- * 不可达时返回当前运行值与磁盘配置组成的只读快照。
+ * 浏览器不再直接请求应用网关的 `/__fnos-gateway/...` 控制接口。宿主路由在网关
+ * 模式下经本机套接字转发读取/保存，保存要求经 fnOS 统一网关验证的管理员会话；
+ * 缺少可信平台身份或网关不可达时返回当前运行值与磁盘配置组成的只读快照。
  */
 export const FNOS_DSH_WEB_CONFIG_PROXY_ROUTE = '/plugins/dsh-fnos/web-config'
 

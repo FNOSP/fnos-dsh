@@ -25,6 +25,14 @@ afterEach(async () => {
 
 const GATEWAY_PREFIX = '/app/fn-deepseek-harness'
 const CONFIG_PATH = `${GATEWAY_PREFIX}/__fnos-gateway/control/web/config`
+const CONTROL_TOKEN = 'test-control-token'
+const ADMIN_HEADERS = {
+  'x-requested-with': 'fetch',
+  'x-trim-userid': '1000',
+  'x-trim-username': 'admin',
+  'x-trim-isadmin': 'true',
+  'x-fnos-control-token': CONTROL_TOKEN,
+}
 
 /** 一次预留多个互不相同的空闲端口（全部先监听再关闭，避免临时端口被复用）。 */
 async function freePorts(count: number): Promise<number[]> {
@@ -69,14 +77,14 @@ const server = http.createServer((req, res) => {
     res.writeHead(202, { 'content-type': 'application/json' })
     res.end(JSON.stringify({ accepted: true, operationId }))
     setTimeout(() => {
-      const asyncReq = http.request({ socketPath: process.env.GATEWAY_SOCKET, path: process.env.GATEWAY_PREFIX + '/__fnos-gateway/control/web/config/async?operation=' + operationId, method: 'POST', headers: { 'x-requested-with': 'fetch', 'x-trim-isadmin': 'true', 'content-type': 'application/json' } }, response => { response.resume() })
+      const asyncReq = http.request({ socketPath: process.env.GATEWAY_SOCKET, path: process.env.GATEWAY_PREFIX + '/__fnos-gateway/control/web/config/async?operation=' + operationId, method: 'POST', headers: { 'x-requested-with': 'fetch', 'x-trim-userid': '1000', 'x-trim-username': 'admin', 'x-trim-isadmin': 'true', 'x-fnos-control-token': process.env.FNOS_GATEWAY_INTERNAL_TOKEN, 'content-type': 'application/json' } }, response => { response.resume() })
       asyncReq.on('error', () => {})
       asyncReq.end(body)
     }, 120)
     return
   }
   // 旧的同步保存：宿主等待网关响应，网关重启会先停掉这个进程。
-  const syncReq = http.request({ socketPath: process.env.GATEWAY_SOCKET, path: process.env.GATEWAY_PREFIX + '/__fnos-gateway/control/web/config', method: 'POST', headers: { 'x-requested-with': 'fetch', 'x-trim-isadmin': 'true', 'content-type': 'application/json' } }, response => {
+  const syncReq = http.request({ socketPath: process.env.GATEWAY_SOCKET, path: process.env.GATEWAY_PREFIX + '/__fnos-gateway/control/web/config', method: 'POST', headers: { 'x-requested-with': 'fetch', 'x-trim-userid': '1000', 'x-trim-username': 'admin', 'x-trim-isadmin': 'true', 'x-fnos-control-token': process.env.FNOS_GATEWAY_INTERNAL_TOKEN, 'content-type': 'application/json' } }, response => {
     const chunks = []
     response.on('data', chunk => chunks.push(chunk))
     response.on('end', () => { try { res.writeHead(response.statusCode || 500, { 'content-type': 'application/json' }); res.end(Buffer.concat(chunks)) } catch {} })
@@ -110,7 +118,7 @@ async function setupProcesses() {
   const base: Omit<WebProcessOptions, 'args' | 'healthUrl'> = {
     command: launcher,
     cwd: directory,
-    env: { ...process.env, GATEWAY_SOCKET: socketPath, GATEWAY_PREFIX },
+    env: { ...process.env, GATEWAY_SOCKET: socketPath, GATEWAY_PREFIX, FNOS_GATEWAY_INTERNAL_TOKEN: CONTROL_TOKEN },
     pidFile,
     startingPidFile: `${pidFile}.starting`,
     lockFile: `${pidFile}.lock`,
@@ -142,6 +150,7 @@ async function setupProcesses() {
     gatewayPrefix: GATEWAY_PREFIX,
     upstreamHost: '127.0.0.1',
     upstreamPort: portA,
+    internalToken: CONTROL_TOKEN,
     webProcess,
     webConfig,
   })
@@ -160,7 +169,7 @@ function gatewayRequest(socketPath: string, method: string, path: string): Promi
       socketPath,
       path,
       method,
-      headers: { 'x-requested-with': 'fetch', 'x-trim-isadmin': 'true' },
+      headers: ADMIN_HEADERS,
     }, (res) => {
       const chunks: Buffer[] = []
       res.on('data', chunk => chunks.push(Buffer.from(chunk)))
