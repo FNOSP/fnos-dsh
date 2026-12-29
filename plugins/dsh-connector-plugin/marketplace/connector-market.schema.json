@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fndsh-doc.tnnevol.cn/schemas/connector-market.schema.json",
+  "title": "DSH 开源连接器商城索引",
+  "description": "marketplace/index.json 的结构；校验脚本为 scripts/validate-market.mjs。",
+  "type": "object",
+  "required": ["schemaVersion", "entries"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "name": { "type": "string" },
+    "description": { "type": "string" },
+    "updatedAt": { "type": "string" },
+    "license": { "type": "string" },
+    "entries": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/entry" }
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "entry": {
+      "type": "object",
+      "required": ["id", "kind", "name", "summary", "license", "provenance"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+        "kind": { "enum": ["mcp", "cli-plugin"] },
+        "name": { "type": "string", "minLength": 1 },
+        "summary": { "type": "string", "minLength": 1 },
+        "description": { "type": "string" },
+        "transport": { "enum": ["streamable-http", "stdio", "sse"] },
+        "url": { "type": "string", "pattern": "^https?://" },
+        "headers": { "type": "object", "additionalProperties": { "type": "string" } },
+        "command": { "type": "string" },
+        "args": { "type": "array", "items": { "type": "string" } },
+        "env": { "type": "object", "additionalProperties": { "type": "string" } },
+        "authKind": { "enum": ["none", "bearer", "api-key", "oauth2"] },
+        "credentialFields": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["key", "label"],
+            "properties": {
+              "key": { "type": "string", "minLength": 1 },
+              "label": { "type": "string", "minLength": 1 },
+              "secret": { "type": "boolean" },
+              "required": { "type": "boolean" },
+              "help": { "type": "string" }
+            }
+          }
+        },
+        "packageName": { "type": "string", "description": "npm 包名（cli-plugin 必填）" },
+        "version": { "type": "string" },
+        "program": { "type": "string" },
+        "homepage": { "type": "string" },
+        "repository": { "type": "string" },
+        "license": { "type": "string", "minLength": 1 },
+        "author": { "type": "string" },
+        "tags": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "icon": { "type": "string" },
+        "category": { "type": "string" },
+        "security": { "enum": ["trusted", "unverified", "warning"] },
+        "provenance": { "type": "string", "minLength": 1, "description": "收录来源说明" },
+        "updatedAt": { "type": "string" }
+      }
+    }
+  }
+}

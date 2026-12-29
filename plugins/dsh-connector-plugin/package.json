@@ -50,7 +50,8 @@
     "cordis.patch.yml",
     "icon.png",
     "lib",
-    "locale"
+    "locale",
+    "marketplace"
   ],
   "engines": {
     "node": "^24.22.3 || >=26.13.1",
@@ -61,7 +62,8 @@
     "dev": "tsdown --watch",
     "typecheck": "tsc -p tsconfig.json",
     "check": "pnpm run typecheck && pnpm run test",
-    "test": "vitest run --config vitest.config.ts"
+    "test": "vitest run --config vitest.config.ts",
+    "validate:market": "node scripts/validate-market.mjs"
   },
   "dsh": {
     "bundle": {

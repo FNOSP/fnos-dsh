@@ -285,10 +285,10 @@ export class WorkBuddySource implements MarketSourceAdapter {
     return {
       id: this.id,
       name: 'WorkBuddy',
-      description: 'WorkBuddy 官方连接器市场（在线包同步，本地缓存回退）。',
+      description: 'WorkBuddy 官方连接器市场（在线包同步，本地缓存回退）；默认停用，仅保留 MCP 条目。',
       kinds: ['mcp' as const],
       mode: 'builtin' as const,
-      enabled: true,
+      enabled: false,
       builtin: true,
       homepage: 'https://www.workbuddy.ai/document/default-mcp-connectors',
       categories: [],

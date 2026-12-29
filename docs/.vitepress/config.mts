@@ -131,6 +131,7 @@ const pluginItems = [
   { text: 'Semi UI 组件总览', link: '/plugins/dsh-semi-ui-showcase' },
   { text: '连接器', link: '/plugins/dsh-connector' },
   { text: 'CLI 连接器插件开发', link: '/plugins/cli-connector' },
+  { text: '开源连接器商城', link: '/plugins/connector-market' },
   { text: '插件市场', link: '/plugins/market' }
 ]
 

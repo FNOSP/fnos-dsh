@@ -24,6 +24,7 @@ import type { MarketSourceAdapter } from './sources/types.ts'
 import { SkillHubSource } from './sources/skillhub.ts'
 import { McpRegistrySource } from './sources/mcp-registry.ts'
 import { WorkBuddySource } from './sources/workbuddy.ts'
+import { OpenMarketSource } from './sources/open-market.ts'
 import { ConnectorAuth } from './connectors/auth.ts'
 import { LocalExpertSource } from './sources/local-expert.ts'
 
@@ -126,7 +127,8 @@ export class ConnectorHub {
   constructor(store: ConnectorStore) {
     this.store = store
     this.registerAdapter(new SkillHubSource())
-    // WorkBuddy 作为连接器页的第一个来源；MCP Registry 退为导入来源。
+    // 开源连接器商城作为默认连接器来源；WorkBuddy 保留但默认停用，用户可按需启用。
+    this.registerAdapter(new OpenMarketSource(ref => this.store.findInstalled(ref) !== undefined))
     this.registerAdapter(new WorkBuddySource(ref => this.store.findInstalled(ref) !== undefined))
     this.registerAdapter(new McpRegistrySource(ref => this.store.findInstalled(ref) !== undefined))
     if (EXPERT_FEATURE_ENABLED) this.registerAdapter(new LocalExpertSource())

@@ -15,6 +15,7 @@
 | `@tnnevol/dsh-semi-ui-showcase` | `11.1.4` | 展示 DSH 主题下的 Semi 组件与交互状态 | [Semi UI 组件总览](/plugins/dsh-semi-ui-showcase) |
 | `@tnnevol/dsh-connector` | `11.1.4` | 统一管理技能与 MCP 连接器的市场与已安装资源，按 DSH 官方 MCP 管理器接入 | [连接器](/plugins/dsh-connector) |
 | CLI 连接器插件包 | — | 独立插件包 + 官方 cliAccounts 的 CLI 连接器契约与最小示例 | [CLI 连接器插件开发](/plugins/cli-connector) |
+| 开源连接器商城 | — | 连接器默认来源：索引格式、校验脚本、镜像配置与贡献方式 | [开源连接器商城](/plugins/connector-market) |
 
 ## 在 fnOS 应用中安装
 

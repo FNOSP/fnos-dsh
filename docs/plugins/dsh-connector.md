@@ -24,7 +24,7 @@ dsh plugin --profile web add @tnnevol/dsh-connector@11.1.4
 - 图标：连接器（四个节点与交叉连线）
 - 面板 id：`dsh-connector`
 - 页面内标签：`技能` / `连接器`
-- 连接器标签内可切换来源：`WorkBuddy` / `MCP Registry`
+- 连接器标签内可切换来源：`开源连接器商城` / `MCP Registry` / `WorkBuddy`（默认停用）
 
 ## 当前能力
 
@@ -35,7 +35,8 @@ dsh plugin --profile web add @tnnevol/dsh-connector@11.1.4
 | 技能安装/卸载/已安装读取 | 默认安装到 DSH 与 agent 的全局技能目录，可多选目标 |
 | MCP 安装/卸载/连接状态 | 登记到 DSH 官方 MCP 管理器，随插件生命周期移除 |
 | 远程 MCP 授权 | 由 DSH 官方 MCP 管理器完成 OAuth，授权状态与连接状态同步显示 |
-| WorkBuddy 在线市场 | 在线 ZIP 索引，6 小时缓存，包含 MCP 连接器；纯 CLI 条目不再由连接器包装 |
+| 开源连接器商城 | 默认连接器来源：内置经校验的开源连接器目录，可用 `DSH_CONNECTOR_MARKET_URLS` 配置 GitHub/Gitee 镜像并回退缓存或内置目录；详见 [开源连接器商城](/plugins/connector-market) |
+| WorkBuddy 在线市场（可选） | 默认停用的旧来源：在线 ZIP 索引，6 小时缓存，包含 MCP 连接器；纯 CLI 条目不再由连接器包装 |
 | CLI 连接器插件包 | 通过 DSH 官方插件管理器安装、启停与卸载独立的 CLI 连接器插件包；CLI 账号的授权、状态与退登在对应包的插件页由官方 `cliAccounts` 管理 |
 | 声明式 `source.json` | 用户可添加自定义来源 |
 | 技能停用 | 移出 DSH 扫描根，进入连接器停用仓库 |
@@ -47,7 +48,7 @@ dsh plugin --profile web add @tnnevol/dsh-connector@11.1.4
 
 1. 打开侧栏顶部「连接器」图标。
 2. 在「技能」标签搜索技能，点「详情」确认内容与目标目录后安装。
-3. 在「连接器」标签选择 `WorkBuddy` 或 `MCP Registry` 搜索连接器；MCP 安装后到新会话确认工具出现，需要在详情中完成授权后使用。独立 CLI 连接器插件包安装后，在「插件」页对应插件下连接或退出账号。
+3. 在「连接器」标签选择 `开源连接器商城`（或启用后的 `WorkBuddy`、`MCP Registry`）搜索连接器；MCP 安装后到新会话确认工具出现，需要在详情中完成授权后使用。独立 CLI 连接器插件包安装后，在「插件」页对应插件下连接或退出账号。
 4. 需要多智能体协作时，让主智能体调用 `connector_dispatch` 按团队或专家派工。
 
 ## 数据与边界
@@ -62,5 +63,6 @@ dsh plugin --profile web add @tnnevol/dsh-connector@11.1.4
 
 - [插件总览](/plugins/)
 - [CLI 连接器插件开发](/plugins/cli-connector)
+- [开源连接器商城](/plugins/connector-market)
 - [插件使用指南](/guide/plugins)
 - [常见问题](/guide/faq)

@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "name": "dsh-connector-market",
+  "description": "DSH 开源连接器目录（首批条目）：第三方远程 MCP 连接器；CLI 连接器以独立插件包形式收录。",
+  "updatedAt": "2026-12-29",
+  "license": "Apache-2.0",
+  "entries": [
+    {
+      "id": "context7",
+      "kind": "mcp",
+      "name": "Context7",
+      "summary": "面向 AI 编程的实时库与框架文档检索 MCP 服务。",
+      "description": "Context7 提供最新的库与框架文档，可通过 streamable-http 接入；也可在官网申请 API Key 以提高限额。",
+      "transport": "streamable-http",
+      "url": "https://mcp.context7.com/mcp",
+      "authKind": "none",
+      "author": "Upstash",
+      "category": "docs",
+      "tags": ["docs", "search", "mcp"],
+      "homepage": "https://context7.com",
+      "repository": "https://github.com/upstash/context7",
+      "license": "MIT",
+      "security": "unverified",
+      "provenance": "GitHub upstash/context7 仓库文档"
+    },
+    {
+      "id": "github",
+      "kind": "mcp",
+      "name": "GitHub MCP Server",
+      "summary": "通过 GitHub 官方远程 MCP 服务访问仓库、Issue 与 Pull Request。",
+      "description": "GitHub 官方远程 MCP 服务器，使用 streamable-http；需要 GitHub 账号授权（安装后由 DSH 官方 mcpManager 处理 OAuth）。",
+      "transport": "streamable-http",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "authKind": "none",
+      "author": "GitHub",
+      "category": "code",
+      "tags": ["code", "git", "mcp"],
+      "homepage": "https://github.com/github/github-mcp-server",
+      "repository": "https://github.com/github/github-mcp-server",
+      "license": "MIT",
+      "security": "unverified",
+      "provenance": "GitHub github/github-mcp-server 仓库 README"
+    },
+    {
+      "id": "deepwiki",
+      "kind": "mcp",
+      "name": "DeepWiki",
+      "summary": "为公开 GitHub 仓库生成可问答的文档索引（DeepWiki MCP）。",
+      "description": "DeepWiki 公开 MCP 端点，可用于查询公开仓库的文档与代码结构。",
+      "transport": "streamable-http",
+      "url": "https://mcp.deepwiki.com/mcp",
+      "authKind": "none",
+      "tags": ["docs", "github", "mcp"],
+      "homepage": "https://deepwiki.com",
+      "license": "NOASSERTION",
+      "security": "unverified",
+      "provenance": "DeepWiki 公开 MCP 端点"
+    }
+  ]
+}
