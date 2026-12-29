@@ -120,6 +120,13 @@ export function apply(ctx: Context): void {
     return skills.registerProvider(control => new ExternalAgentsSkillProvider(control))
   })
 
+  // 插件管理器可用时：DSH 配置型 MCP 的启停，以及独立 CLI 连接器插件包的安装/启停/卸载。
+  ctx.inject(['pluginManager'], pluginCtx => {
+    const manager = (pluginCtx as unknown as { pluginManager: import('./host/hub.ts').PluginManagerFace }).pluginManager
+    hub.attachPluginManager(manager)
+    return () => hub.attachPluginManager(undefined)
+  })
+
   // MCP 管理器可用时恢复与托管已安装的 MCP 注册项。
   ctx.inject(['mcpManager'], mcpCtx => {
     hub.attachMcp((mcpCtx as unknown as { mcpManager: McpManagerFace }).mcpManager)

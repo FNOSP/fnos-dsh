@@ -281,48 +281,6 @@ export function registerConnectorRoutes(ctx: Context, hub: ConnectorHub, transla
         ok(res, await hub.mcpOAuthStatus(ref))
         return
       }
-      if (req.method === 'POST' && path === `${PREFIX}/connector/cli-auth`) {
-        const body = await readBody(req)
-        const ref = body.ref as ResourceRef | undefined
-        if (ref === undefined) {
-          fail(res, 400, 'bad-request', 'ref 不能为空')
-          return
-        }
-        try {
-          ok(res, await hub.authorizeCli(ref))
-        } catch (reason) {
-          fail(res, 400, 'cli-auth-failed', reason instanceof Error ? reason.message : String(reason))
-        }
-        return
-      }
-      if (req.method === 'POST' && path === `${PREFIX}/connector/cli-auth/status`) {
-        const body = await readBody(req)
-        const ref = body.ref as ResourceRef | undefined
-        if (ref === undefined) {
-          fail(res, 400, 'bad-request', 'ref 不能为空')
-          return
-        }
-        try {
-          ok(res, await hub.cliAuthStatus(ref))
-        } catch (reason) {
-          fail(res, 400, 'cli-auth-status-failed', reason instanceof Error ? reason.message : String(reason))
-        }
-        return
-      }
-      if (req.method === 'POST' && path === `${PREFIX}/connector/cli-logout`) {
-        const body = await readBody(req)
-        const ref = body.ref as ResourceRef | undefined
-        if (ref === undefined) {
-          fail(res, 400, 'bad-request', 'ref 不能为空')
-          return
-        }
-        try {
-          ok(res, await hub.logoutCli(ref))
-        } catch (reason) {
-          fail(res, 400, 'cli-logout-failed', reason instanceof Error ? reason.message : String(reason))
-        }
-        return
-      }
       if (req.method === 'POST' && path === `${PREFIX}/connector/start`) {
         const body = await readBody(req)
         const ref = body.ref as ResourceRef | undefined

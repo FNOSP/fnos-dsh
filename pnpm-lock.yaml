@@ -254,6 +254,9 @@ catalogs:
     '@deepseek-ai/dsh-attachment':
       specifier: 0.4.0-rc.1
       version: 0.4.0-rc.1
+    '@deepseek-ai/dsh-cli-account':
+      specifier: 0.4.0-rc.1
+      version: 0.4.0-rc.1
     '@deepseek-ai/dsh-client-connection':
       specifier: 0.4.0-rc.1
       version: 0.4.0-rc.1
@@ -773,6 +776,27 @@ importers:
       sass:
         specifier: 'catalog:'
         version: 1.103.1
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.22.14(@tsdown/css@0.22.14)(tsx@4.23.13)(typescript@5.9.3)
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.10(@opentelemetry/api@1.9.1)(@types/node@22.20.1)(vite@8.2.1(@types/node@22.20.1)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.103.1)(tsx@4.23.13)(yaml@2.9.0))
+
+  plugins/dsh-connector-plugin/examples/cli-connector:
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: 'catalog:'
+        version: 4.3.0(@deepseek-ai/cordis-plugin-include@1.3.0)(@deepseek-ai/cordis-plugin-loader@1.3.0)
+      '@deepseek-ai/dsh-cli-account':
+        specifier: catalog:dsh
+        version: 0.4.0-rc.1(111b49208b869f72d58929918c281980)
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.20.1
       tsdown:
         specifier: 'catalog:'
         version: 0.22.14(@tsdown/css@0.22.14)(tsx@4.23.13)(typescript@5.9.3)

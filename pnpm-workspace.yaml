@@ -6,6 +6,8 @@ packages:
   - 'docs'
   - 'packages/*'
   - 'plugins/*'
+  # 插件自带的最小示例/模板包（例如连接器内的独立 CLI 连接器插件示例）参与依赖安装与检查。
+  - 'plugins/*/examples/*'
   - 'tooling/*'
 
 catalog:
@@ -101,6 +103,7 @@ catalogs:
     '@deepseek-ai/dsh-api-settings-controller': 0.4.0-rc.1
     '@deepseek-ai/dsh-atomic-write': 0.4.0-rc.1
     '@deepseek-ai/dsh-attachment': 0.4.0-rc.1
+    '@deepseek-ai/dsh-cli-account': 0.4.0-rc.1
     '@deepseek-ai/dsh-client-connection': 0.4.0-rc.1
     '@deepseek-ai/dsh-client-locale': 0.4.0-rc.1
     '@deepseek-ai/dsh-client-ui-conversation': 0.4.0-rc.1

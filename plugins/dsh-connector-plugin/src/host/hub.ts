@@ -56,7 +56,7 @@ export class InstallConflictError extends Error {
 }
 import { ExpertInstaller } from './installers/expert.ts'
 import { detectMcpOAuthChallenge, McpInstaller, type McpEntry, type McpManagerFace } from './installers/mcp.ts'
-import { CliInstaller } from './installers/cli.ts'
+import { CliPluginInstaller, isCliPluginArtifact, type CliPluginManagerFace } from './installers/cli-plugin.ts'
 import { readExpertPackage, type PackageReadResult } from './readers/expert-package.ts'
 import { migrateLegacyDisabledSkills, originalPathOf, scanInstalledSkills, setSkillEnabled, type ScannedSkill } from './skill-scan.ts'
 import { parseFrontmatter } from './readers/expert-package.ts'
@@ -71,8 +71,8 @@ export interface ToolCatalogFace {
   definitions(): ReadonlyArray<{ name: string; description?: string }>
 }
 
-/** pluginManager 的最小结构面：DSH 配置型 MCP 的启停与移除。 */
-export interface PluginManagerFace {
+/** pluginManager 的结构面：DSH 配置型 MCP 的启停/移除，以及 CLI 连接器插件包的安装/启停/卸载。 */
+export interface PluginManagerFace extends CliPluginManagerFace {
   listPlugins(): Promise<ReadonlyArray<{
     entryId: string
     moduleName: string
@@ -112,7 +112,8 @@ export class ConnectorHub {
   readonly skillInstaller = new SkillInstaller()
   readonly expertInstaller = new ExpertInstaller()
   readonly mcpInstaller = new McpInstaller()
-  readonly cliInstaller = new CliInstaller(this.mcpInstaller)
+  /** 独立 CLI 连接器插件包分发：只调用官方 pluginManager，不包装 CLI。 */
+  readonly cliPluginInstaller = new CliPluginInstaller()
   private readonly adapters = new Map<string, MarketSourceAdapter>()
   /** 连接器目录的鉴权面：密钥只进 DSH credentials。 */
   readonly connectorAuth = new ConnectorAuth()
@@ -175,12 +176,17 @@ export class ConnectorHub {
   /** 全量状态。 */
   async state(): Promise<ConnectorState> {
     await this.store.load()
-    for (const artifact of this.store.snapshot().installed) {
+    for (const artifact of [...this.store.snapshot().installed]) {
+      if (artifact.extra?.cli === true) {
+        // 旧版 WorkBuddy CLI 桥记录：不再恢复为 MCP，也不再出现在已安装列表。
+        await this.store.removeInstalled(artifact.ref).catch(() => undefined)
+        continue
+      }
       this.restoreMcpArtifact(artifact)
     }
     return {
       sources: this.sources(),
-      installed: await this.refreshUserModified(await Promise.all((await this.allInstalledWithDsh()).map(item => this.enrichCliAuth(item)))),
+      installed: await this.refreshUserModified(await this.allInstalledWithDsh()),
       experts: this.store.snapshot().experts,
       teams: this.store.snapshot().teams,
       bindings: this.store.snapshot().bindings,
@@ -291,27 +297,29 @@ export class ConnectorHub {
     const merged: ResourceDetail = artifact?.extra !== undefined
       ? { ...detail, extra: { ...detail.extra, ...artifact.extra } }
       : detail
-    if (artifact?.extra?.cli === true) {
-      const cliEntry = adapter.cliEntry?.(ref)
-      if (cliEntry !== undefined) {
-        const changed = await this.cliInstaller.syncConfigEnv(artifact, cliEntry).catch(() => false)
-        if (changed) this.mcpInstaller.restart(artifact)
-        const auth = await this.cliInstaller.authStatus(cliEntry).catch(() => undefined)
-        if (auth !== undefined) {
-          merged.extra = {
-            ...merged.extra,
-            cliAuthorized: auth.authorized,
-            cliCanLogout: auth.canLogout,
-            cliAuthRequired: this.cliInstaller.needsAuth(cliEntry),
-          }
-        }
-      }
-    }
     if (merged.extra?.mcpOAuth === true && merged.connector !== undefined) {
       merged.connector = {
         ...merged.connector,
         authKind: 'oauth2',
         fields: [],
+      }
+    }
+    /*
+      独立 CLI 连接器插件包：CLI 与账号由包自己用官方 cliAccounts 注册，账号授权
+      与状态在插件页管理；这里只展示安装/启用状态，不再提供旧的自研 CLI 授权入口。
+    */
+    if (isCliPluginArtifact(merged) || adapter.cliPlugin?.(ref) !== undefined) {
+      const enabled = artifact?.extra?.enabled !== false
+      merged.extra = { ...merged.extra, cliPlugin: true, enabled }
+      if (merged.connector !== undefined) {
+        merged.connector = {
+          ...merged.connector,
+          runtimeMode: 'cli',
+          authKind: 'none',
+          fields: [],
+          authorized: true,
+          connected: artifact !== undefined && enabled,
+        }
       }
     }
     const serverName = artifact?.extra?.serverName !== undefined
@@ -440,17 +448,17 @@ export class ConnectorHub {
         break
       }
       case 'mcp': {
-        // WorkBuddy CLI 连接器：生命周期由 cli.json 驱动，安装通用 MCP 桥。
-        const cliEntry = adapter.cliEntry?.(ref)
-        if (cliEntry !== undefined) {
-          artifact = await this.cliInstaller.install(ref, cliEntry)
+        // 独立 CLI 连接器插件包：交给官方 pluginManager 安装并启用，账号由包自己注册。
+        const cliPlugin = adapter.cliPlugin?.(ref)
+        if (cliPlugin !== undefined) {
+          artifact = await this.cliPluginInstaller.install(ref, cliPlugin)
           artifact.sourceName = source.name
           const detail = await adapter.detail(ref).catch(() => undefined)
           if (detail !== undefined) {
             artifact.name = detail.name
             if (detail.summary !== '') artifact.description = detail.summary
             if (detail.icon !== undefined && detail.icon !== '') artifact.icon = detail.icon
-            if (detail.version !== undefined) artifact.version = detail.version
+            if (detail.version !== undefined && artifact.version === undefined) artifact.version = detail.version
           }
           break
         }
@@ -626,7 +634,7 @@ export class ConnectorHub {
         break
       }
       case 'mcp': {
-        if (artifact.extra?.cli === true) await this.cliInstaller.uninstall(artifact)
+        if (isCliPluginArtifact(artifact)) await this.cliPluginInstaller.uninstall(artifact)
         else this.mcpInstaller.uninstall(artifact)
         break
       }
@@ -700,8 +708,13 @@ export class ConnectorHub {
     if (ref.sourceId === 'dsh-config') return this.setDshMcpEnabled(ref.id, true)
     const artifact = this.store.findInstalled(ref)
     if (artifact === undefined || artifact.kind !== 'mcp') throw new Error('该连接器未安装')
+    if (isCliPluginArtifact(artifact)) {
+      await this.cliPluginInstaller.setEnabled(artifact, true)
+      await this.store.upsertInstalled({ ...artifact, extra: { ...artifact.extra, enabled: true } })
+      this.clearCache()
+      return { enabled: true }
+    }
     const serverName = this.mcpInstaller.start(artifact)
-    if (artifact.extra?.cli === true) await this.cliInstaller.setSkillsEnabled(artifact, true).catch(() => undefined)
     await this.store.upsertInstalled({ ...artifact, extra: { ...artifact.extra, enabled: true } })
     this.clearCache()
     const status = await this.waitMcpStatus(serverName, 12_000)
@@ -721,8 +734,13 @@ export class ConnectorHub {
     }
     const artifact = this.store.findInstalled(ref)
     if (artifact === undefined || artifact.kind !== 'mcp') throw new Error('该连接器未安装')
+    if (isCliPluginArtifact(artifact)) {
+      await this.cliPluginInstaller.setEnabled(artifact, false)
+      await this.store.upsertInstalled({ ...artifact, extra: { ...artifact.extra, enabled: false } })
+      this.clearCache()
+      return { enabled: false }
+    }
     this.mcpInstaller.stop(artifact)
-    if (artifact.extra?.cli === true) await this.cliInstaller.setSkillsEnabled(artifact, false).catch(() => undefined)
     await this.store.upsertInstalled({ ...artifact, extra: { ...artifact.extra, enabled: false } })
     this.clearCache()
     return { enabled: false }
@@ -742,7 +760,7 @@ export class ConnectorHub {
   /** 已安装列表。 */
   async installed(kind?: ResourceKind): Promise<InstalledArtifact[]> {
     await this.store.load()
-    const list = await this.refreshUserModified(await Promise.all((await this.allInstalledWithDsh()).map(item => this.enrichCliAuth(item))))
+    const list = await this.refreshUserModified(await this.allInstalledWithDsh())
     return kind === undefined ? list : list.filter(item => item.kind === kind)
   }
 
@@ -827,7 +845,8 @@ export class ConnectorHub {
 
   private async allInstalled(): Promise<InstalledArtifact[]> {
     const sourceNames = new Map(this.sources().map(source => [source.id, source.name]))
-    const recorded = this.store.snapshot().installed.map(item => {
+    // 旧版 WorkBuddy CLI 桥记录（extra.cli）不再展示，state() 会从索引清理。
+    const recorded = this.store.snapshot().installed.filter(item => item.extra?.cli !== true).map(item => {
       const sourceName = sourceNames.get(item.ref.sourceId)
       return sourceName === undefined ? item : { ...item, sourceName }
     })
@@ -1154,60 +1173,6 @@ export class ConnectorHub {
       item.ref.sourceId === ref.sourceId && item.ref.kind === ref.kind && item.ref.id === ref.id)
   }
 
-  /** 重新发起 CLI 连接器的登录授权，返回 OAuth URL（若有）。 */
-  async authorizeCli(ref: ResourceRef): Promise<{ url?: string; running: boolean }> {
-    await this.ready()
-    const adapter = this.adapters.get(ref.sourceId)
-    if (adapter === undefined) throw new Error(`来源不可用：${ref.sourceId}`)
-    const source = this.sources().find(item => item.id === ref.sourceId)
-    if (source === undefined || !source.enabled) throw new Error(`来源已停用：${ref.sourceId}`)
-    await adapter.ready?.()
-    const entry = adapter.cliEntry?.(ref)
-    if (entry === undefined) throw new Error('该条目不是 CLI 连接器')
-    return await this.cliInstaller.authorize(entry)
-  }
-
-  /** 读取 CLI 连接器当前登录态，供详情轮询。 */
-  async cliAuthStatus(ref: ResourceRef): Promise<{ authorized: boolean; canLogout: boolean }> {
-    await this.ready()
-    const adapter = this.adapters.get(ref.sourceId)
-    if (adapter === undefined) throw new Error(`来源不可用：${ref.sourceId}`)
-    const entry = adapter.cliEntry?.(ref)
-    if (entry === undefined) throw new Error('该条目不是 CLI 连接器')
-    return await this.cliInstaller.authStatus(entry)
-  }
-
-  /** 退出 CLI 登录（仅当 CLI 提供 unAuth 命令）。 */
-  async logoutCli(ref: ResourceRef): Promise<{ authorized: boolean; canLogout: boolean }> {
-    await this.ready()
-    const adapter = this.adapters.get(ref.sourceId)
-    if (adapter === undefined) throw new Error(`来源不可用：${ref.sourceId}`)
-    const entry = adapter.cliEntry?.(ref)
-    if (entry === undefined) throw new Error('该条目不是 CLI 连接器')
-    await this.cliInstaller.logout(entry)
-    return await this.cliInstaller.authStatus(entry)
-  }
-
-  /** 把 CLI 登录态合入已安装记录，卡片菜单据此在「授权」与「退登」间切换。 */
-  private async enrichCliAuth(artifact: InstalledArtifact): Promise<InstalledArtifact> {
-    if (artifact.kind !== 'mcp' || artifact.extra?.cli !== true) return artifact
-    const entry = this.adapters.get(artifact.ref.sourceId)?.cliEntry?.(artifact.ref)
-    if (entry === undefined) return artifact
-    const changed = await this.cliInstaller.syncConfigEnv(artifact, entry).catch(() => false)
-    if (changed) this.mcpInstaller.restart(artifact)
-    const auth = await this.cliInstaller.authStatus(entry).catch(() => undefined)
-    if (auth === undefined) return artifact
-    return {
-      ...artifact,
-      extra: {
-        ...artifact.extra,
-        cliAuthorized: auth.authorized,
-        cliCanLogout: auth.canLogout,
-        cliAuthRequired: this.cliInstaller.needsAuth(entry),
-      },
-    }
-  }
-
   /** 可更新项：根据来源 checkUpdate。 */
   async updates(): Promise<UpdateCandidate[]> {
     const result: UpdateCandidate[] = []
@@ -1297,6 +1262,7 @@ export class ConnectorHub {
   /** 绑定 DSH 插件管理器，用于 DSH 配置型 MCP 的启停/移除。 */
   attachPluginManager(manager: PluginManagerFace | undefined): void {
     this.pluginManager = manager
+    this.cliPluginInstaller.attach(manager)
   }
 
   private mcpTools(serverName: string): McpToolView[] {

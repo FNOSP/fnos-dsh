@@ -1,0 +1,5 @@
+# 独立 CLI 连接器插件包示例：作为 bundle 插入一行 Host 插件。
+# 账号由该插件自己通过官方 ctx.cliAccounts 注册，显示在本包的插件页下。
+- insert:
+    - id: cli-connector-example
+      name: '@tnnevol/dsh-cli-connector-example'

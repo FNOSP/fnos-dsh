@@ -30,7 +30,7 @@ describe('WorkBuddy 连接器市场映射', () => {
   })
 
 
-  it('只有 CLI 的插件也进入索引，但不生成 MCP 配置', () => {
+  it('只有 CLI 的 WorkBuddy 插件不再进入连接器索引（改由独立 CLI 连接器插件包分发）', () => {
     const cli = mapWorkBuddyConnector(
       { name: 'feishu' },
       { extensions: { 'ai.workbuddy': { display: { name: '飞书' } } } },
@@ -38,41 +38,19 @@ describe('WorkBuddy 连接器市场映射', () => {
       '/market',
       '/market/connectors/feishu',
       undefined,
-      {
-        init: { darwin: 'npm install -g @larksuite/cli', linux: 'npm install -g @larksuite/cli' },
-        versionCheck: { command: { darwin: 'lark-cli --version', linux: 'lark-cli --version' }, minVersion: '1.0.0' },
-        auth: [{ command: { darwin: 'lark-cli auth login', linux: 'lark-cli auth login' } }],
-        unAuth: { darwin: 'lark-cli auth logout', linux: 'lark-cli auth logout' },
-        status: { darwin: 'lark-cli auth status', linux: 'lark-cli auth status' },
-      },
     )
-    expect(cli?.transport).toBe('cli')
-    expect(cli?.name).toBe('飞书')
-    expect(cli?.cliInstall).toContain('@larksuite/cli')
-    expect(cli?.cli?.authCommands.length).toBeGreaterThan(0)
-    expect(cli?.cli?.versionCommand).toContain('lark-cli')
-  })
-
-  it('单对象 auth 也能识别为授权步骤', () => {
-    const cli = mapWorkBuddyConnector(
+    expect(cli).toBeUndefined()
+    const skillOnly = mapWorkBuddyConnector(
       { name: 'ec-crm-cli' },
       { extensions: { 'ai.workbuddy': { display: { name: 'EC CRM' } } } },
-      undefined,
+      { mcpServers: {} },
       '/market',
       '/market/connectors/ec-crm-cli',
       undefined,
-      {
-        init: { darwin: 'npm install -g @workec/ec-crm', linux: 'npm install -g @workec/ec-crm' },
-        auth: { darwin: 'ec-crm login qrcode', linux: 'ec-crm login qrcode' },
-        unAuth: { darwin: 'ec-crm login logout', linux: 'ec-crm login logout' },
-        status: { darwin: 'ec-crm login poll', linux: 'ec-crm login poll' },
-        statusMatch: 'Logged in',
-      },
     )
-    expect(cli?.cli?.authSteps).toEqual([{ id: 'step-1', command: 'ec-crm login qrcode' }])
-    expect(cli?.cli?.statusMatch).toBe('Logged in')
-    expect(cli?.cli?.authCommands).toEqual(['ec-crm login qrcode'])
+    expect(skillOnly).toBeUndefined()
   })
+
   it('stdio 敏感 env 生成凭据字段，无 MCP 的插件被跳过', () => {
     const stdio = mapWorkBuddyConnector(
       { name: 'demo' },

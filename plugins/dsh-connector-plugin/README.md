@@ -17,6 +17,7 @@ dsh plugin --profile web add @tnnevol/dsh-connector@11.1.3
 - 侧栏顶部连接器入口：「技能」与「连接器」两个标签，统一市场 / 已安装视图
 - 技能搜索（SkillHub）、安装、停用与卸载
 - MCP 连接器：通过 DSH 官方 MCP 管理器注册与连接，支持状态查看、启停、卸载与官方 OAuth 授权
+- CLI 连接器：仅发现、安装、启停与卸载独立的 CLI 连接器插件包（官方 `pluginManager`），账号授权与状态由插件包自己的官方 `cliAccounts` 在插件页管理
 - 声明式 `source.json` 自定义来源
 - 模型工具 `connector_*` 提供与页面一致的检索、安装、卸载能力
 

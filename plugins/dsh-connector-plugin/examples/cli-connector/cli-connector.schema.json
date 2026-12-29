@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fndsh-doc.tnnevol.cn/schemas/cli-connector.schema.json",
+  "title": "DSH CLI 连接器插件包声明",
+  "description": "独立 CLI 连接器插件包在包根提供的 cli-connector.json 声明，供连接器商城与连接器插件发现、展示和分发；运行时的账号与操作仍由包自身的官方 cliAccounts 注册决定。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id",
+    "packageName",
+    "displayName",
+    "description",
+    "cli",
+    "accountName",
+    "authorizationHosts",
+    "license"
+  ],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": { "const": 1 },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "description": "连接器在商城中的稳定标识，小写字母、数字与连字符。"
+    },
+    "packageName": {
+      "type": "string",
+      "pattern": "^(@[a-z0-9._-]+/)?[a-z0-9._-]+$",
+      "description": "npm 包名，必须与 package.json 的 name 一致，也是 pluginManager 的 bundle 名。"
+    },
+    "displayName": {
+      "$ref": "#/$defs/localizedText"
+    },
+    "description": {
+      "$ref": "#/$defs/localizedText"
+    },
+    "cli": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["product", "program"],
+      "properties": {
+        "product": { "type": "string", "minLength": 1, "description": "面向用户的产品名。" },
+        "program": { "type": "string", "minLength": 1, "description": "官方 cliAccounts 注册的 cli.program，模型据此调用 CLI。" }
+      }
+    },
+    "accountName": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "description": "官方 cliAccounts 注册的 name，全局唯一。"
+    },
+    "authorizationHosts": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z0-9.-]+$" },
+      "description": "允许展示授权链接的 HTTPS 宿主（小写 ASCII），与注册中的 authorizationHosts 一致。"
+    },
+    "privateDir": {
+      "type": "string",
+      "description": "插件私有目录约定，例如 $DSH_HOME/connector/cli/<name>；不写用户 HOME 下的共享配置。"
+    },
+    "permissions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "network": { "type": "array", "items": { "type": "string" } },
+        "filesystem": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "license": { "type": "string", "minLength": 1 },
+    "repository": { "type": "string", "minLength": 1 },
+    "homepage": { "type": "string", "minLength": 1 },
+    "icon": { "type": "string", "minLength": 1 }
+  },
+  "$defs": {
+    "localizedText": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["en"],
+      "properties": {
+        "en": { "type": "string", "minLength": 1 },
+        "zh": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

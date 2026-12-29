@@ -1,0 +1,27 @@
+{
+  "$schema": "./cli-connector.schema.json",
+  "schemaVersion": 1,
+  "id": "example",
+  "packageName": "@tnnevol/dsh-cli-connector-example",
+  "displayName": {
+    "en": "Example CLI Connector",
+    "zh": "示例 CLI 连接器"
+  },
+  "description": {
+    "en": "Minimal independent CLI connector plugin package registered with the official cliAccounts service.",
+    "zh": "最小可复用的独立 CLI 连接器插件包示例，使用官方 cliAccounts 注册本机 CLI 与账号。"
+  },
+  "cli": {
+    "product": "Example CLI",
+    "program": "example-cli"
+  },
+  "accountName": "example-cli",
+  "authorizationHosts": ["example.com"],
+  "privateDir": "$DSH_HOME/connector/cli/example-cli",
+  "permissions": {
+    "network": ["example.com"],
+    "filesystem": ["$DSH_HOME/connector/cli/example-cli"]
+  },
+  "license": "Apache-2.0",
+  "repository": "https://github.com/FNOSP/fnos-dsh"
+}

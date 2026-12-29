@@ -1,0 +1,71 @@
+{
+  "name": "@tnnevol/dsh-cli-connector-example",
+  "displayName": "示例 CLI 连接器",
+  "type": "module",
+  "version": "0.1.0",
+  "private": true,
+  "description": "最小可复用的独立 CLI 连接器插件包示例：用官方 ctx.cliAccounts 注册一个本机 CLI 与账号。",
+  "author": "tnnevol",
+  "license": "Apache-2.0",
+  "homepage": "https://fndsh-doc.tnnevol.cn/plugins/dsh-connector",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/FNOSP/fnos-dsh.git",
+    "directory": "plugins/dsh-connector-plugin/examples/cli-connector"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "connector",
+    "cli-account",
+    "example"
+  ],
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./cli-connector.json": "./cli-connector.json",
+    "./package.json": "./package.json"
+  },
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "bin": {
+    "example-cli": "./bin/example-cli.mjs"
+  },
+  "files": [
+    "README.md",
+    "bin",
+    "cli-connector.json",
+    "cli-connector.schema.json",
+    "cordis.patch.yml",
+    "lib",
+    "skills"
+  ],
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": "0.4.0-rc.1"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --config vitest.config.ts"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "catalog:",
+    "@deepseek-ai/dsh-cli-account": "catalog:dsh"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "catalog:",
+    "@deepseek-ai/dsh-cli-account": "catalog:dsh",
+    "@types/node": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
