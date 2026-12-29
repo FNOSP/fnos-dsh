@@ -93,7 +93,7 @@ describe('独立 CLI 连接器插件包示例', () => {
   it('check 读取本机 CLI 状态并发布无凭据账号', async () => {
     const { control, runs, published } = fakeControl(() => ({ exitCode: 0, stdout: '{"state":"connected","user":"demo"}\n' }))
     await registration().perform('check', control, new AbortController().signal)
-    expect(runs[0]).toMatchObject({ command: 'status', args: ['--home', '/tmp/dsh-cli-example-config', '--json'] })
+    expect(runs[0]).toMatchObject({ command: 'status', args: ['status', '--json', '--home', '/tmp/dsh-cli-example-config'] })
     expect(published).toEqual([{ state: 'connected', user: 'demo' }])
   })
 

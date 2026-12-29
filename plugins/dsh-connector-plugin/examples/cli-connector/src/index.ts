@@ -142,8 +142,10 @@ export function createRegistration(options: {
     observed = next
     control.publish(next)
   }
+  // `control.run(command, args)` 的 command 只是失败诊断标识，不是 CLI 的原生参数；
+  // 这里把同一个名字作为子命令放在最前，并把 `--home` 追加在选项之后。
   const run = (control: Control, command: ExampleCommand, args: readonly string[], signal: AbortSignal, options?: CliRunOptions) =>
-    control.run(command, [...base, ...args], signal, options)
+    control.run(command, [command, ...args, ...base], signal, options)
 
   async function check(control: Control, signal: AbortSignal): Promise<void> {
     const result = await run(control, 'status', ['--json'], signal)
