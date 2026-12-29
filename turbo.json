@@ -19,7 +19,7 @@
     "//#dev:web": {
       "cache": false,
       "persistent": true,
-      "passThroughEnv": ["DSH_HOME"]
+      "passThroughEnv": ["DSH_HOME", "DSH_CONNECTOR_MARKET_URLS"]
     },
     "//#dev:backlog": {
       "cache": false,

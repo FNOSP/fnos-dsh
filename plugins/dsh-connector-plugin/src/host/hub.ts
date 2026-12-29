@@ -67,9 +67,15 @@ function translateDisabled(): string {
   return '已停用'
 }
 
-/** 工具注册表的最小结构面：用于读取 MCP 已注册的工具与描述。 */
+/**
+ * 工具注册表的最小结构面：用于读取 MCP 已注册的工具与描述。
+ *
+ * DSH 0.4.0-rc.1 的 `ctx.tools` 是 ToolsService（ToolRegistry），用 `getAll()` 列出
+ * 全部工具定义；`definitions()` 是旧版结构面的兼容回退。
+ */
 export interface ToolCatalogFace {
-  definitions(): ReadonlyArray<{ name: string; description?: string }>
+  getAll?(): ReadonlyArray<{ name: string; description?: string }>
+  definitions?(): ReadonlyArray<{ name: string; description?: string }>
 }
 
 /** pluginManager 的结构面：DSH 配置型 MCP 的启停/移除，以及 CLI 连接器插件包的安装/启停/卸载。 */
@@ -1227,6 +1233,8 @@ export class ConnectorHub {
    */
   private restoreMcpArtifact(artifact: InstalledArtifact): void {
     if (artifact.kind !== 'mcp') return
+    // 旧版 WorkBuddy CLI 桥记录不再恢复为 MCP（其 cli-bridge 资产已移除）；state() 会从安装索引清理。
+    if (artifact.extra?.cli === true) return
     const migration = this.mcpInstaller.migrateLegacyOAuth(artifact)
     if (migration?.changed === true) {
       const migrated: InstalledArtifact = {
@@ -1269,7 +1277,8 @@ export class ConnectorHub {
 
   private mcpTools(serverName: string): McpToolView[] {
     const prefix = `mcp__${serverName}__`
-    return (this.toolCatalog?.definitions() ?? [])
+    const catalog = this.toolCatalog?.getAll?.() ?? this.toolCatalog?.definitions?.() ?? []
+    return catalog
       .filter(tool => tool.name.startsWith(prefix))
       .map(tool => ({
         name: tool.name.slice(prefix.length),

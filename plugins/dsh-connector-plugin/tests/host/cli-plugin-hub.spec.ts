@@ -132,14 +132,6 @@ describe('连接器分发独立 CLI 连接器插件包', () => {
   it('旧版 WorkBuddy CLI 桥记录在加载时移除且不恢复为 MCP', async () => {
     const { hub, store } = await setup()
     const registered: string[] = []
-    hub.attachMcp({
-      register: (name) => { registered.push(name); return () => {} },
-      list: () => [],
-    })
-    hub.attachPluginManager({
-      async listPlugins() { return [] },
-      async setPluginEnabled() { return { changed: true, application: 'applied', stage: 'enable', target: 'x' } },
-    })
     await store.upsertInstalled({
       ref: { sourceId: 'workbuddy', kind: 'mcp', id: 'legacy-cli' },
       kind: 'mcp',
@@ -147,6 +139,16 @@ describe('连接器分发独立 CLI 连接器插件包', () => {
       installedAt: 0,
       sourceId: 'workbuddy',
       extra: { cli: true, serverName: 'legacy-cli', configJson: '{"transport":"stdio","command":"node","args":["cli-bridge.mjs"]}', enabled: true },
+    })
+    hub.attachMcp({
+      register: (name) => { registered.push(name); return () => {} },
+      list: () => [],
+    })
+    // attachMcp 恢复已安装项时也不能把旧 CLI 桥记录注册为 MCP（其 cli-bridge 资产已移除）。
+    expect(registered).toEqual([])
+    hub.attachPluginManager({
+      async listPlugins() { return [] },
+      async setPluginEnabled() { return { changed: true, application: 'applied', stage: 'enable', target: 'x' } },
     })
     const state = await hub.state()
     expect(state.installed.map(item => item.ref.id)).not.toContain('legacy-cli')
