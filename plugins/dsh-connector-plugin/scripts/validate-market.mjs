@@ -5,7 +5,7 @@
  * 用法：node scripts/validate-market.mjs [index.json]
  * 无依赖的纯结构校验，供仓库检查、CI 与单独商城仓库复用。
  */
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -85,7 +85,10 @@ export function validateMarketIndex(raw) {
 
 function main() {
   const here = dirname(fileURLToPath(import.meta.url))
-  const file = process.argv[2] ?? join(here, '..', 'marketplace', 'index.json')
+  // 约定：插件包内为 ../marketplace/index.json；独立商城仓库内为 ../index.json。
+  const sibling = join(here, '..', 'index.json')
+  const nested = join(here, '..', 'marketplace', 'index.json')
+  const file = process.argv[2] ?? (existsSync(sibling) ? sibling : nested)
   let raw
   try {
     raw = JSON.parse(readFileSync(file, 'utf8'))
