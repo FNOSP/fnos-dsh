@@ -9,3 +9,8 @@
 使用说明与安装方法见文档站“飞牛 FPK 开发预设”。
 
 维护：`pnpm --filter @tnnevol/dsh-fnos-fpk-preset test`。本包是纯配置与文档，无需构建。
+
+## 试装与卸载
+
+- **试装只在隔离 profile**：开发或验证本预设时使用隔离的 `DSH_HOME`（例如仓库 `.dsh` 或临时目录），**不得安装到用户的常用 profile**（如 `~/.dsh/profiles/desktop`）。
+- **先切回内置预设，再卸载**：在用户实际使用的 profile 中卸载本预设前，先把默认预设切回内置的「标准」（`standard`）。卸载 bundle 不会自动清理 `agent-preset-registry` 的 `selectedDefault`；若卸载后新建会话报 `agent-preset/not-found: Unknown agent preset: fnos-fpk`，把 profile 的 `selectedDefault` 改为 `standard`（或删除该项以回落到 `default`）后重新加载 profile。

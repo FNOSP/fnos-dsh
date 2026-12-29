@@ -52,6 +52,7 @@
 - 文档不写「当前机器」「本机」这类无法确认指代的说法；说明执行环境时写成确定对象（如 DSH Desktop、真实 fnOS NAS）。
 - DSH Desktop 测试使用上游源码检出 `fork-pj/deepseek-harness` 的开发态 Desktop（检出位置由 `DSH_DESKTOP_APP_DIR` 指定），不使用系统安装的发行版壳；profile 仍指向项目 `.dsh/profiles/desktop`。
 - 本地 DSH Web 与 DSH Desktop 测试 profile 默认只链接六个非 fnOS 插件，不内置 `@tnnevol/dsh-fnos`；fnOS 插件只在真实 fnOS NAS 验收，不得以样式/交互预览等理由把它放回测试 profile（由 `tooling/fnos-dsh-cli/src/core/local-profile.ts` 与 `tests/local-profile.spec.ts` 守卫）。
+- 预设（尤其开发/测试预设）不得安装、试装或设默认到用户的常用 DSH profile（如 `~/.dsh/profiles/desktop`）；试装、验收与卸载测试只在隔离 `DSH_HOME`/profile 中进行。卸载前先把默认预设切回内置 `standard`；卸载后如报 `agent-preset/not-found`，按 `backlog/docs/插件说明/dsh-fnos-fpk-preset.md` 的恢复步骤清理 `selectedDefault` 残留（决策 `decision-011`）。
 - `manifest` 使用 INI 格式，不改成 JSON。
 - Native 应用使用 `defaults.run-as: "package"` 和 `username`，不要使用 `docker-<appname>` 前缀。
 - 入口配置 `app/ui/config` 根据应用形态选择 `type: "url"` 或 `type: "iframe"`；Native 网关应用可使用 iframe。
