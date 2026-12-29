@@ -14,6 +14,9 @@ const requiredSddSpecs = [
 export function checkSddDocs(root: string): string[] {
   const backlogRoot = path.join(root, 'backlog')
   const docsRoot = path.join(backlogRoot, 'docs')
+  const sddCategories = ['需求', '计划', '测试', '验收']
+  // 2026-12-29 起这四类文档已迁入 backlog 任务；旧项目/测试仍可按文档目录校验。
+  if (!sddCategories.some(category => fs.existsSync(path.join(docsRoot, category)))) return []
   const errors: string[] = []
 
   const markdownFiles = (directory: string): string[] => {

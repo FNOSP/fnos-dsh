@@ -50,6 +50,12 @@ afterEach(() => {
 })
 
 describe('SDD 文档检查适配 backlog/docs', () => {
+  it('需求/计划/测试/验收文档目录已移除时跳过 SDD 检查', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sdd-migrated-'))
+    fixtures.push(root)
+    expect(checkSddDocs(root)).toEqual([])
+  })
+
   it('完整的 SDD + backlog 文档树与 backlog 路由链接通过校验', () => {
     const root = fixture({
       '需求/sample.md': `${frontmatter()}# FNOS-999 示例需求\n\n见[计划](${planRoute})。\n`,

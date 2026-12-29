@@ -53,7 +53,7 @@ program
   .command('check')
   .description('Select SDD, docs, packages, plugins, or tooling to validate')
   .option('--all', 'run every check')
-  .option('--sdd', 'check SDD documents under backlog/docs')
+  .option('--sdd', 'check legacy SDD documents under backlog/docs (skipped after docs migrated to tasks)')
   .option('--i18n', 'check app and plugin localization resources')
   .option('--docs', 'build project documentation')
   .option('--packages', 'check shared packages')
