@@ -51,7 +51,7 @@ plugins/dsh-connector-plugin/examples/cli-connector/
   "name": "@acme/dsh-example-cli",
   "type": "module",
   "dsh": { "bundle": { "patch": "./cordis.patch.yml" } },
-  "engines": { "node": "^24.22.3 || >=26.13.1", "dsh": "0.4.0-rc.1" },
+  "engines": { "node": "^24.22.3 || >=26.13.1", "dsh": "0.4.0-rc.2" },
   "peerDependencies": {
     "@deepseek-ai/cordis": "catalog:",
     "@deepseek-ai/dsh-cli-account": "catalog:dsh"

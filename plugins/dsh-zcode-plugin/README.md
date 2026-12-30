@@ -4,7 +4,7 @@ DSH 的 ZCode 账号登录、模型目录与套餐用量插件。登录后注册
 
 ## 安装
 
-插件发布在 npm，要求 DSH `0.4.0-rc.1`。安装命令：
+插件发布在 npm，要求 DSH `0.4.0-rc.2`。安装命令：
 
 ```sh
 dsh plugin --profile web add @tnnevol/dsh-zcode@11.2.0

@@ -147,10 +147,10 @@ describe('FNOS-080 九语言与发布文案', () => {
       expect(source.match(/^changelog="/gmu), id).toHaveLength(1)
       expect(line?.length, id).toBeGreaterThan(60)
       // FNOS-084 发布会覆盖旧批次 changelog；自动刷新功能说明仍由上面的插件文案契约守卫。
-      expect(line, id).toContain('0.4.0-rc.1')
+      expect(line, id).toContain('0.4.0-rc.2')
       expect(line, id).not.toContain('0.3.0-rc.5')
       const desc = source.split('\n').find(item => item.startsWith('desc='))
-      expect(desc, id).toContain('0.4.0-rc.1')
+      expect(desc, id).toContain('0.4.0-rc.2')
       if (id !== 'zh-CN') {
         expect(line, id).not.toMatch(/fnOS|飞牛/u)
       }

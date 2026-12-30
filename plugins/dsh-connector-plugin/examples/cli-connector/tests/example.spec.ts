@@ -86,7 +86,7 @@ describe('独立 CLI 连接器插件包示例', () => {
     expect(manifest.authorizationHosts).toEqual([...AUTHORIZATION_HOSTS])
     expect(reg.authorizationHosts).toEqual([...AUTHORIZATION_HOSTS])
     expect(packageJson.dsh.bundle.patch).toBe('./cordis.patch.yml')
-    expect(packageJson.engines.dsh).toBe('0.4.0-rc.1')
+    expect(packageJson.engines.dsh).toBe('0.4.0-rc.2')
     expect(reg.prepare?.ready()).toBe(true)
   })
 

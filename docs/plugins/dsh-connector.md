@@ -9,7 +9,7 @@ description: 技能、MCP 与专家资源的统一市场与已安装管理插件
 
 ## 安装
 
-插件发布在 npm，要求 DSH `0.4.0-rc.1`。安装命令：
+插件发布在 npm，要求 DSH `0.4.0-rc.2`。安装命令：
 
 ```sh
 dsh plugin --profile web add @tnnevol/dsh-connector@11.2.0

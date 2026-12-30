@@ -34,7 +34,7 @@ dsh plugin --profile web add @tnnevol/dsh-failover-search@11.2.0
 
 ## 兼容要求
 
-- DSH：`0.4.0-rc.1`
+- DSH：`0.4.0-rc.2`
 - Node.js：`^24.22.3` 或 `>=26.13.1`
 
 ## 相关页面

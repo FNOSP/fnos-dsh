@@ -6,7 +6,7 @@ DSH 会话内网页搜索的多来源插件：按 **[TinyFish](https://www.tinyf
 
 ## 安装
 
-插件随 `fn-deepseek-harness` 自动安装。其他 DSH 环境手动安装，要求 DSH `0.4.0-rc.1`：
+插件随 `fn-deepseek-harness` 自动安装。其他 DSH 环境手动安装，要求 DSH `0.4.0-rc.2`：
 
 ```sh
 dsh plugin --profile web add @tnnevol/dsh-failover-search@11.2.0
@@ -32,7 +32,7 @@ dsh plugin --profile web add @tnnevol/dsh-failover-search@11.2.0
 
 ## 兼容性
 
-- DSH：`0.4.0-rc.1`
+- DSH：`0.4.0-rc.2`
 - Node.js：`^22.19.0` 或 `>=24.0.0`
 
 ## 赞助
