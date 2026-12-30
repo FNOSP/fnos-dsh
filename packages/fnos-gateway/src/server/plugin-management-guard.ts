@@ -6,9 +6,8 @@
  * - 安全方法（GET/HEAD/OPTIONS）直接放行；
  * - 非 `/plugins` 命名空间且不在网关代理前缀白名单内的请求放行（核心 DSH `/api` 等）；
  * - 属于插件路由（`/plugins/...` 或网关自动发现/手填的插件前缀）的非安全方法：
- *   必须携带完整合法的平台身份且为平台管理员；
- * - 已知只读语义的 POST 路由（路径转换/校验、列表、文件读取、翻译等）按白名单放行，
- *   普通平台用户仍可使用。
+ *   必须携带完整合法的平台身份且为平台管理员；普通平台用户一律拒绝，即使携带
+ *   有效 DSH 登录会话/token，也不设只读 POST 白名单例外。
  *
  * 该策略只作用于经 fnOS 统一网关的请求；反向代理、直连 DSH Web 与本地独立 dsh web
  * 不经过网关，由 DSH WebServer 登录态作为实例所有者，不受这里限制。
@@ -18,27 +17,6 @@ import type { PathAllowlistStore } from './path-allowlist.js'
 import { isPlatformAdministrator, readPlatformIdentity } from './platform-identity.js'
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
-
-/**
- * 只读语义但使用 POST 的插件路由白名单。
- *
- * 新增只读 POST 接口时在此登记；未登记的插件写接口默认按管理操作要求平台管理员。
- * 业务插件不需要读取或实现这份白名单。
- */
-export const READ_ONLY_POST_PATHS: ReadonlySet<string> = new Set([
-  // fnOS 插件：路径转换/打开校验、授权目录列表/文件读取、依赖诊断、登录状态查询
-  '/plugins/dsh-fnos/paths/convert',
-  '/plugins/dsh-fnos/paths/open/validate',
-  '/plugins/dsh-fnos/authorized-directories/entries',
-  '/plugins/dsh-fnos/authorized-directories/read-file',
-  '/plugins/dsh-fnos/dependency-repair/diagnose',
-  '/plugins/dsh-fnos/account/login-state',
-  '/fnos-plugins/present/resolve',
-  // 连接器：文本翻译、MCP OAuth 状态查询、缓存刷新
-  '/dsh-connector/translate',
-  '/dsh-connector/connector/mcp-oauth/status',
-  '/dsh-connector/refresh',
-])
 
 export interface PluginManagementGuardOptions {
   readonly pathAllowlist?: PathAllowlistStore | undefined
@@ -74,10 +52,6 @@ export function pluginManagementGuard(options: PluginManagementGuardOptions) {
       return
     }
     const path = requestPath(req.url)
-    if (method === 'POST' && READ_ONLY_POST_PATHS.has(path)) {
-      next()
-      return
-    }
     const prefixes = options.pathAllowlist?.snapshot().paths ?? []
     if (!isPluginRoutePath(path, prefixes)) {
       next()

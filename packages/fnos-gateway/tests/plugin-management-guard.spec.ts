@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createGateway } from '../src/server/gateway-server.ts'
-import { pluginManagementGuard, READ_ONLY_POST_PATHS } from '../src/server/plugin-management-guard.ts'
+import { pluginManagementGuard } from '../src/server/plugin-management-guard.ts'
 import type { PathAllowlistStore } from '../src/server/path-allowlist.ts'
 
 const ADMIN = {
@@ -90,16 +90,29 @@ describe('网关层插件管理写接口守卫（TASK-103）', () => {
     }
   })
 
-  it('已知只读 POST 白名单在网关内对普通平台用户放行；其他方法不受白名单影响', () => {
-    for (const path of READ_ONLY_POST_PATHS) {
+  it('不设只读 POST 例外：原白名单路径的 POST 对普通平台用户同样拒绝，管理员放行，GET 仍可读', () => {
+    const formerAllowlist = [
+      '/plugins/dsh-fnos/paths/convert',
+      '/plugins/dsh-fnos/paths/open/validate',
+      '/plugins/dsh-fnos/authorized-directories/entries',
+      '/plugins/dsh-fnos/authorized-directories/read-file',
+      '/plugins/dsh-fnos/dependency-repair/diagnose',
+      '/plugins/dsh-fnos/account/login-state',
+      '/fnos-plugins/present/resolve',
+      '/dsh-connector/translate',
+      '/dsh-connector/connector/mcp-oauth/status',
+      '/dsh-connector/refresh',
+    ]
+    for (const path of formerAllowlist) {
       const normal = invoke('POST', path, NORMAL)
-      expect(normal.passed, path).toBe(true)
-      expect(normal.status, path).toBeUndefined()
+      expect(normal.passed, path).toBe(false)
+      expect(normal.status, path).toBe(403)
+      expect(normal.body?.error, path).toBe('administrator-required')
+      const admin = invoke('POST', path, ADMIN)
+      expect(admin.passed, path).toBe(true)
+      // 安全方法仍放行（例如各读取接口的 GET 版本或预检请求）。
+      expect(invoke('GET', path, NORMAL).passed, path).toBe(true)
     }
-    // 白名单只豁免 POST；同一路径的 PUT/DELETE 仍按管理写拒绝。
-    const put = invoke('PUT', '/dsh-connector/translate', NORMAL)
-    expect(put.passed).toBe(false)
-    expect(put.status).toBe(403)
   })
 })
 
@@ -155,7 +168,9 @@ describe('网关代理链路中的统一守卫', () => {
     expect(upstreamRequests).toHaveLength(0)
     expect(await send('POST', `${prefix}/plugins/dsh-fnos/web-config`, ADMIN)).toBe(200)
     expect(upstreamRequests.at(-1)).toEqual({ method: 'POST', url: '/plugins/dsh-fnos/web-config' })
-    expect(await send('POST', `${prefix}/plugins/dsh-fnos/paths/convert`, NORMAL)).toBe(200)
+    expect(await send('POST', `${prefix}/plugins/dsh-fnos/paths/convert`, NORMAL)).toBe(403)
+    expect(upstreamRequests.at(-1)).toEqual({ method: 'POST', url: '/plugins/dsh-fnos/web-config' })
+    expect(await send('POST', `${prefix}/plugins/dsh-fnos/paths/convert`, ADMIN)).toBe(200)
     expect(upstreamRequests.at(-1)).toEqual({ method: 'POST', url: '/plugins/dsh-fnos/paths/convert' })
     expect(await send('GET', `${prefix}/plugins/dsh-fnos/web-config`, NORMAL)).toBe(200)
     expect(await send('POST', `${prefix}/api/session/create`, NORMAL)).toBe(200)
