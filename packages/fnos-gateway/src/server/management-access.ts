@@ -8,7 +8,8 @@
  *   以 DSH WebServer 已完成的服务端登录态作为该 DSH 实例所有者；忽略客户端
  *   自设的任何 `X-Trim-*`。
  *
- * 该函数只供注册在 DSH WebServer 默认 `required` 认证之后的路由处理器使用。
+ * 该模块属于 fnOS 网关/插件核心，仅由 fnOS 插件宿主路由使用；业务插件不需要
+ * 也不应该各自实现平台管理员判断。
  */
 import type { IncomingMessage } from 'node:http'
 import {
@@ -17,7 +18,7 @@ import {
   headerMatchesToken,
   readPlatformIdentity,
   type PlatformIdentity,
-} from './platform-identity.ts'
+} from './platform-identity.js'
 
 /** 请求通道：fnOS 统一网关，或非网关 DSH 实例所有者。 */
 export type PluginRequestChannel = 'gateway' | 'owner'

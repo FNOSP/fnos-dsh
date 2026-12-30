@@ -24,7 +24,7 @@ import { request as httpRequest, type IncomingMessage, type ServerResponse } fro
 import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-host-webserver'
-import { isTrustedPluginRequest, resolvePluginRequestAccess } from '@tnnevol/dsh-plugin-kit'
+import { isTrustedPluginRequest } from '@tnnevol/dsh-plugin-kit'
 import {
   FNOS_DSH_WEB_CONFIG_PROXY_ROUTE,
   FNOS_DSH_WEB_CONFIG_ROUTE,
@@ -47,7 +47,7 @@ import {
 import { dshWebTlsPaths, readTlsMaterial, removeTlsMaterial, writeTlsMaterial } from '../../../../packages/fnos-gateway/src/config/dsh-web-tls.ts'
 import { buildDshWebArgs } from '../../../../packages/fnos-gateway/src/config/dsh-web-args.ts'
 import { isStandaloneDshWebProcess, localRestartSpecFrom, spawnLocalRestartHelper, type LocalRestartSpec } from './local-web-restart.ts'
-import { controlTokenHeaders, platformIdentityHeaders } from './platform-session.ts'
+import { controlTokenHeaders, platformIdentityHeaders, resolvePluginRequestAccess } from './platform-session.ts'
 
 const DEFAULT_GATEWAY_PREFIX = '/app/fn-deepseek-harness'
 /** 网关 GET 转发超时：控制接口只读快照，应很快返回。 */

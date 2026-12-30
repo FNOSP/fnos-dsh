@@ -4,7 +4,6 @@ import { resolve, sep } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-host-webserver'
-import { managementDenial } from '@tnnevol/dsh-plugin-kit'
 import type { ConnectorHub } from './hub.ts'
 import type { TranslatorBridge } from './translator.ts'
 import type { OAuthFlowManager } from './connectors/oauth.ts'
@@ -15,24 +14,6 @@ import type { DeclarativeSourceDefinition, InstallRequest, ResourceKind, Resourc
 
 const PREFIX = '/dsh-connector'
 const MAX_BODY_BYTES = 1 * 1024 * 1024
-/** 涉及凭据、安装、来源与运行态变更的管理写入口（TASK-103）。 */
-const MANAGEMENT_WRITE_PATHS = new Set([
-  `${PREFIX}/bindings/prune`,
-  `${PREFIX}/connectors/credential`,
-  `${PREFIX}/install`,
-  `${PREFIX}/skill/enabled`,
-  `${PREFIX}/connector/mcp-oauth/authorize`,
-  `${PREFIX}/connector/start`,
-  `${PREFIX}/connector/stop`,
-  `${PREFIX}/uninstall`,
-  `${PREFIX}/update`,
-  `${PREFIX}/source`,
-  `${PREFIX}/source/declarative`,
-  `${PREFIX}/import`,
-  `${PREFIX}/dispatch`,
-  `${PREFIX}/bind`,
-  `${PREFIX}/unbind`,
-])
 
 function json(res: ServerResponse, status: number, value: unknown): void {
   const body = JSON.stringify(value)
@@ -76,15 +57,6 @@ export function registerConnectorRoutes(ctx: Context, hub: ConnectorHub, transla
     try {
       const url = new URL(req.url ?? '/', 'http://localhost')
       const path = url.pathname
-      if (req.method === 'POST' && MANAGEMENT_WRITE_PATHS.has(path)) {
-        const denial = managementDenial(req, process.env)
-        if (denial !== undefined) {
-          fail(res, 403, denial, denial === 'administrator-required'
-            ? '需要经 fnOS 统一网关验证的管理员会话'
-            : '需要经 fnOS 统一网关验证的完整平台身份')
-          return
-        }
-      }
       if (req.method === 'GET' && path === `${PREFIX}/icon`) {
         /*
           回传本地技能图标。

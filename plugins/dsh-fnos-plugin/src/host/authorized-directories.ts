@@ -1,6 +1,7 @@
 /** Host routes for fnOS application shared-directory ACLs. */
 
-import { isTrustedPluginRequest, managementDenial, pluginGatewayUserId, resolvePluginRequestAccess } from '@tnnevol/dsh-plugin-kit'
+import { isTrustedPluginRequest } from '@tnnevol/dsh-plugin-kit'
+import { managementDenial, pluginGatewayUserId, resolvePluginRequestAccess } from './platform-session.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { constants as fsConstants, createWriteStream, type Stats } from 'node:fs'
 import { access, mkdir, readdir, readFile, realpath, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'

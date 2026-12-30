@@ -31,7 +31,8 @@
  * @module dsh-fnos/account-login-relay
  */
 
-import { isTrustedPluginRequest, managementDenial } from '@tnnevol/dsh-plugin-kit'
+import { isTrustedPluginRequest } from '@tnnevol/dsh-plugin-kit'
+import { managementDenial } from './platform-session.ts'
 import { request as httpRequest } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import type { IncomingMessage, ServerResponse } from 'node:http'

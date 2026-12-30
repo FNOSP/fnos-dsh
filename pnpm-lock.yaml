@@ -579,9 +579,6 @@ importers:
 
   packages/fnos-gateway:
     dependencies:
-      '@tnnevol/dsh-plugin-kit':
-        specifier: workspace:*
-        version: link:../dsh-plugin-kit
       better-sse:
         specifier: 'catalog:'
         version: 0.16.1
@@ -761,9 +758,6 @@ importers:
       '@deepseek-ai/dsh-tools':
         specifier: catalog:dsh
         version: 0.4.0-rc.2(2bd84152111edd266fc063e424ec975d)
-      '@tnnevol/dsh-plugin-kit':
-        specifier: workspace:*
-        version: link:../../packages/dsh-plugin-kit
       '@tnnevol/dsh-semi-ui':
         specifier: workspace:*
         version: link:../../packages/dsh-semi-ui

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type {
   OpenCodeAccountEntitlement,
   OpenCodeCatalog,
@@ -39,10 +39,10 @@ interface FakeResponse {
   end: (value?: unknown) => void
 }
 
-function fakeRequest(method: string, headers: Record<string, string> = {}): FakeRequest {
+function fakeRequest(method: string): FakeRequest {
   // 无 Origin 的普通 GET：Host 由 DSH WebServer 保证可信（FNOS-070 起委托共享信任判定，
   // 缺失 Host 无法证明请求发往本监听器，会被拒绝）。
-  return { method, headers: { host: '127.0.0.1:8080', ...headers }, socket: { remoteAddress: '127.0.0.1' } }
+  return { method, headers: { host: '127.0.0.1:8080' }, socket: { remoteAddress: '127.0.0.1' } }
 }
 
 function fakeResponse(): FakeResponse {
@@ -347,60 +347,5 @@ describe('auto 端点策略真值表', () => {
 
   it('auto + 未知套餐按 Go 端点，与目录口径一致', () => {
     expect(effectiveEndpointPlan('auto', 'unknown')).toBe('go')
-  })
-})
-
-describe('OpenCode 管理写接口的通道授权（TASK-103）', () => {
-  const TOKEN = 'test-control-token'
-  const trust = {
-    'x-fnos-gateway-trust': TOKEN,
-    'x-trim-userid': '1001',
-    'x-trim-username': 'alice',
-    'x-trim-isadmin': 'false',
-  }
-  const admin = {
-    ...trust,
-    'x-trim-userid': '1000',
-    'x-trim-username': 'admin',
-    'x-trim-isadmin': 'true',
-  }
-  afterEach(() => { vi.unstubAllEnvs() })
-
-  it('登录写接口在网关通道拒绝普通用户/缺少完整身份，管理员与非网关实例所有者允许', async () => {
-    vi.stubEnv('FNOS_GATEWAY_INTERNAL_TOKEN', TOKEN)
-    const signIn = vi.fn(async () => ({ status: 'signing-in' }))
-    const routes = harness({
-      auth: {
-        status: async () => ({ status: 'signed-out' }),
-        signIn,
-        dispose: async () => undefined,
-      } as never,
-    })
-    const route = routes.get(OPENCODE_ROUTES.login)
-    if (route === undefined) throw new Error('login route not registered')
-    const invokeLogin = async (headers: Record<string, string>) => {
-      const res = fakeResponse()
-      await route.handler(fakeRequest('POST', headers), res)
-      return { status: res.statusCode, body: JSON.parse(String(res.body)) as { error?: string } }
-    }
-
-    const normal = await invokeLogin(trust)
-    expect(normal.status).toBe(403)
-    expect(normal.body.error).toBe('administrator-required')
-    const missing = await invokeLogin({ 'x-fnos-gateway-trust': TOKEN, 'x-trim-isadmin': 'true' })
-    expect(missing.status).toBe(403)
-    expect(missing.body.error).toBe('platform-session-required')
-    expect(signIn).not.toHaveBeenCalled()
-
-    const allowed = await invokeLogin(admin)
-    expect(allowed.status).toBe(200)
-    expect(signIn).toHaveBeenCalledTimes(1)
-    const owner = await invokeLogin({
-      'x-trim-userid': '1000',
-      'x-trim-username': 'admin',
-      'x-trim-isadmin': 'true',
-    })
-    expect(owner.status).toBe(200)
-    expect(signIn).toHaveBeenCalledTimes(2)
   })
 })

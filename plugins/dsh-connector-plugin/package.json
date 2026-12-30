@@ -103,7 +103,6 @@
     "@deepseek-ai/dsh-mcp-client": "catalog:dsh",
     "@deepseek-ai/dsh-mcp-manager": "catalog:dsh",
     "@deepseek-ai/dsh-tools": "catalog:dsh",
-    "@tnnevol/dsh-plugin-kit": "workspace:*",
     "@tnnevol/dsh-semi-ui": "workspace:*",
     "@types/node": "catalog:",
     "@types/prismjs": "catalog:",

@@ -16,6 +16,7 @@ import { GATEWAY_CONTROL_TOKEN_HEADER, headerMatchesToken, isPlatformAdministrat
 import { createGatewayWebConfigOperations, type WebConfigOperations } from './web-config-operations.js'
 import { createSession } from 'better-sse'
 import { DEFAULT_SSE_KEEPALIVE_INTERVAL } from '../constants/index.js'
+import { pluginManagementGuard } from './plugin-management-guard.js'
 
 /** 异步保存操作 id 只接受随机 UUID；不是任意字符串都能被查询。 */
 function isOperationId(value: string): boolean {
@@ -329,6 +330,13 @@ export function createGateway(options: GatewayOptions): GatewayServer {
   app.use(appAuthCallback())
   const webConfigOperations = options.webConfig === undefined ? undefined : createGatewayWebConfigOperations(options.webConfig)
   app.use(webControl(options, session, webConfigOperations))
+  /*
+    TASK-103：经统一网关进入的插件管理写操作在网关层统一要求平台管理员。
+    业务插件（本仓库其他插件与三方插件）不实现平台权限判断，因此不会因为
+    新增/升级插件而留下无管理员边界的写入口；非网关路径直接到达 DSH Web，
+    由 DSH 登录态作为实例所有者。
+  */
+  app.use(pluginManagementGuard(options))
   app.use(pathAllowlistEvents(options))
   app.use(upstreamSessionReady(options, session))
   /*

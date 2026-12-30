@@ -10,7 +10,7 @@
  * @module dsh-zcode/routes
  */
 
-import { isTrustedPluginRequest, managementDenial } from '@tnnevol/dsh-plugin-kit'
+import { isTrustedPluginRequest } from '@tnnevol/dsh-plugin-kit'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-host-webserver'
@@ -201,8 +201,6 @@ export function registerZCodeRoutes(ctx: Context, options: ZCodeRoutesOptions): 
         handler: async (req, res) => {
           if (req.method !== 'POST') return json(res, 405, { error: 'method not allowed' })
           if (!authorize(req, res)) return
-          const denial = managementDenial(req, process.env)
-          if (denial !== undefined) return json(res, 403, { error: denial })
           try {
             const family = parseFamily(await readJsonBody(req)) ?? 'bigmodel'
             // 走授权码流程：上游对授权码与其它链路签发的凭据用途不同。
@@ -241,8 +239,6 @@ export function registerZCodeRoutes(ctx: Context, options: ZCodeRoutesOptions): 
         handler: async (req, res) => {
           if (req.method !== 'POST') return json(res, 405, { error: 'method not allowed' })
           if (!authorize(req, res)) return
-          const denial = managementDenial(req, process.env)
-          if (denial !== undefined) return json(res, 403, { error: denial })
           try {
             options.auth.cancel()
             json(res, 200, await options.auth.status())
@@ -257,8 +253,6 @@ export function registerZCodeRoutes(ctx: Context, options: ZCodeRoutesOptions): 
         handler: async (req, res) => {
           if (req.method !== 'POST') return json(res, 405, { error: 'method not allowed' })
           if (!authorize(req, res)) return
-          const denial = managementDenial(req, process.env)
-          if (denial !== undefined) return json(res, 403, { error: denial })
           try {
             await options.auth.logout()
             options.usage.invalidate()
@@ -307,8 +301,6 @@ export function registerZCodeRoutes(ctx: Context, options: ZCodeRoutesOptions): 
         handler: async (req, res) => {
           if (req.method !== 'POST') return json(res, 405, { error: 'method not allowed' })
           if (!authorize(req, res)) return
-          const denial = managementDenial(req, process.env)
-          if (denial !== undefined) return json(res, 403, { error: denial })
           try {
             await options.refresh(true)
             json(res, 200, catalogResponse(options.catalog.snapshot(), options.routes()))
@@ -331,8 +323,6 @@ export function registerZCodeRoutes(ctx: Context, options: ZCodeRoutesOptions): 
           if (!authorize(req, res)) return
           try {
             if (req.method === 'GET') return json(res, 200, await options.preferences.read())
-            const denial = managementDenial(req, process.env)
-            if (denial !== undefined) return json(res, 403, { error: denial })
             const next = await options.preferences.write(await readJsonBody(req))
             await options.preferencesChanged()
             json(res, 200, next)

@@ -1,10 +1,11 @@
 /**
  * 插件宿主路由的平台会话判定（TASK-101 / TASK-103）。
  *
- * 平台身份与请求通道判定统一收敛在 `@tnnevol/dsh-plugin-kit`：
+ * 平台身份与请求通道判定统一收敛在 fnOS 网关核心：
  * 只有携带有效网关代理信任标记的请求才采信 `X-Trim-*` 平台身份；反向代理、
  * 直连 DSH Web 与本地独立 dsh web 以 DSH WebServer 已认证会话作为实例所有者。
  * 网关控制端点的特权操作由本机插件使用内部令牌调用，插件不自行补管理员头。
+ * 业务插件（含三方插件）不需要各自实现这套判断，网关层会对所有插件路由统一兜底。
  */
 import type { IncomingMessage } from 'node:http'
 import {
@@ -13,11 +14,30 @@ import {
   PLATFORM_USERID_HEADER,
   PLATFORM_USERNAME_HEADER,
   gatewayInternalToken,
-  resolvePluginRequestAccess,
   type PlatformIdentity,
-} from '@tnnevol/dsh-plugin-kit'
+} from '../../../../packages/fnos-gateway/src/server/platform-identity.ts'
+import {
+  managementAccess,
+  managementDenial,
+  pluginGatewayUserId,
+  resolvePluginRequestAccess,
+  type ManagementAccess,
+  type ManagementAccessError,
+  type PluginRequestAccess,
+  type PluginRequestChannel,
+} from '../../../../packages/fnos-gateway/src/server/management-access.ts'
 
-export { gatewayInternalToken }
+export {
+  gatewayInternalToken,
+  managementAccess,
+  managementDenial,
+  pluginGatewayUserId,
+  resolvePluginRequestAccess,
+  type ManagementAccess,
+  type ManagementAccessError,
+  type PluginRequestAccess,
+  type PluginRequestChannel,
+}
 
 /**
  * 只信任经网关代理转发的平台身份：请求必须带有与内部令牌一致的信任标记，

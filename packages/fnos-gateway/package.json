@@ -41,7 +41,6 @@
     "pretest": "pnpm run build:bridge"
   },
   "dependencies": {
-    "@tnnevol/dsh-plugin-kit": "workspace:*",
     "better-sse": "catalog:",
     "commander": "catalog:",
     "connect": "catalog:",

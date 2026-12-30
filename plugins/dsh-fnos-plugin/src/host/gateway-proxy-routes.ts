@@ -1,4 +1,5 @@
-import { isTrustedPluginRequest, managementDenial } from '@tnnevol/dsh-plugin-kit'
+import { isTrustedPluginRequest } from '@tnnevol/dsh-plugin-kit'
+import { managementDenial } from './platform-session.ts'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'

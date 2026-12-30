@@ -144,7 +144,13 @@ interface Reply { status: number | undefined, location: string | undefined, setC
 
 function send(socketPath: string, path: string, options: { method?: string, cookie?: string } = {}): Promise<Reply> {
   return new Promise((resolve, reject) => {
-    const headers: Record<string, string> = { accept: 'text/html' }
+    const headers: Record<string, string> = {
+      accept: 'text/html',
+      // 经网关访问的插件管理写操作用平台管理员身份（TASK-103）；本用例聚焦会话持有。
+      'x-trim-userid': '1000',
+      'x-trim-username': 'admin',
+      'x-trim-isadmin': 'true',
+    }
     if (options.cookie !== undefined) headers.cookie = options.cookie
     const request = httpRequest({ socketPath, path, method: options.method ?? 'GET', headers }, res => {
       res.resume()

@@ -94,6 +94,10 @@ describe('gateway proxy request forwarding', () => {
         path: options.path,
         headers: {
           host: 'nas.local:5666',
+          // 管理写接口经网关统一要求平台管理员（TASK-103）；本用例只验证请求体转发。
+          'x-trim-userid': '1000',
+          'x-trim-username': 'admin',
+          'x-trim-isadmin': 'true',
           ...(payload === undefined ? {} : { 'content-type': 'application/json', 'content-length': String(Buffer.byteLength(payload)) }),
           ...options.headers,
         },

@@ -7,7 +7,8 @@
  * @module dsh-fnos/dependency-repair-routes
  */
 
-import { isTrustedPluginRequest, managementDenial } from '@tnnevol/dsh-plugin-kit'
+import { isTrustedPluginRequest } from '@tnnevol/dsh-plugin-kit'
+import { managementDenial } from './platform-session.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-host-webserver'
