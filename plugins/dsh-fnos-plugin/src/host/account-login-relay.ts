@@ -31,7 +31,7 @@
  * @module dsh-fnos/account-login-relay
  */
 
-import { isTrustedPluginRequest } from '@tnnevol/dsh-plugin-kit'
+import { isTrustedPluginRequest, managementDenial } from '@tnnevol/dsh-plugin-kit'
 import { request as httpRequest } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -275,6 +275,8 @@ export function registerAccountLoginRelay(ctx: Context): void {
     handler: async (req, res) => {
       if (!trusted(req)) return send(res, 403, { error: 'remote-web-origin-not-trusted' })
       if (req.method !== 'POST') return send(res, 405, { error: 'method-not-allowed' })
+      const denial = managementDenial(req, process.env)
+      if (denial !== undefined) return send(res, 403, { error: denial })
       const service = readAccountService()
       if (service === undefined) return send(res, 503, { error: 'account-service-unavailable' })
       try {
@@ -307,6 +309,8 @@ export function registerAccountLoginRelay(ctx: Context): void {
     handler: async (req, res) => {
       if (!trusted(req)) return send(res, 403, { error: 'remote-web-origin-not-trusted' })
       if (req.method !== 'POST') return send(res, 405, { error: 'method-not-allowed' })
+      const denial = managementDenial(req, process.env)
+      if (denial !== undefined) return send(res, 403, { error: denial })
       const payload = await readJson(req) as { code?: unknown, state?: unknown } | undefined
       const code = typeof payload?.code === 'string' ? payload.code : ''
       const state = typeof payload?.state === 'string' ? payload.state : ''
@@ -359,6 +363,8 @@ export function registerAccountLoginRelay(ctx: Context): void {
     handler: async (req, res) => {
       if (!trusted(req)) return send(res, 403, { error: 'remote-web-origin-not-trusted' })
       if (req.method !== 'POST') return send(res, 405, { error: 'method-not-allowed' })
+      const denial = managementDenial(req, process.env)
+      if (denial !== undefined) return send(res, 403, { error: denial })
       const service = readAccountService()
       if (service === undefined) return send(res, 503, { error: 'account-service-unavailable' })
       try {

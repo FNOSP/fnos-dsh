@@ -65,11 +65,11 @@ function fakeResponse(): FakeResponse {
  * 订阅的是 `data`/`end` 事件而不是异步迭代。只返回 `this` 的桩会让 Promise
  * 永不 settle，表现为测试超时而不是断言失败。
  */
-function fakeRequest(method: string, payload?: unknown) {
+function fakeRequest(method: string, payload?: unknown, headers: Record<string, string> = {}) {
   const chunks = payload === undefined ? [] : [JSON.stringify(payload)]
   return {
     method,
-    headers: { host: 'nas.local:5666' },
+    headers: { host: 'nas.local:5666', ...headers },
     socket: { remoteAddress: '127.0.0.1' },
     setEncoding() {},
     once() {},
@@ -114,6 +114,46 @@ function harness(updateImpl?: (ns: string, patch: Record<string, unknown>) => Pr
 }
 
 describe('authorized-directory persist route', () => {
+  it('管理写路由在网关通道拒绝普通用户/缺少完整身份，管理员放行', async () => {
+    const token = 'test-control-token'
+    vi.stubEnv('FNOS_GATEWAY_INTERNAL_TOKEN', token)
+    try {
+      const { routes, update } = harness()
+      const route = routes.get(FNOS_AUTHORIZED_DIRECTORIES_PERSIST_PATH)
+      if (route === undefined) throw new Error('persist route not registered')
+      const trust = {
+        'x-fnos-gateway-trust': token,
+        'x-trim-userid': '1001',
+        'x-trim-username': 'alice',
+        'x-trim-isadmin': 'false',
+      }
+      const normal = fakeResponse()
+      await route.handler(fakeRequest('POST', { paths: ['/vol4/mine'] }, trust), normal)
+      expect(normal.statusCode).toBe(403)
+      expect(JSON.parse(String(normal.body))).toMatchObject({ error: 'administrator-required' })
+      const missing = fakeResponse()
+      await route.handler(fakeRequest('POST', { paths: ['/vol4/mine'] }, {
+        'x-fnos-gateway-trust': token,
+        'x-trim-isadmin': 'true',
+      }), missing)
+      expect(missing.statusCode).toBe(403)
+      expect(JSON.parse(String(missing.body))).toMatchObject({ error: 'platform-session-required' })
+      expect(update).not.toHaveBeenCalled()
+
+      const admin = fakeResponse()
+      await route.handler(fakeRequest('POST', { paths: ['/vol4/mine'] }, {
+        ...trust,
+        'x-trim-userid': '1000',
+        'x-trim-username': 'admin',
+        'x-trim-isadmin': 'true',
+      }), admin)
+      expect(admin.statusCode).toBe(200)
+      expect(update).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('writes the submitted paths to the settings namespace', async () => {
     const { routes, update, stored } = harness()
     const res = fakeResponse()

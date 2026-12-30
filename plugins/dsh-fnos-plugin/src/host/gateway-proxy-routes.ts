@@ -1,4 +1,4 @@
-import { isTrustedPluginRequest } from '@tnnevol/dsh-plugin-kit'
+import { isTrustedPluginRequest, managementDenial } from '@tnnevol/dsh-plugin-kit'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -307,6 +307,8 @@ export function registerGatewayProxyRoutes(ctx: Context, settingsNamespace: stri
       // 写操作：POST + 同源。GET 会被预取意外触发。
       if (!trusted(req)) return send(res, 403, { error: 'remote-web-origin-not-trusted' })
       if (req.method !== 'POST') return send(res, 405, { error: 'method-not-allowed' })
+      const denial = managementDenial(req, process.env)
+      if (denial !== undefined) return send(res, 403, { error: denial })
       try {
         send(res, 200, await applyRecommendedIndexes(ctx))
       } catch (error) {
@@ -322,6 +324,8 @@ export function registerGatewayProxyRoutes(ctx: Context, settingsNamespace: stri
       // 写操作：POST + 同源。GET 会被预取意外触发。
       if (!trusted(req)) return send(res, 403, { error: 'remote-web-origin-not-trusted' })
       if (req.method !== 'POST') return send(res, 405, { error: 'method-not-allowed' })
+      const denial = managementDenial(req, process.env)
+      if (denial !== undefined) return send(res, 403, { error: denial })
       const payload = await body(req) as { url?: unknown } | undefined
       const url = typeof payload?.url === 'string' ? payload.url : ''
       if (url === '') return send(res, 400, { error: 'missing-url' })
@@ -339,6 +343,8 @@ export function registerGatewayProxyRoutes(ctx: Context, settingsNamespace: stri
     handler: async (req, res) => {
       if (!trusted(req)) return send(res, 403, { error: 'remote-web-origin-not-trusted' })
       if (req.method !== 'POST') return send(res, 405, { error: 'method-not-allowed' })
+      const denial = managementDenial(req, process.env)
+      if (denial !== undefined) return send(res, 403, { error: denial })
       const payload = await body(req) as { url?: unknown } | undefined
       const url = typeof payload?.url === 'string' ? payload.url : ''
       if (url === '') return send(res, 400, { error: 'missing-url' })
@@ -369,6 +375,8 @@ export function registerGatewayProxyRoutes(ctx: Context, settingsNamespace: stri
     handler: async (req, res) => {
       if (!trusted(req)) return send(res, 403, { error: 'remote-web-origin-not-trusted' })
       if (req.method !== 'POST') return send(res, 405, { error: 'method-not-allowed' })
+      const denial = managementDenial(req, process.env)
+      if (denial !== undefined) return send(res, 403, { error: denial })
       /*
         每一行都写进宿主日志：用户是在「日志」页确认清理结果的，而清理是破坏性
         操作，必须留痕。
@@ -384,6 +392,8 @@ export function registerGatewayProxyRoutes(ctx: Context, settingsNamespace: stri
     handler: async (req, res) => {
       if (!trusted(req)) return send(res, 403, { error: 'remote-web-origin-not-trusted' })
       if (req.method !== 'POST') return send(res, 405, { error: 'method-not-allowed' })
+      const denial = managementDenial(req, process.env)
+      if (denial !== undefined) return send(res, 403, { error: denial })
       try {
         const payload = await body(req) as { name?: unknown, requestId?: unknown } | undefined
         // 只接受规范包名：安装会执行 pnpm，名字必须能拼成合法参数，
@@ -445,6 +455,8 @@ export function registerGatewayProxyRoutes(ctx: Context, settingsNamespace: stri
     handler: async (req, res) => {
       if (!trusted(req)) return send(res, 403, { error: 'remote-web-origin-not-trusted' })
       if (req.method !== 'POST') return send(res, 405, { error: 'method-not-allowed' })
+      const denial = managementDenial(req, process.env)
+      if (denial !== undefined) return send(res, 403, { error: denial })
       try {
         const payload = await body(req) as { requestId?: unknown } | undefined
         if (typeof payload?.requestId !== 'string' || payload.requestId.length === 0 || payload.requestId.length > 128) {
@@ -467,6 +479,8 @@ export function registerGatewayProxyRoutes(ctx: Context, settingsNamespace: stri
     handler: async (req, res) => {
       if (!trusted(req)) return send(res, 403, { error: 'remote-web-origin-not-trusted' })
       if (req.method !== 'POST') return send(res, 405, { error: 'method-not-allowed' })
+      const denial = managementDenial(req, process.env)
+      if (denial !== undefined) return send(res, 403, { error: denial })
       const payload = await body(req) as { name?: unknown, enabled?: unknown } | undefined
       if (!validName(payload?.name)) return send(res, 400, { error: 'invalid-plugin-name' })
       if (typeof payload?.enabled !== 'boolean') return send(res, 400, { error: 'invalid-enabled' })
@@ -481,6 +495,8 @@ export function registerGatewayProxyRoutes(ctx: Context, settingsNamespace: stri
     handler: async (req, res) => {
       if (!trusted(req)) return send(res, 403, { error: 'remote-web-origin-not-trusted' })
       if (req.method !== 'POST') return send(res, 405, { error: 'method-not-allowed' })
+      const denial = managementDenial(req, process.env)
+      if (denial !== undefined) return send(res, 403, { error: denial })
       const payload = await body(req) as { name?: unknown } | undefined
       if (!validName(payload?.name)) return send(res, 400, { error: 'invalid-plugin-name' })
       const result = await removePlugin(payload.name, ctx)
@@ -518,6 +534,8 @@ export function registerGatewayProxyRoutes(ctx: Context, settingsNamespace: stri
     handler: async (req, res) => {
       if (!trusted(req)) return send(res, 403, { error: 'remote-web-origin-not-trusted' })
       if (req.method !== 'POST') return send(res, 405, { error: 'method-not-allowed' })
+      const denial = managementDenial(req, process.env)
+      if (denial !== undefined) return send(res, 403, { error: denial })
       const payload = await body(req) as { name?: unknown } | undefined
       if (typeof payload?.name !== 'string') return send(res, 400, { error: 'invalid-mirror-name' })
       const result = await switchNpmMirror(payload.name)
@@ -531,6 +549,8 @@ export function registerGatewayProxyRoutes(ctx: Context, settingsNamespace: stri
     handler: async (req, res) => {
       if (!trusted(req)) return send(res, 403, { error: 'remote-web-origin-not-trusted' })
       if (req.method !== 'POST') return send(res, 405, { error: 'method-not-allowed' })
+      const denial = managementDenial(req, process.env)
+      if (denial !== undefined) return send(res, 403, { error: denial })
       try {
         const result = await installNrm()
         send(res, result.ok ? 200 : 500, result.ok ? { ok: true } : { error: 'install-nrm-failed', message: result.error })
@@ -546,6 +566,8 @@ export function registerGatewayProxyRoutes(ctx: Context, settingsNamespace: stri
     handler: async (req, res) => {
       if (!trusted(req)) return send(res, 403, { error: 'remote-web-origin-not-trusted' })
       if (req.method !== 'POST') return send(res, 405, { error: 'method-not-allowed' })
+      const denial = managementDenial(req, process.env)
+      if (denial !== undefined) return send(res, 403, { error: denial })
       try {
         const result = await uninstallNrm()
         send(res, result.ok ? 200 : 500, result.ok ? { ok: true } : { error: 'uninstall-nrm-failed', message: result.error })
@@ -610,6 +632,8 @@ export function registerGatewayProxyRoutes(ctx: Context, settingsNamespace: stri
     handler: async (req, res) => {
       if (!trusted(req)) return send(res, 403, { error: 'remote-web-origin-not-trusted' })
       if (req.method !== 'POST') return send(res, 405, { error: 'method-not-allowed' })
+      const denial = managementDenial(req, process.env)
+      if (denial !== undefined) return send(res, 403, { error: denial })
       const payload = await body(req) as { enabled?: unknown } | undefined
       if (typeof payload?.enabled !== 'boolean') return send(res, 400, { error: 'invalid-enabled' })
       try {
@@ -652,6 +676,8 @@ export function registerGatewayProxyRoutes(ctx: Context, settingsNamespace: stri
           })
         }
         if (req.method !== 'PUT') return send(res, 405, { error: 'method-not-allowed' })
+        const denial = managementDenial(req, process.env)
+        if (denial !== undefined) return send(res, 403, { error: denial })
         const paths = validateGatewayProxyPaths(await body(req))
         if (paths === undefined) return send(res, 400, { error: 'invalid-gateway-proxy-paths' })
         // 保留 auto：用户保存手动项不该把自动区段清掉。落盘仍写纯数组（网关只关心前缀）。

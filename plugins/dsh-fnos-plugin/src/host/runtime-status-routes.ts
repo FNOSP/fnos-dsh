@@ -13,7 +13,7 @@
  * @module dsh-fnos/runtime-status-routes
  */
 
-import { isTrustedPluginRequest } from '@tnnevol/dsh-plugin-kit'
+import { isTrustedPluginRequest, managementDenial } from '@tnnevol/dsh-plugin-kit'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-host-webserver'
@@ -280,6 +280,8 @@ export function registerRuntimeStatusRoutes(ctx: Context, options: RuntimeStatus
       */
       if (!trusted(req)) return send(res, 403, { error: 'remote-web-origin-not-trusted' })
       if (req.method !== 'POST') return send(res, 405, { error: 'method-not-allowed' })
+      const denial = managementDenial(req, process.env)
+      if (denial !== undefined) return send(res, 403, { error: denial })
       try {
         const body = await readJsonBody(req)
         const pid = Number(body.pid)

@@ -17,7 +17,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-host-webserver'
-import { isTrustedPluginRequest } from '@tnnevol/dsh-plugin-kit'
+import { isTrustedPluginRequest, managementDenial } from '@tnnevol/dsh-plugin-kit'
 import {
   FNOS_OUTBOUND_PROXY_ROUTE,
   validateOutboundProxyInput,
@@ -112,6 +112,11 @@ export function registerOutboundProxyRoutes(ctx: Context, options: OutboundProxy
         }
         if (req.method !== 'PUT') {
           sendJson(res, 405, { error: 'method-not-allowed' })
+          return
+        }
+        const denial = managementDenial(req, env)
+        if (denial !== undefined) {
+          sendJson(res, 403, { error: denial })
           return
         }
         const body = await readBody(req)

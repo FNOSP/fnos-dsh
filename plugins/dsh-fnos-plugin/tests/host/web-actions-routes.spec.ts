@@ -343,32 +343,55 @@ describe('FNOS-076 restart through fnOS gateway control socket', () => {
       errorLog.mockRestore()
     }
   })
-  it('网关模式拒绝普通用户、伪造 X-Trim-* 与缺少网关信任标记的请求（403，不探测/不重启）', async () => {
+  it('经 fnOS 网关的请求拒绝普通用户与缺少完整平台身份的请求（403，不探测/不重启）', async () => {
     const gateway = await startGateway()
     const reg = register({ env: gatewayEnv(gateway.socketPath), pid: 6105, spawnHelper: vi.fn() })
     const port = await serve(reg.route)
     const cases = [
       // 普通用户（带网关代理信任标记）
-      PLATFORM_USER_TRUST,
-      // 直连 DSH Web 伪造完整平台管理员头，但无网关信任标记
-      { 'x-trim-userid': '1000', 'x-trim-username': 'admin', 'x-trim-isadmin': 'true' },
-      // 只有伪造的 x-trim-isadmin
-      { 'x-fnos-gateway-trust': CONTROL_TOKEN, 'x-trim-isadmin': 'true' },
-      // 平台身份头不全
-      { 'x-fnos-gateway-trust': CONTROL_TOKEN, 'x-trim-isadmin': 'true', 'x-trim-userid': '1000' },
-      // 信任标记错误
-      { ...PLATFORM_ADMIN_TRUST, 'x-fnos-gateway-trust': 'wrong-token' },
-      // 完全没有平台身份
-      {},
-    ]
-    for (const headers of cases) {
+      [PLATFORM_USER_TRUST, 'administrator-required'],
+      // 有有效信任标记但平台身份头不全
+      [{ 'x-fnos-gateway-trust': CONTROL_TOKEN, 'x-trim-isadmin': 'true', 'x-trim-userid': '1000' }, 'platform-session-required'],
+      // 有有效信任标记但只有 x-trim-isadmin
+      [{ 'x-fnos-gateway-trust': CONTROL_TOKEN, 'x-trim-isadmin': 'true' }, 'platform-session-required'],
+    ] as const
+    for (const [headers, error] of cases) {
       const reply = await request(port, 'POST', FNOS_WEB_RESTART_ROUTE, { headers })
       expect(reply.status).toBe(403)
-      expect(reply.json.error).toBe('administrator-required')
+      expect(reply.json.error).toBe(error)
     }
     await new Promise(resolve => setTimeout(resolve, 180))
     expect(gateway.requests).toHaveLength(0)
     expect(reg.exit).not.toHaveBeenCalled()
+  })
+
+  it('非网关反向代理/直连 DSH Web/本地独立 dsh web 以 DSH 登录态为实例所有者：忽略伪造平台头，仅带内部令牌请求网关控制面', async () => {
+    for (const headers of [
+      // 反向代理 / 直连 DSH Web：没有网关信任标记
+      {},
+      // 客户端伪造管理员头：无有效信任标记，不能成为平台管理员，只按所有者的内部令牌通道执行
+      { 'x-trim-userid': '1000', 'x-trim-username': 'admin', 'x-trim-isadmin': 'true' },
+      // 伪造信任标记
+      { ...PLATFORM_ADMIN_TRUST, 'x-fnos-gateway-trust': 'wrong-token' },
+    ]) {
+      const gateway = await startGateway()
+      const reg = register({ env: gatewayEnv(gateway.socketPath), pid: 6106, spawnHelper: vi.fn() })
+      const reply = await request(await serve(reg.route), 'POST', FNOS_WEB_RESTART_ROUTE, { headers })
+      expect(reply.status).toBe(202)
+      expect(reply.json.action).toBe('gateway-restart')
+      const restartRequest = await gateway.restarted
+      expect(gateway.requests.map(item => `${item.method ?? ''} ${item.url ?? ''}`)).toEqual([
+        'GET /app/fn-deepseek-harness/__fnos-gateway/control/web/status',
+        'POST /app/fn-deepseek-harness/__fnos-gateway/control/web/restart',
+      ])
+      for (const forwarded of [gateway.requests[0], restartRequest]) {
+        expect(forwarded?.headers['x-fnos-control-token']).toBe(CONTROL_TOKEN)
+        expect(forwarded?.headers['x-trim-userid']).toBeUndefined()
+        expect(forwarded?.headers['x-trim-username']).toBeUndefined()
+        expect(forwarded?.headers['x-trim-isadmin']).toBeUndefined()
+      }
+      expect(reg.exit).not.toHaveBeenCalled()
+    }
   })
 })
 

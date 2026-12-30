@@ -62,6 +62,10 @@ export default [
     define: {
       __DSH_CONNECTOR_VERSION__: JSON.stringify(PACKAGE_VERSION),
     },
+    deps: {
+      // 管理权限判定共享包必须内联，避免 host 产物残留不可解析的 workspace 依赖。
+      alwaysBundle: ['@tnnevol/dsh-plugin-kit'],
+    },
   },
   {
     entry: { client: 'src/client/index.tsx' },

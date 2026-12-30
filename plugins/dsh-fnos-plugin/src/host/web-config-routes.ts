@@ -24,7 +24,7 @@ import { request as httpRequest, type IncomingMessage, type ServerResponse } fro
 import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-host-webserver'
-import { isTrustedPluginRequest } from '@tnnevol/dsh-plugin-kit'
+import { isTrustedPluginRequest, resolvePluginRequestAccess } from '@tnnevol/dsh-plugin-kit'
 import {
   FNOS_DSH_WEB_CONFIG_PROXY_ROUTE,
   FNOS_DSH_WEB_CONFIG_ROUTE,
@@ -47,7 +47,7 @@ import {
 import { dshWebTlsPaths, readTlsMaterial, removeTlsMaterial, writeTlsMaterial } from '../../../../packages/fnos-gateway/src/config/dsh-web-tls.ts'
 import { buildDshWebArgs } from '../../../../packages/fnos-gateway/src/config/dsh-web-args.ts'
 import { isStandaloneDshWebProcess, localRestartSpecFrom, spawnLocalRestartHelper, type LocalRestartSpec } from './local-web-restart.ts'
-import { controlTokenHeaders, platformIdentityHeaders, trustedPlatformIdentity } from './platform-session.ts'
+import { controlTokenHeaders, platformIdentityHeaders } from './platform-session.ts'
 
 const DEFAULT_GATEWAY_PREFIX = '/app/fn-deepseek-harness'
 /** 网关 GET 转发超时：控制接口只读快照，应很快返回。 */
@@ -464,17 +464,29 @@ export function registerWebConfigRoutes(ctx: Context, options: WebConfigRouteOpt
         return
       }
 
-      // TASK-101：只信任经网关代理转发的平台身份；直连 DSH Web 伪造 X-Trim-* 无效。
-      const identity = trustedPlatformIdentity(req, env)
-      const platformAdmin = identity?.isAdmin === true
+      // TASK-103：按请求实际通道授权。只有带有效网关信任标记的请求才采信平台身份；
+      // 反向代理/直连 DSH Web/本地独立 dsh web 以 DSH 登录态作为实例所有者。
+      const access = resolvePluginRequestAccess(req, env)
+      const identity = access.identity
+      const platformAdmin = access.platformAdmin
       const identityHeaders = identity === undefined ? {} : platformIdentityHeaders(identity)
-      const privilegedHeaders = { ...identityHeaders, ...controlTokenHeaders(env) }
+      // 网关通道转发已验证的平台身份与内部令牌；所有者通道只带内部令牌，
+      // 绝不把客户端自设的 X-Trim-* 带给网关控制面。
+      const privilegedHeaders = access.channel === 'gateway' && identity !== undefined
+        ? { ...identityHeaders, ...controlTokenHeaders(env) }
+        : controlTokenHeaders(env)
 
       if (method === 'POST') {
-        // 网关模式下以已校验的平台管理员会话为前置条件（普通用户/直连端口一律拒绝）。
-        if (gatewaySocket !== '' && !platformAdmin) {
-          sendJson(res, 403, { error: 'administrator-required', message: '需要经 fnOS 统一网关验证的管理员会话' })
-          return
+        // 经 fnOS 统一网关的请求要求完整平台身份且为管理员；非网关请求为实例所有者。
+        if (access.channel === 'gateway') {
+          if (identity === undefined) {
+            sendJson(res, 403, { error: 'platform-session-required', message: '需要经 fnOS 统一网关验证的完整平台身份' })
+            return
+          }
+          if (!platformAdmin) {
+            sendJson(res, 403, { error: 'administrator-required', message: '需要经 fnOS 统一网关验证的管理员会话' })
+            return
+          }
         }
         let body: Buffer
         try {
@@ -533,19 +545,31 @@ export function registerWebConfigRoutes(ctx: Context, options: WebConfigRouteOpt
           sendJson(res, 404, { error: 'web-config-operation-not-found' })
           return
         }
-        if (!platformAdmin) {
-          sendJson(res, 403, { error: 'administrator-required', message: '需要经 fnOS 统一网关验证的管理员会话' })
-          return
+        if (access.channel === 'gateway') {
+          if (identity === undefined) {
+            sendJson(res, 403, { error: 'platform-session-required', message: '需要经 fnOS 统一网关验证的完整平台身份' })
+            return
+          }
+          if (!platformAdmin) {
+            sendJson(res, 403, { error: 'administrator-required', message: '需要经 fnOS 统一网关验证的管理员会话' })
+            return
+          }
         }
         await queryOperation(operationId, res, privilegedHeaders)
         return
       }
 
-      // GET：有网关套接字且带可信平台登录态时优先读网关快照；缺少可信身份
-      // （例如直连 DSH Web 端口）、网关拒绝、连接失败或返回非快照时降级为本地只读快照。
-      if (gatewaySocket !== '' && identity !== undefined) {
+      // GET：有网关套接字时优先读网关快照。网关通道要求完整平台身份（任何已登录
+      // 平台用户可读），用平台身份头转发；所有者通道用内部令牌访问控制面，不转发
+      // 客户端自设的 X-Trim-*。网关拒绝、连接失败或返回非快照时降级为本地只读快照。
+      if (gatewaySocket !== '') {
+        if (access.channel === 'gateway' && identity === undefined) {
+          sendJson(res, 403, { error: 'platform-session-required', message: '需要经 fnOS 统一网关验证的完整平台身份' })
+          return
+        }
+        const readHeaders = identity === undefined ? controlTokenHeaders(env) : identityHeaders
         try {
-          const reply = await forwardToGateway(gatewaySocket, gatewayConfigPath, 'GET', undefined, getTimeoutMs, identityHeaders)
+          const reply = await forwardToGateway(gatewaySocket, gatewayConfigPath, 'GET', undefined, getTimeoutMs, readHeaders)
           if (reply.status === 200) {
             let parsed: unknown
             try { parsed = JSON.parse(reply.body) as unknown } catch { parsed = undefined }

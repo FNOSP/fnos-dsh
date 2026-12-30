@@ -128,6 +128,28 @@ describe('FNOS-076-10 网关异步保存与状态查询', () => {
     expect(wrongOperationMethod.status).toBe(405)
   })
 
+  it('本机插件仅凭内部令牌与同源标记走 DSH 实例所有者通道；带普通用户平台身份仍被拒绝', async () => {
+    const apply = vi.fn(async () => snapshot())
+    const { socketPath } = await startGateway(apply)
+    const owner = { 'x-requested-with': 'fetch', 'x-fnos-control-token': CONTROL_TOKEN }
+    const accepted = await call(socketPath, 'POST', ASYNC_PATH, { ...owner, 'content-type': 'application/json' }, JSON.stringify({ webHost: '10.0.0.5' }))
+    expect(accepted.status).toBe(202)
+    const operationId = accepted.json.operationId
+    expect(typeof operationId).toBe('string')
+    const operation = await call(socketPath, 'GET', `${OPERATION_PATH}?id=${String(operationId)}`, owner)
+    expect(operation.status).toBe(200)
+    expect(operation.json.operationId).toBe(operationId)
+    const normalWithToken = await call(socketPath, 'POST', ASYNC_PATH, {
+      ...owner,
+      'x-trim-userid': '1001',
+      'x-trim-username': 'alice',
+      'x-trim-isadmin': 'false',
+      'content-type': 'application/json',
+    }, JSON.stringify({ webHost: '10.0.0.5' }))
+    expect(normalWithToken.status).toBe(403)
+    expect(normalWithToken.json).toEqual({ error: 'administrator-required' })
+  })
+
   it('合法请求先返回 202，apply 完成前查询为 pending，成功后返回最终快照与 restarted', async () => {
     let finish: ((value: Record<string, unknown>) => void) | undefined
     let started: (() => void) | undefined

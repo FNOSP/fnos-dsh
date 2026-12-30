@@ -33,7 +33,8 @@ import type {} from '@deepseek-ai/dsh-host-webserver'
 import { isTrustedPluginRequest } from '@tnnevol/dsh-plugin-kit'
 import { FNOS_WEB_RESTART_ROUTE, type FnosWebRestartResponse } from '../contracts/web-actions-contract.ts'
 import { isStandaloneDshWebProcess, localRestartSpecFrom, spawnLocalRestartHelper, type LocalRestartSpec } from './local-web-restart.ts'
-import { platformIdentityHeaders, trustedPlatformIdentity } from './platform-session.ts'
+import { resolvePluginRequestAccess } from '@tnnevol/dsh-plugin-kit'
+import { controlTokenHeaders, platformIdentityHeaders } from './platform-session.ts'
 
 const DEFAULT_GATEWAY_PREFIX = '/app/fn-deepseek-harness'
 const WEB_CONTROL_STATUS_PATH = '/__fnos-gateway/control/web/status'
@@ -168,15 +169,27 @@ export function registerWebActionsRoutes(ctx: Context, options: WebActionsRouteO
           return
         }
 
-        const gatewaySocket = env.GATEWAY_SOCKET?.trim() ?? ''
-        if (gatewaySocket !== '') {
-          // TASK-101：网关模式下以已校验的平台管理员会话为前置条件；不再由插件伪造任何管理员头。
-          const identity = trustedPlatformIdentity(req, env)
-          if (identity === undefined || !identity.isAdmin) {
+        // TASK-103：按请求通道授权。经 fnOS 网关的请求要求平台管理员；
+        // 反向代理/直连 DSH Web/本地独立 dsh web 以 DSH 登录态作为实例所有者。
+        const access = resolvePluginRequestAccess(req, env)
+        if (access.channel === 'gateway') {
+          if (access.identity === undefined) {
+            sendJson(res, 403, { error: 'platform-session-required', message: '需要经 fnOS 统一网关验证的完整平台身份' })
+            return
+          }
+          if (!access.platformAdmin) {
             sendJson(res, 403, { error: 'administrator-required', message: '需要经 fnOS 统一网关验证的管理员会话' })
             return
           }
-          const identityHeaders = platformIdentityHeaders(identity)
+        }
+        const gatewaySocket = env.GATEWAY_SOCKET?.trim() ?? ''
+        if (gatewaySocket !== '') {
+          // 网关通道转发已验证的平台身份，由网关控制面再次按平台管理员校验；
+          // 所有者通道只带内部令牌，经受保护 Unix socket 走 DSH 实例所有者通道。
+          const identity = access.identity
+          const identityHeaders = access.channel === 'gateway' && identity !== undefined
+            ? platformIdentityHeaders(identity)
+            : controlTokenHeaders(env)
           const prefix = normalizeGatewayPrefix(env.GATEWAY_PREFIX ?? DEFAULT_GATEWAY_PREFIX)
           const statusPath = gatewayPath(prefix, WEB_CONTROL_STATUS_PATH)
           try {

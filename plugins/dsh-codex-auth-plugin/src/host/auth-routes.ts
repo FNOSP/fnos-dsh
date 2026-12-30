@@ -1,6 +1,6 @@
 /** Same-origin Web routes for the standalone Codex OAuth flow. */
 
-import { isTrustedPluginRequest } from '@tnnevol/dsh-plugin-kit'
+import { isTrustedPluginRequest, managementDenial } from '@tnnevol/dsh-plugin-kit'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-host-webserver'
@@ -342,6 +342,8 @@ export function registerCodexModelRefreshRoute(
       handler: async (req, res) => {
         if (req.method !== 'POST') return json(res, 405, { error: 'method not allowed' })
         if (!authorize(req, res)) return
+        const denial = managementDenial(req, process.env)
+        if (denial !== undefined) return json(res, 403, { error: denial })
         try {
           const { models, skipped } = await refreshCodexModelCatalog(store)
           await settings.update(llmPiAiNamespace, {
@@ -379,6 +381,8 @@ export function registerCodexGlobalModelRoute(
         if (req.method !== 'GET' && req.method !== 'PUT') return json(res, 405, { error: 'method not allowed' })
         if (!authorize(req, res)) return
         if (req.method === 'GET') return json(res, 200, { globalModel: codexGlobalModelOf(defaultModel.currentSelection()) })
+        const denial = managementDenial(req, process.env)
+        if (denial !== undefined) return json(res, 403, { error: denial })
         try {
           const next = decodeGlobalModelWrite(await readJsonBody(req))
           if (next === undefined) return json(res, 400, { error: CODEX_GLOBAL_MODEL_INVALID })
@@ -433,6 +437,8 @@ export function registerCodexAuthRoutes(
         handler: async (req, res) => {
           if (req.method !== 'POST') return json(res, 405, { error: 'method not allowed' })
           if (!authorize(req, res)) return
+          const denial = managementDenial(req, process.env)
+          if (denial !== undefined) return json(res, 403, { error: denial })
           try {
             json(res, 200, await auth.signIn())
           } catch (error: unknown) {
@@ -446,6 +452,8 @@ export function registerCodexAuthRoutes(
         handler: async (req, res) => {
           if (req.method !== 'POST') return json(res, 405, { error: 'method not allowed' })
           if (!authorize(req, res)) return
+          const denial = managementDenial(req, process.env)
+          if (denial !== undefined) return json(res, 403, { error: denial })
           try {
             await auth.cancel()
             json(res, 200, { ok: true })
@@ -460,6 +468,8 @@ export function registerCodexAuthRoutes(
         handler: async (req, res) => {
           if (req.method !== 'POST') return json(res, 405, { error: 'method not allowed' })
           if (!authorize(req, res)) return
+          const denial = managementDenial(req, process.env)
+          if (denial !== undefined) return json(res, 403, { error: denial })
           try {
             await auth.signOut()
             json(res, 200, { ok: true })

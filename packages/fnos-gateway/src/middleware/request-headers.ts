@@ -1,7 +1,7 @@
 import type { ClientRequest, IncomingMessage } from 'node:http'
 import { HOP_BY_HOP_HEADERS } from '../constants/index.js'
 import { formatHostPort } from '../config/dsh-web-config.ts'
-import { GATEWAY_TRUST_HEADER } from '../server/platform-identity.js'
+import { GATEWAY_CONTROL_TOKEN_HEADER, GATEWAY_TRUST_HEADER } from '../server/platform-identity.js'
 
 const LOOPBACK_ORIGIN_SCHEMES = new Set(['http:', 'https:'])
 
@@ -37,6 +37,8 @@ export function copyRequestHeaders(req: IncomingMessage, ctx: LoopbackContext): 
   // TASK-101：永远剥离客户端自带的信任标记，再由网关写入自己的令牌，
   // 防止直连 DSH Web 端口的请求伪造平台身份。
   delete headers[GATEWAY_TRUST_HEADER]
+  // 控制面内部令牌只用于网关控制端点，不随代理请求转发给上游插件。
+  delete headers[GATEWAY_CONTROL_TOKEN_HEADER]
   const trustToken = ctx.internalToken?.trim()
   if (trustToken !== undefined && trustToken !== '') headers[GATEWAY_TRUST_HEADER] = trustToken
   headers['accept-encoding'] = 'identity'
@@ -49,6 +51,7 @@ export function applyProxyRequestHeaders(proxyReq: ClientRequest, req: IncomingM
   proxyReq.removeHeader('origin')
   proxyReq.removeHeader('sec-fetch-site')
   proxyReq.removeHeader(GATEWAY_TRUST_HEADER)
+  proxyReq.removeHeader(GATEWAY_CONTROL_TOKEN_HEADER)
   for (const [name, value] of Object.entries(headers)) {
     if (value === undefined) continue
     if (Array.isArray(value)) {

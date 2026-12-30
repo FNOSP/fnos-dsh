@@ -312,6 +312,36 @@ describe('FNOS-069 网关控制路由与动态上游', () => {
     expect((saved.json.resolved as { port: number }).port).toBe(50001)
   })
 
+  it('本机插件内部令牌作为 DSH 实例所有者可读写配置；带普通用户身份或浏览器管理员无令牌仍拒绝', async () => {
+    const { control } = await setup()
+    const { socketPath } = await startGateway({ webConfig: control })
+    const owner = { 'x-requested-with': 'fetch', 'x-fnos-control-token': CONTROL_TOKEN }
+    const read = await request(socketPath, 'GET', '/__fnos-gateway/control/web/config', owner)
+    expect(read.status).toBe(200)
+    expect((read.json.resolved as { host: string }).host).toBe('192.168.1.10')
+    const saved = await request(socketPath, 'POST', '/__fnos-gateway/control/web/config', {
+      ...owner,
+      'content-type': 'application/json',
+    }, JSON.stringify({ webHost: '10.0.0.5', webPort: '50001', trustedHosts: '10.0.0.5' }))
+    expect(saved.status).toBe(200)
+    expect(saved.json.restarted).toBe(true)
+    expect((saved.json.resolved as { host: string }).host).toBe('10.0.0.5')
+
+    const normalWithToken = await request(socketPath, 'POST', '/__fnos-gateway/control/web/config', {
+      ...PLATFORM_USER,
+      'x-fnos-control-token': CONTROL_TOKEN,
+      'content-type': 'application/json',
+    }, JSON.stringify({ webHost: '10.0.0.5' }))
+    expect(normalWithToken.status).toBe(403)
+    expect(normalWithToken.json).toEqual({ error: 'administrator-required' })
+    const browserAdmin = await request(socketPath, 'POST', '/__fnos-gateway/control/web/config', {
+      'content-type': 'application/json',
+      ...PLATFORM_ADMIN,
+    }, JSON.stringify({ webHost: '10.0.0.5' }))
+    expect(browserAdmin.status).toBe(403)
+    expect(browserAdmin.json).toEqual({ error: 'administrator-required' })
+  })
+
   it('动态上游：getUpstream 变化后新请求打到新上游，旧上游不再收到请求', async () => {
     const seenA: string[] = []
     const seenB: string[] = []

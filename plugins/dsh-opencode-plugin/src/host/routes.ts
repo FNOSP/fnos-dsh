@@ -8,7 +8,7 @@
  * @module dsh-opencode/routes
  */
 
-import { isTrustedPluginRequest } from '@tnnevol/dsh-plugin-kit'
+import { isTrustedPluginRequest, managementDenial } from '@tnnevol/dsh-plugin-kit'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-host-webserver'
@@ -285,6 +285,8 @@ export function registerOpenCodeRoutes(ctx: Context, options: OpenCodeRoutesOpti
         handler: async (req, res) => {
           if (req.method !== 'POST') return json(res, 405, { error: 'method not allowed' })
           if (!authorize(req, res)) return
+          const denial = managementDenial(req, process.env)
+          if (denial !== undefined) return json(res, 403, { error: denial })
           try {
             json(res, 200, await options.auth.signIn())
           } catch (error) {
@@ -298,6 +300,8 @@ export function registerOpenCodeRoutes(ctx: Context, options: OpenCodeRoutesOpti
         handler: async (req, res) => {
           if (req.method !== 'POST') return json(res, 405, { error: 'method not allowed' })
           if (!authorize(req, res)) return
+          const denial = managementDenial(req, process.env)
+          if (denial !== undefined) return json(res, 403, { error: denial })
           try {
             await options.auth.cancel()
             await authState()
@@ -313,6 +317,8 @@ export function registerOpenCodeRoutes(ctx: Context, options: OpenCodeRoutesOpti
         handler: async (req, res) => {
           if (req.method !== 'POST') return json(res, 405, { error: 'method not allowed' })
           if (!authorize(req, res)) return
+          const denial = managementDenial(req, process.env)
+          if (denial !== undefined) return json(res, 403, { error: denial })
           try {
             await options.auth.signOut()
             options.usage.invalidate()
@@ -329,6 +335,8 @@ export function registerOpenCodeRoutes(ctx: Context, options: OpenCodeRoutesOpti
         handler: async (req, res) => {
           if (req.method !== 'POST') return json(res, 405, { error: 'method not allowed' })
           if (!authorize(req, res)) return
+          const denial = managementDenial(req, process.env)
+          if (denial !== undefined) return json(res, 403, { error: denial })
           try {
             const body = await readJsonBody(req)
             const apiKey = body !== null && typeof body === 'object' && !Array.isArray(body)
@@ -385,6 +393,8 @@ export function registerOpenCodeRoutes(ctx: Context, options: OpenCodeRoutesOpti
         handler: async (req, res) => {
           if (req.method !== 'POST') return json(res, 405, { error: 'method not allowed' })
           if (!authorize(req, res)) return
+          const denial = managementDenial(req, process.env)
+          if (denial !== undefined) return json(res, 403, { error: denial })
           let failure: string | undefined
           try {
             await options.refresh(true)
@@ -405,6 +415,8 @@ export function registerOpenCodeRoutes(ctx: Context, options: OpenCodeRoutesOpti
           if (!authorize(req, res)) return
           try {
             if (req.method === 'GET') return json(res, 200, await options.preferences.read())
+            const denial = managementDenial(req, process.env)
+            if (denial !== undefined) return json(res, 403, { error: denial })
             const next = await options.preferences.write(await readJsonBody(req))
             await options.preferencesChanged()
             json(res, 200, next)

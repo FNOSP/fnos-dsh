@@ -7,7 +7,7 @@
  * @module dsh-fnos/dependency-repair-routes
  */
 
-import { isTrustedPluginRequest } from '@tnnevol/dsh-plugin-kit'
+import { isTrustedPluginRequest, managementDenial } from '@tnnevol/dsh-plugin-kit'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-host-webserver'
@@ -77,6 +77,8 @@ export function registerDependencyRepairRoutes(ctx: Context): void {
     handler: async (req, res) => {
       if (!trusted(req)) return send(res, 403, { error: 'remote-web-origin-not-trusted' })
       if (req.method !== 'POST') return send(res, 405, { error: 'method-not-allowed' })
+      const denial = managementDenial(req, process.env)
+      if (denial !== undefined) return send(res, 403, { error: denial })
       try {
         const environment = resolveRepairEnvironment()
         console.log(`[dsh-fnos][dependency-repair] ${FNOS_DEPENDENCY_REPAIR_RUN_ROUTE} 请求到达 hostAvailable=${String(environment !== undefined)}`)

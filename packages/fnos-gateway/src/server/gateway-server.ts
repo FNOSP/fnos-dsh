@@ -37,10 +37,13 @@ function webControl(options: GatewayOptions, session: UpstreamSession, webConfig
     res.setHeader('content-type', 'application/json; charset=utf-8')
 
     /*
-      TASK-101：管理员权限只来自飞牛统一网关完成会话校验后转发的平台身份
-      （X-Trim-Userid / X-Trim-Username / X-Trim-Isadmin），三个头缺一不可。
-      x-requested-with 只作同源/CSRF 标记，x-trim-isadmin 单独出现也不算身份。
-      特权写操作还必须来自本机插件（内部令牌），浏览器直连网关控制路径无效。
+      TASK-101 / TASK-103：控制面有两条受信任通道。
+      1. 本机 DSH Web 插件经受保护 Unix socket + 内部令牌调用，作为 DSH 实例所有者；
+      2. fnOS 统一网关转发的请求携带平台身份（X-Trim-Userid / X-Trim-Username /
+         X-Trim-Isadmin），三个头缺一不可，写操作要求平台管理员。
+      x-requested-with 只作同源/CSRF 标记；浏览器没有内部令牌，直接访问控制端点
+      且没有平台身份时仍被拒绝。携带平台身份时仍按平台管理员规则校验，内部令牌
+      不会把普通用户提升为管理员。
     */
     const csrf = req.headers['x-requested-with'] === 'fetch'
     const identity = readPlatformIdentity(req.headers)
@@ -51,10 +54,20 @@ function webControl(options: GatewayOptions, session: UpstreamSession, webConfig
       res.statusCode = status
       res.end(JSON.stringify({ error }))
     }
-    /** 统一校验：读操作要求平台已登录身份；管理操作要求平台管理员，必要时还要本机内部令牌。 */
+    /**
+     * 统一校验：
+     * - 本机插件内部令牌且未携带平台身份：作为 DSH 实例所有者，允许所需操作；
+     * - 携带平台身份：读操作要求平台已登录，管理操作要求平台管理员；
+     *   `admin-internal` 还必须持有内部令牌；
+     * - 既无身份也无内部令牌：拒绝。
+     */
     const authorize = (level: 'read' | 'admin' | 'admin-internal'): boolean => {
       if (!csrf) { refuse(403, 'same-origin-required'); return false }
-      if (identity === undefined) { refuse(403, 'platform-session-required'); return false }
+      if (identity === undefined) {
+        if (internal) return true
+        refuse(403, 'platform-session-required')
+        return false
+      }
       if (level === 'read') return true
       if (!administrator) { refuse(403, 'administrator-required'); return false }
       if (level === 'admin-internal' && !internal) { refuse(403, 'administrator-required'); return false }

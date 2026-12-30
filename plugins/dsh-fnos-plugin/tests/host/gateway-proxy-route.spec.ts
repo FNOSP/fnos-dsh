@@ -90,9 +90,9 @@ function register(settings: unknown): void {
   if (captured === undefined) throw new Error('gateway proxy route was not registered')
 }
 
-async function invoke(method: string, payload?: unknown): Promise<FakeResponse> {
+async function invoke(method: string, payload?: unknown, headers: Record<string, string> = {}): Promise<FakeResponse> {
   const res = fakeResponse()
-  await captured?.handler(fakeRequest(method, payload), res)
+  await captured?.handler(fakeRequest(method, payload, headers), res)
   return res
 }
 
@@ -112,6 +112,46 @@ afterEach(async () => {
 })
 
 describe('fnOS gateway proxy path route', () => {
+  it('管理写 PUT 在网关通道要求平台管理员；非网关通道以 DSH 实例所有者放行', async () => {
+    const token = 'test-control-token'
+    vi.stubEnv('FNOS_GATEWAY_INTERNAL_TOKEN', token)
+    try {
+      register({ describe: describe_, update })
+      const user = await invoke('PUT', { version: 1, paths: ['/store/api'] }, {
+        'x-fnos-gateway-trust': token,
+        'x-trim-userid': '1001',
+        'x-trim-username': 'alice',
+        'x-trim-isadmin': 'false',
+      })
+      expect(user.statusCode).toBe(403)
+      expect(JSON.parse(String(user.body))).toMatchObject({ error: 'administrator-required' })
+
+      const missing = await invoke('PUT', { version: 1, paths: ['/store/api'] }, {
+        'x-fnos-gateway-trust': token,
+        'x-trim-isadmin': 'true',
+      })
+      expect(missing.statusCode).toBe(403)
+      expect(JSON.parse(String(missing.body))).toMatchObject({ error: 'platform-session-required' })
+
+      const admin = await invoke('PUT', { version: 1, paths: ['/store/api'] }, {
+        'x-fnos-gateway-trust': token,
+        'x-trim-userid': '1000',
+        'x-trim-username': 'admin',
+        'x-trim-isadmin': 'true',
+      })
+      expect(admin.statusCode).toBe(200)
+
+      const owner = await invoke('PUT', { version: 1, paths: ['/store/api'] }, {
+        'x-trim-userid': '1000',
+        'x-trim-username': 'admin',
+        'x-trim-isadmin': 'true',
+      })
+      expect(owner.statusCode).toBe(200)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('answers a saved path snapshot with the normalized document', async () => {
     register({ describe: describe_, update })
     const res = await invoke('PUT', { version: 1, paths: ['/store/api/', ' /alpha '] })

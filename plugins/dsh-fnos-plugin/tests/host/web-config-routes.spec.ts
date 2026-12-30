@@ -278,9 +278,7 @@ describe('FNOS-076 web-config through gateway control socket', () => {
     expect(gateway.requests[0]?.body).toBe('')
   })
 
-  it('GET 缺少可信平台身份（直连 DSH Web 或伪造 X-Trim-*）时不转发网关，降级本地只读快照', async () => {
-    const dir = await tempDir()
-    const { configPath, envPath } = await writeRuntimeFiles(dir)
+  it('GET 非网关通道以实例所有者身份用内部令牌读取网关快照，忽略客户端伪造的平台头；网关通道缺少完整身份时拒绝', async () => {
     const gateway = await startGateway((_record, res) => {
       res.statusCode = 200
       res.setHeader('content-type', 'application/json')
@@ -288,18 +286,28 @@ describe('FNOS-076 web-config through gateway control socket', () => {
     })
     const { route } = register({
       env: gatewayEnv(gateway.socketPath),
-      configPath,
-      envPath,
       webServer: { host: '10.0.0.9', port: 45678 },
     })
     const port = await serve(route)
     for (const headers of [{}, { 'x-trim-isadmin': 'true', 'x-trim-userid': '1000', 'x-trim-username': 'admin' }, { ...PLATFORM_TRUST, 'x-fnos-gateway-trust': 'wrong-token' }]) {
       const reply = await request(port, 'GET', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE, { headers })
       expect(reply.status).toBe(200)
-      expect(reply.json.editable).toBe(true)
-      expect((reply.json.resolved as Record<string, unknown>).port).toBe(3100)
+      expect(reply.json).toEqual(snapshotFixture())
     }
-    expect(gateway.requests).toHaveLength(0)
+    expect(gateway.requests).toHaveLength(3)
+    for (const forwarded of gateway.requests) {
+      expect(forwarded.headers['x-fnos-control-token']).toBe(CONTROL_TOKEN)
+      expect(forwarded.headers['x-trim-userid']).toBeUndefined()
+      expect(forwarded.headers['x-trim-username']).toBeUndefined()
+      expect(forwarded.headers['x-trim-isadmin']).toBeUndefined()
+    }
+    // 有效网关信任标记但缺少完整平台身份：失败关闭，不降级为所有者，也不访问网关。
+    const missingIdentity = await request(port, 'GET', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE, {
+      headers: { 'x-fnos-gateway-trust': CONTROL_TOKEN, 'x-trim-isadmin': 'true' },
+    })
+    expect(missingIdentity.status).toBe(403)
+    expect(missingIdentity.json.error).toBe('platform-session-required')
+    expect(gateway.requests).toHaveLength(3)
   })
 
   it('GET 在网关返回 404/非快照或连接失败时降级为本地只读快照', async () => {
@@ -436,9 +444,11 @@ describe('FNOS-076 web-config through gateway control socket', () => {
     expect(unreachable.json.error).toBe('web-config-operation-unavailable')
     expect(unreachable.json.retryable).toBe(true)
 
-    const anonymous = await request(port, 'GET', `${FNOS_DSH_WEB_CONFIG_PROXY_ROUTE}?operation=bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb`)
-    expect(anonymous.status).toBe(403)
-    expect(anonymous.json.error).toBe('administrator-required')
+    const missingIdentity = await request(port, 'GET', `${FNOS_DSH_WEB_CONFIG_PROXY_ROUTE}?operation=bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb`, {
+      headers: { 'x-fnos-gateway-trust': CONTROL_TOKEN },
+    })
+    expect(missingIdentity.status).toBe(403)
+    expect(missingIdentity.json.error).toBe('platform-session-required')
     const forged = await request(port, 'GET', `${FNOS_DSH_WEB_CONFIG_PROXY_ROUTE}?operation=bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb`, { headers: PLATFORM_USER_TRUST })
     expect(forged.status).toBe(403)
     expect(forged.json.error).toBe('administrator-required')
@@ -504,7 +514,7 @@ describe('FNOS-076 web-config through gateway control socket', () => {
     expect(pending.json).toMatchObject({ error: 'web-config-operation-unavailable', retryable: true })
   })
 
-  it('网关模式 POST 拒绝普通用户、伪造身份头与直连 DSH Web 请求（403，不触发网关调用）', async () => {
+  it('经 fnOS 网关的 POST 拒绝普通用户与缺少完整平台身份的请求（403，不触发网关调用）', async () => {
     const gateway = await startGateway((_record, res) => {
       res.statusCode = 202
       res.setHeader('content-type', 'application/json')
@@ -514,25 +524,53 @@ describe('FNOS-076 web-config through gateway control socket', () => {
     const port = await serve(route)
     const body = JSON.stringify({ webHost: '10.0.0.5' })
     const cases = [
-      // 普通用户（带网关代理信任标记）
-      PLATFORM_USER_TRUST,
-      // 直连 DSH Web 伪造完整平台管理员头，但无网关信任标记
-      { 'x-trim-userid': '1000', 'x-trim-username': 'admin', 'x-trim-isadmin': 'true' },
-      // 只有 x-trim-isadmin: true
-      { 'x-fnos-gateway-trust': CONTROL_TOKEN, 'x-trim-isadmin': 'true' },
-      // 信任标记错误
-      { ...PLATFORM_TRUST, 'x-fnos-gateway-trust': 'wrong-token' },
-    ]
-    for (const headers of cases) {
+      [PLATFORM_USER_TRUST, 'administrator-required'],
+      [{ 'x-fnos-gateway-trust': CONTROL_TOKEN, 'x-trim-isadmin': 'true' }, 'platform-session-required'],
+    ] as const
+    for (const [headers, error] of cases) {
       const reply = await request(port, 'POST', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE, {
         headers: { 'content-type': 'application/json', ...headers },
         body,
       })
       expect(reply.status).toBe(403)
-      expect(reply.json.error).toBe('administrator-required')
+      expect(reply.json.error).toBe(error)
     }
     await new Promise(resolve => setTimeout(resolve, 30))
     expect(gateway.requests).toHaveLength(0)
+  })
+
+  it('非网关反向代理/直连 DSH Web 的 POST 以实例所有者身份保存：忽略伪造平台头，仅用内部令牌触发网关异步保存', async () => {
+    for (const headers of [
+      {},
+      { 'x-trim-userid': '1000', 'x-trim-username': 'admin', 'x-trim-isadmin': 'true' },
+      { ...PLATFORM_TRUST, 'x-fnos-gateway-trust': 'wrong-token' },
+    ]) {
+      const gateway = await startGateway((_record, res) => {
+        res.statusCode = 202
+        res.setHeader('content-type', 'application/json')
+        res.end(JSON.stringify({ accepted: true, operationId: 'x' }))
+      })
+      const { route } = register({ env: gatewayEnv(gateway.socketPath), dispatchDelayMs: 0 })
+      const port = await serve(route)
+      const body = JSON.stringify({ webHost: '10.0.0.5' })
+      const reply = await request(port, 'POST', FNOS_DSH_WEB_CONFIG_PROXY_ROUTE, {
+        headers: { 'content-type': 'application/json', ...headers },
+        body,
+      })
+      expect(reply.status).toBe(202)
+      expect(reply.json.action).toBe('gateway-async')
+      const deadline = Date.now() + 2000
+      while (gateway.requests.length === 0 && Date.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 10))
+      }
+      expect(gateway.requests).toHaveLength(1)
+      const forwarded = gateway.requests[0]
+      expect(forwarded?.headers['x-fnos-control-token']).toBe(CONTROL_TOKEN)
+      expect(forwarded?.headers['x-trim-userid']).toBeUndefined()
+      expect(forwarded?.headers['x-trim-username']).toBeUndefined()
+      expect(forwarded?.headers['x-trim-isadmin']).toBeUndefined()
+      expect(forwarded?.body).toBe(body)
+    }
   })
 
   it('POST 无网关套接字时本地保存并返回新快照；请求体超限 413、非法 JSON 400', async () => {

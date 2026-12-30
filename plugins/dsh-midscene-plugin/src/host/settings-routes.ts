@@ -19,7 +19,7 @@
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
-import { isTrustedPluginRequest } from '@tnnevol/dsh-plugin-kit'
+import { isTrustedPluginRequest, managementDenial } from '@tnnevol/dsh-plugin-kit'
 // Type-only：拉入 `webServer` 服务的 Context 合并（运行时不 import，客户端模块表
 // 里没有这些包，运行时引入会报模块缺失）。
 import type {} from '@deepseek-ai/dsh-host-webserver'
@@ -303,6 +303,11 @@ export function registerMidsceneSettingsRoutes(ctx: Context, deps: SettingsRoute
           }
           if (!trustedRequest(request)) {
             sendJson(response, 403, { error: 'untrusted origin' })
+            return
+          }
+          const denial = managementDenial(request, process.env)
+          if (denial !== undefined) {
+            sendJson(response, 403, { error: denial })
             return
           }
           let body: Record<string, unknown>

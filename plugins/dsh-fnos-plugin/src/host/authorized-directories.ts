@@ -1,6 +1,6 @@
 /** Host routes for fnOS application shared-directory ACLs. */
 
-import { isTrustedPluginRequest } from '@tnnevol/dsh-plugin-kit'
+import { isTrustedPluginRequest, managementDenial, pluginGatewayUserId, resolvePluginRequestAccess } from '@tnnevol/dsh-plugin-kit'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { constants as fsConstants, createWriteStream, type Stats } from 'node:fs'
 import { access, mkdir, readdir, readFile, realpath, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'
@@ -137,16 +137,13 @@ function header(req: IncomingMessage, name: string): string | undefined {
 }
 
 /**
- * Read the user identity supplied by the fnOS unified gateway.
+ * 读取经 fnOS 统一网关可信转发的平台用户 uid（TASK-103）。
  *
- * `TRIM_UID` is the application service user and must not be used here. The
- * current browser user is carried by `X-Trim-Userid` on gateway requests.
+ * 只有带有效网关信任标记且平台身份完整的请求才返回 uid；反向代理、直连 DSH Web
+ * 与本地独立 dsh web 返回 `undefined`。客户端自设的 `X-Trim-Userid` 不再被采信。
  */
-export function gatewayUserId(req: IncomingMessage | undefined): number | undefined {
-  const value = req === undefined ? undefined : header(req, 'x-trim-userid')?.trim()
-  if (value === undefined || !/^\d+$/u.test(value)) return undefined
-  const uid = Number(value)
-  return Number.isSafeInteger(uid) && uid >= 0 ? uid : undefined
+export function gatewayUserId(req: IncomingMessage | undefined, env: NodeJS.ProcessEnv = process.env): number | undefined {
+  return req === undefined ? undefined : pluginGatewayUserId(req, env)
 }
 
 /**
@@ -278,9 +275,18 @@ function userAclResult(value: unknown): UserAclResult {
  * and the fnOS `openFile()` bridge is still the final host-side operation.
  */
 export const checkCurrentUserAcl: UserAclChecker = async (req, paths, fallbackRoots = []) => {
-  const uid = gatewayUserId(req)
+  const access = req === undefined
+    ? { channel: 'owner' as const, platformAdmin: false }
+    : resolvePluginRequestAccess(req, process.env)
+  const uid = access.identity?.userId
   const normalizedPaths = normalizeAuthorizedPaths(paths)
-  if (uid === undefined || normalizedPaths.length === 0) {
+  if (normalizedPaths.length === 0) {
+    return { available: true, readable: new Set(normalizedPaths) }
+  }
+  if (uid === undefined) {
+    // 网关通道缺少/非法平台身份时失败关闭；非网关通道以 DSH 登录态作为实例所有者，
+    // 仍由真实进程文件权限与 fnOS openFile 桥接做最终约束。
+    if (access.channel === 'gateway') return { available: false, readable: new Set() }
     return { available: true, readable: new Set(normalizedPaths) }
   }
   try {
@@ -1082,9 +1088,17 @@ async function validatePathsForConversion(req: IncomingMessage, paths: readonly 
 /** Register fnOS settings/document and authorized-directory routes on the DSH Web profile. */
 export function registerAuthorizedDirectoryRoutes(ctx: Context, options: { settingsNamespace?: string } = {}): void {
   const settingsNamespace = options.settingsNamespace
-  ctx.effect(() => {    const authorize = (req: IncomingMessage, res: ServerResponse): boolean => {
+  ctx.effect(() => {
+    const authorize = (req: IncomingMessage, res: ServerResponse): boolean => {
       if (isTrustedFnosRequest(req)) return true
       json(res, 403, { error: 'remote-web-origin-not-trusted' })
+      return false
+    }
+    /** 管理写操作统一门槛：网关通道要求平台管理员，非网关通道为 DSH 实例所有者。 */
+    const authorizeManagement = (req: IncomingMessage, res: ServerResponse): boolean => {
+      const denial = managementDenial(req, process.env)
+      if (denial === undefined) return true
+      json(res, 403, { error: denial })
       return false
     }
     /**
@@ -1153,6 +1167,7 @@ export function registerAuthorizedDirectoryRoutes(ctx: Context, options: { setti
         handler: async (req, res) => {
           if (req.method !== 'POST') return json(res, 405, { error: 'method not allowed' })
           if (!authorize(req, res)) return
+          if (!authorizeManagement(req, res)) return
           // Everything from here on is inside one try: `readJsonBody` rejects on
           // a malformed or oversized body and `validatePathForOpen` can reject
           // while resolving authorized roots. Letting either escape would make
@@ -1216,6 +1231,7 @@ export function registerAuthorizedDirectoryRoutes(ctx: Context, options: { setti
         handler: async (req, res) => {
           if (req.method !== 'POST') return json(res, 405, { error: 'method not allowed' })
           if (!authorize(req, res)) return
+          if (!authorizeManagement(req, res)) return
           try {
             const path = deletePath(await readJsonBody(req))
             if (path === undefined) return json(res, 400, { error: 'invalid-authorized-directory-path' })
@@ -1257,6 +1273,7 @@ export function registerAuthorizedDirectoryRoutes(ctx: Context, options: { setti
         handler: async (req, res) => {
           if (req.method !== 'POST') return json(res, 405, { error: 'method not allowed' })
           if (!authorize(req, res)) return
+          if (!authorizeManagement(req, res)) return
           if (settingsNamespace === undefined) return json(res, 503, { error: 'fnos-authorized-directories-unavailable' })
           try {
             const paths = conversionPaths(await readJsonBody(req))
@@ -1401,6 +1418,7 @@ export function registerAuthorizedDirectoryRoutes(ctx: Context, options: { setti
         handler: async (req, res) => {
           if (req.method !== 'POST') return json(res, 405, { error: 'method not allowed' })
           if (!authorize(req, res)) return
+          if (!authorizeManagement(req, res)) return
           try {
             const request = parseCreateRequest(await readJsonBody(req))
             if (request === null) return json(res, 400, { error: 'invalid-fnos-create-request' })
@@ -1451,6 +1469,7 @@ export function registerAuthorizedDirectoryRoutes(ctx: Context, options: { setti
         handler: async (req, res) => {
           if (req.method !== 'POST') return json(res, 405, { error: 'method not allowed' })
           if (!authorize(req, res)) return
+          if (!authorizeManagement(req, res)) return
           try {
             const request = parseDeleteRequest(await readJsonBody(req))
             if (request === null) return json(res, 400, { error: 'invalid-fnos-delete-request' })
@@ -1497,6 +1516,7 @@ export function registerAuthorizedDirectoryRoutes(ctx: Context, options: { setti
         handler: async (req, res) => {
           if (req.method !== 'POST') return json(res, 405, { error: 'method not allowed' })
           if (!authorize(req, res)) return
+          if (!authorizeManagement(req, res)) return
           try {
             const request = parseRenameRequest(await readJsonBody(req))
             if (request === null) return json(res, 400, { error: 'invalid-fnos-rename-request' })

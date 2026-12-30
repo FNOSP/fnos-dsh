@@ -306,6 +306,48 @@ describe('FNOS-076 gateway web restart control', () => {
     expect(restarted.status).toBe(202)
   })
 
+  it('本机插件内部令牌作为 DSH 实例所有者可调用 status/start/config/restart；带平台普通用户身份仍拒绝', async () => {
+    const upstream = await startUpstream()
+    const socketPath = join(await tempDirectory(), 'gateway.sock')
+    const start = vi.fn(async () => ({ state: 'running' as const, pid: 100 }))
+    const restart = vi.fn(async () => ({ state: 'running' as const, pid: 100 }))
+    const apply = vi.fn(async () => ({ restarted: true }))
+    const gateway = createGateway({
+      socketPath,
+      gatewayPrefix: GATEWAY_PREFIX,
+      upstreamHost: '127.0.0.1',
+      upstreamPort: upstream.port,
+      internalToken: CONTROL_TOKEN,
+      webProcess: {
+        getLaunchToken: () => 'token-old',
+        snapshot: async () => ({ state: 'running' as const, pid: 100 }),
+        start,
+        restart,
+        stop: async () => undefined,
+      } as never,
+      webConfig: { read: async () => ({}), apply } as never,
+    })
+    await once(gateway.server, 'listening')
+    cleanups.push(async () => gateway.close())
+    const owner = { 'x-requested-with': 'fetch', 'x-fnos-control-token': CONTROL_TOKEN }
+
+    const status = await call(socketPath, 'GET', STATUS_PATH, owner)
+    expect(status.status).toBe(200)
+    const started = await call(socketPath, 'POST', START_PATH, owner)
+    expect(started.status).toBe(200)
+    expect(start).toHaveBeenCalledTimes(1)
+    const saved = await call(socketPath, 'POST', CONFIG_PATH, { ...owner, 'content-type': 'application/json' }, '{}')
+    expect(saved.status).toBe(200)
+    expect(apply).toHaveBeenCalledTimes(1)
+    const restarted = await call(socketPath, 'POST', RESTART_PATH, owner)
+    expect(restarted.status).toBe(202)
+    expect(restart).toHaveBeenCalledTimes(1)
+
+    const normalWithToken = await call(socketPath, 'POST', START_PATH, { ...PLATFORM_USER, 'x-fnos-control-token': CONTROL_TOKEN })
+    expect(normalWithToken.status).toBe(403)
+    expect(normalWithToken.json).toEqual({ error: 'administrator-required' })
+  })
+
   it('restart 只接受 POST；其他方法由网关控制入口返回 405', async () => {
     const upstream = await startUpstream()
     const socketPath = join(await tempDirectory(), 'gateway.sock')

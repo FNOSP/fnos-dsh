@@ -1,33 +1,23 @@
 /**
- * 插件宿主路由的平台会话判定（TASK-101）。
+ * 插件宿主路由的平台会话判定（TASK-101 / TASK-103）。
  *
- * 管理员权限只来自飞牛统一网关完成会话校验后转发的平台身份
- * （`X-Trim-Userid` / `X-Trim-Username` / `X-Trim-Isadmin`）。这些头本身
- * 是 HTTP 头，直连 DSH Web 端口的请求也能伪造，因此插件只接受同时带有
- * 「网关代理信任标记」的请求：网关代理在转发到 DSH Web 时用内部令牌覆盖写入
- * 该标记，令牌只通过环境变量交给本机 DSH Web 子进程，浏览器无法获得。
- *
- * 网关控制端点的特权操作同样由本机插件使用内部令牌调用，并把已经验证过的
- * 平台身份头原样带给网关再次校验；插件不再自行补 `x-trim-isadmin`。
+ * 平台身份与请求通道判定统一收敛在 `@tnnevol/dsh-plugin-kit`：
+ * 只有携带有效网关代理信任标记的请求才采信 `X-Trim-*` 平台身份；反向代理、
+ * 直连 DSH Web 与本地独立 dsh web 以 DSH WebServer 已认证会话作为实例所有者。
+ * 网关控制端点的特权操作由本机插件使用内部令牌调用，插件不自行补管理员头。
  */
 import type { IncomingMessage } from 'node:http'
 import {
   GATEWAY_CONTROL_TOKEN_HEADER,
-  GATEWAY_INTERNAL_TOKEN_ENV,
-  GATEWAY_TRUST_HEADER,
   PLATFORM_ISADMIN_HEADER,
   PLATFORM_USERID_HEADER,
   PLATFORM_USERNAME_HEADER,
-  headerMatchesToken,
-  readPlatformIdentity,
+  gatewayInternalToken,
+  resolvePluginRequestAccess,
   type PlatformIdentity,
-} from '../../../../packages/fnos-gateway/src/server/platform-identity.ts'
+} from '@tnnevol/dsh-plugin-kit'
 
-/** 当前网关进程注入 DSH Web 子进程的内部令牌；非网关环境没有该变量。 */
-export function gatewayInternalToken(env: NodeJS.ProcessEnv): string | undefined {
-  const token = env[GATEWAY_INTERNAL_TOKEN_ENV]?.trim()
-  return token === undefined || token === '' ? undefined : token
-}
+export { gatewayInternalToken }
 
 /**
  * 只信任经网关代理转发的平台身份：请求必须带有与内部令牌一致的信任标记，
@@ -37,10 +27,7 @@ export function trustedPlatformIdentity(
   req: Pick<IncomingMessage, 'headers'>,
   env: NodeJS.ProcessEnv,
 ): PlatformIdentity | undefined {
-  const token = gatewayInternalToken(env)
-  if (token === undefined) return undefined
-  if (!headerMatchesToken(req.headers[GATEWAY_TRUST_HEADER], token)) return undefined
-  return readPlatformIdentity(req.headers)
+  return resolvePluginRequestAccess(req, env).identity
 }
 
 /** 将已验证的平台身份转换为转发给网关控制端点的平台请求头。 */

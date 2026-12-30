@@ -19,6 +19,20 @@ import {
   validatePathForOpen,
 } from '../../src/host/authorized-directories.ts'
 
+const CONTROL_TOKEN = 'test-control-token'
+const TRUST_ENV = { FNOS_GATEWAY_INTERNAL_TOKEN: CONTROL_TOKEN }
+function gatewayIdentity(extra: Record<string, string> = {}): { headers: Record<string, string> } {
+  return {
+    headers: {
+      'x-fnos-gateway-trust': CONTROL_TOKEN,
+      'x-trim-userid': '1000',
+      'x-trim-username': 'alice',
+      'x-trim-isadmin': 'false',
+      ...extra,
+    },
+  }
+}
+
 describe('fnOS authorized-directory contract', () => {
   it('normalizes volume paths and keeps the API order without duplicates', () => {
     expect(normalizeAuthorizedPaths([
@@ -107,19 +121,38 @@ describe('fnOS authorized-directory contract', () => {
     expect(isPathWithinAuthorizedDirectory('/vol4/share/file.txt', ['/'])).toBe(true)
   })
 
-  it('uses the gateway user header instead of the application service uid', () => {
-    expect(gatewayUserId({ headers: { 'x-trim-userid': '1000' } } as never)).toBe(1000)
-    expect(gatewayUserId({ headers: { 'x-trim-userid': 'not-a-uid' } } as never)).toBeUndefined()
-    expect(gatewayUserId({ headers: { 'x-trim-userid': '999999999999999999999' } } as never)).toBeUndefined()
+  it('只从带有效网关信任标记的完整平台身份读取 uid，非网关或伪造头返回 undefined', () => {
+    expect(gatewayUserId(gatewayIdentity() as never, TRUST_ENV)).toBe(1000)
+    expect(gatewayUserId(gatewayIdentity({ 'x-trim-userid': 'not-a-uid' }) as never, TRUST_ENV)).toBeUndefined()
+    expect(gatewayUserId(gatewayIdentity({ 'x-trim-userid': '999999999999999999999' }) as never, TRUST_ENV)).toBeUndefined()
+    // 客户端直连伪造完整平台身份头但没有有效网关信任标记：忽略。
+    expect(gatewayUserId({ headers: { 'x-trim-userid': '1000', 'x-trim-username': 'alice', 'x-trim-isadmin': 'true' } } as never, TRUST_ENV)).toBeUndefined()
+    expect(gatewayUserId(gatewayIdentity({ 'x-fnos-gateway-trust': 'wrong-token' }) as never, TRUST_ENV)).toBeUndefined()
+    // 非网关环境没有内部令牌：即使请求带上看起来完整的头也不采信。
+    expect(gatewayUserId(gatewayIdentity() as never, {})).toBeUndefined()
+  })
+
+  it('网关通道缺少完整平台身份时 ACL 失败关闭；非网关通道由实例所有者决定', async () => {
+    vi.stubEnv('FNOS_GATEWAY_INTERNAL_TOKEN', CONTROL_TOKEN)
+    await expect(checkCurrentUserAcl(
+      { headers: { 'x-fnos-gateway-trust': CONTROL_TOKEN } } as never,
+      ['/vol4/share/report.md'],
+    )).resolves.toEqual({ available: false, readable: new Set() })
+    // 无网关信任标记的请求不采信伪造 uid，也不调用平台 ACL。
+    await expect(checkCurrentUserAcl(
+      { headers: { 'x-trim-userid': '1000' } } as never,
+      ['/vol4/share/report.md'],
+    )).resolves.toEqual({ available: true, readable: new Set(['/vol4/share/report.md']) })
   })
 
   it('keeps the message picker available from fnOS declared paths when user ACL is temporarily unavailable', async () => {
+    vi.stubEnv('FNOS_GATEWAY_INTERNAL_TOKEN', CONTROL_TOKEN)
     vi.stubEnv('TRIM_DATA_ACCESSIBLE_PATHS', '/vol4/share')
     vi.stubEnv('TRIM_DATA_SHARE_PATHS', '/vol4/app-share')
     callFnOsApi.mockRejectedValueOnce(new Error('ACL API unavailable'))
 
     const result = await checkCurrentUserAcl(
-      { headers: { 'x-trim-userid': '1000' } } as never,
+      gatewayIdentity() as never,
       ['/vol4/share/report.md', '/vol4/app-share/session.log', '/vol5/private.txt'],
     )
 
@@ -128,6 +161,7 @@ describe('fnOS authorized-directory contract', () => {
   })
 
   it('uses the resolved workspace roots when the ACL fallback environment is empty', async () => {
+    vi.stubEnv('FNOS_GATEWAY_INTERNAL_TOKEN', CONTROL_TOKEN)
     vi.stubEnv('TRIM_DATA_ACCESSIBLE_PATHS', '')
     vi.stubEnv('TRIM_DATA_SHARE_PATHS', '')
     vi.stubEnv('TRIM_APPDEST_VOL', '')
@@ -136,7 +170,7 @@ describe('fnOS authorized-directory contract', () => {
     callFnOsApi.mockRejectedValueOnce(new Error('ACL API unavailable'))
 
     const result = await checkCurrentUserAcl(
-      { headers: { 'x-trim-userid': '1000' } } as never,
+      gatewayIdentity() as never,
       ['/vol4/from-api/report.md', '/vol5/private.txt'],
       ['/vol4/from-api'],
     )
@@ -148,6 +182,7 @@ describe('fnOS authorized-directory contract', () => {
   })
 
   it('keeps ACL unavailable when no fnOS path fallback is supplied', async () => {
+    vi.stubEnv('FNOS_GATEWAY_INTERNAL_TOKEN', CONTROL_TOKEN)
     vi.stubEnv('TRIM_DATA_ACCESSIBLE_PATHS', '')
     vi.stubEnv('TRIM_DATA_SHARE_PATHS', '')
     vi.stubEnv('TRIM_APPDEST_VOL', '')
@@ -156,7 +191,7 @@ describe('fnOS authorized-directory contract', () => {
     callFnOsApi.mockRejectedValueOnce(new Error('ACL API unavailable'))
 
     await expect(checkCurrentUserAcl(
-      { headers: { 'x-trim-userid': '1000' } } as never,
+      gatewayIdentity() as never,
       ['/vol4/private.txt'],
     )).resolves.toEqual({ available: false, readable: new Set() })
   })
