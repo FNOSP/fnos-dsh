@@ -58,6 +58,7 @@
 - 修改 DSH Slot 前先检查已有 `id` 和 `priority`；不要制造相同 `id`、相同优先级的列表项。
 - 不要编造项目中不存在的文档、API 或资源链接。
 - Commit 描述和正文使用中文（type/scope 保持 Conventional Commits 规范）。
+- **未推送的错误提交不得用回滚提交掩盖**：发现已提交但尚未推送到远程的修改有误（范围错误、误改其他模块等）时，先用临时本地备份分支保留原提交（仅本地、不推送），再把工作分支 `reset`/`rebase` 回正确基线并重写或移除错误提交；不得在正式历史中新增 `revert`/“回滚”提交来掩盖未推送的错误修改。只有已推送到远程的提交才使用后续 `revert`/修复提交。详见[参与贡献](backlog/docs/开发/contributing.md)。
 - 代码注释使用中文、保持简洁，删除功能时同步删除对应注释。
 - 每次功能完成及时更新 `apps/fn-deepseek-harness/manifest` 的 `desc` 与 `changelog`；`desc` 支持富文本（HTML）。
 - 修改插件或项目的功能结束后，必须用 `pnpm run version` 更新插件或项目版本（两条独立提交：先功能改动，再版本提交）。
