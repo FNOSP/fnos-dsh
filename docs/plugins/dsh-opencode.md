@@ -9,7 +9,7 @@
 ## 安装
 
 ```sh
-dsh plugin --profile web add @tnnevol/dsh-opencode@11.2.0
+dsh plugin --profile web add @tnnevol/dsh-opencode@11.2.2
 ```
 
 安装后重启 DSH Web profile。插件版本信息见[插件总览](/plugins/)。
